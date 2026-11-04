@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node
+node_modules/
+
+# Secrets and local config
+.env
+*.env.local
+
+# Runtime output and caches
+downloads/
+debug/
+fetcher/downloads/
+fetcher/debug/
+fetcher/data/*_cache/
+*.parquet
+
+# Build artefacts / archives
+*.zip
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

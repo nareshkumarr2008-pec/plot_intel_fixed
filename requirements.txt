@@ -1,0 +1,5 @@
+pyarrow
+shapely>=2.0
+numpy
+# for tools/extract_gazette.py (Groq free plan reads extracted PDF text)
+pypdf
