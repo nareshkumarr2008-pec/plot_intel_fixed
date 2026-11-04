@@ -30,3 +30,6 @@ fetcher/data/*_cache/
 Thumbs.db
 .vscode/
 .idea/
+
+# Mock fetcher output
+.mock_downloads/
