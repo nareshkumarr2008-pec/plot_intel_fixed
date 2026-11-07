@@ -23,6 +23,7 @@ import pyarrow.parquet as pq
 import shapely
 from shapely.geometry import Point, box, mapping, shape
 from roads import RoadWidening
+from environment import BurialGrounds, Groundwater, PowerLines, WaterBodies
 import fetcher_bridge
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -34,8 +35,18 @@ _t = pq.read_table(os.path.join(DATA, "parcels.parquet"))
 ROWS = _t.drop_columns(["geometry"]).to_pylist()
 GEOMS = shapely.make_valid(shapely.from_wkb(_t.column("geometry").to_pylist()))
 TREE = shapely.STRtree(GEOMS)
-NAMES = json.load(open(os.path.join(DATA, "names.json"), encoding="utf-8"))
-VILLAGES = json.load(open(os.path.join(DATA, "villages.geojson")))["features"]
+def load_json(name):
+    """Data files are UTF-8. Files built on Windows by an older build script may be in the
+    Windows code page (cp1252) - read those too instead of failing."""
+    raw = open(os.path.join(DATA, name), "rb").read()
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except UnicodeDecodeError:
+        return json.loads(raw.decode("cp1252"))
+
+
+NAMES = load_json("names.json")
+VILLAGES = load_json("villages.geojson")["features"]
 BY_VILLAGE_SURVEY, VILLAGE_TALUK = {}, {}
 for i, r in enumerate(ROWS):
     key = (r["lgd_village_code"], re.sub(r"\s+", "", (r["survey_number"] or "").upper()))
@@ -70,6 +81,11 @@ print(f"Loaded {len(ROWS):,} parcels, {len(VILLAGES)} villages")
 print("Computing road-widening corridors…")
 RW = RoadWidening(DATA, ROWS, GEOMS, TREE)
 print(f"Road widening: {RW.stats()}")
+WATER = WaterBodies(DATA)
+GW = Groundwater(DATA)
+BURIAL = BurialGrounds(DATA)
+POWER = PowerLines(DATA)
+print(f"Water bodies: {WATER.stats()} · Groundwater: {GW.stats()} · Burial grounds: {BURIAL.stats()} · Power: {POWER.stats()}")
 
 
 def area_m2(g):
@@ -102,6 +118,10 @@ def info(i, lng=None, lat=None):
         "area_sqm": round(area_m2(g), 1),
         "neighbours": neighbours[:20],
         "road_widening": RW.check(i, g),
+        "water": WATER.check(g),
+        "groundwater": GW.check(c.y, c.x),
+        "burial": BURIAL.check(g),
+        "power": POWER.check(g),
         "geometry": round_geom(g),
     }
 
@@ -117,6 +137,13 @@ def parcels_in(bbox, limit=9000):
 class H(SimpleHTTPRequestHandler):
     def __init__(self, *a, **k):
         super().__init__(*a, directory=HERE, **k)
+
+    def end_headers(self):
+        # Always let the browser check for a newer copy of the page and data files
+        # (after add_district.py, an old cached data/villages.geojson would hide new villages).
+        if not self.path.startswith("/api/"):
+            self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
 
     def log_message(self, fmt, *args):
         if "/api/" in str(args[0] if args else ""):
@@ -135,14 +162,15 @@ class H(SimpleHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path == "/api/docs/status":
             self.send_json(fetcher_bridge.status()); return True
-        m = re.match(r"^/api/docs/(ec|patta|fmb|report)/(.+)$", u.path)
+        m = re.match(r"^/api/docs/(ec|patta|fmb|report|upload|areg|tslr|waqf)/(.+)$", u.path)
         if not m:
             return False
         return fetcher_bridge.handle(self, method, m.group(1), m.group(2), u.query, body)
 
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
-        if n > 64_000:
+        limit = 22_000_000 if self.path.startswith("/api/docs/upload/") else 64_000   # uploads: ~15 MB file as base64
+        if n > limit:
             return self.send_json({"detail": "request too large"}, 413)
         body = self.rfile.read(n) if n else b"{}"
         if not self._docs("POST", body):
@@ -180,10 +208,11 @@ class H(SimpleHTTPRequestHandler):
             if u.path == "/api/villages":
                 s = q.get("q", "").strip().lower()
                 out = [f["properties"] for f in VILLAGES
-                       if not s or s in f["properties"]["name"].lower() or s == f["properties"]["code"]]
-                out.sort(key=lambda p: (not p["name"].lower().startswith(s), p["name"]))
+                       if not s or s in f["properties"]["name"].lower() or s == f["properties"]["code"].lower()
+                       or s in VILLAGE_TALUK.get(f["properties"]["code"], "").lower()]           # taluk name finds its villages too
+                out.sort(key=lambda p: (s not in p["name"].lower(), not p["name"].lower().startswith(s), p["name"]))
                 return self.send_json([{**p, "taluk": VILLAGE_TALUK.get(p["code"], ""),
-                                        "district": VILLAGE_DISTRICT.get(p["code"], "")} for p in out[:30]])
+                                        "district": VILLAGE_DISTRICT.get(p["code"], "")} for p in out[:40]])
         except (KeyError, ValueError) as e:
             return self.send_json({"error": f"bad request: {e}"}, 400)
         return super().do_GET()

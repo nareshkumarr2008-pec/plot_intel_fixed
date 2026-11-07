@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 from core import session_store
 from core.errors import FetchError, to_http_exception
-from services import view_patta_service
+from services import uploads, view_patta_service
 
 router = APIRouter(prefix="/api/view-patta", tags=["view-patta"])
 
@@ -82,6 +82,11 @@ async def submit_otp(payload: SubmitOtpRequest):
     except FetchError as e:
         raise to_http_exception(e)
     session_store.close_session(payload.session_id)
+    if result.get("status") == "success":
+        try:   # extra, read-only: owner / land type / survey rows for the land report (fields are untouched)
+            result["summary"] = uploads.patta_summary(result.get("raw_text", ""), result.get("rows") or [])
+        except Exception as e:  # noqa: BLE001
+            print(f"[view-patta] summary for the report failed (record still shown): {e}")
     return result
 
 

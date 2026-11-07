@@ -245,16 +245,126 @@ def launch_browser(pw, headless: bool):
     return pw.chromium.launch(headless=headless, slow_mo=200)
 
 
-def send_otp(page, mobile_no: str) -> None:
-    """Type the mobile number on the already-filled eservices form and press Get OTP."""
+OTP_OK_RE = re.compile(r"otp.*(sent|success|generated)|sent.*otp|success", re.I)
+
+
+TIMER_RE = re.compile(r"\d{1,2}:\d{2}")
+OTP_LIMIT_RE = re.compile(r"maximum|exceed|limit|try\s+(again\s+)?after|too\s+many|blocked", re.I)
+_OTP_TEXT_JS = r"""() => {
+  const out = [];
+  for (const sel of ['#smsmsg', '#otpmsg', '.otpmsg', '#msg', '.alert']) {
+    document.querySelectorAll(sel).forEach(el => { const t = (el.innerText || '').trim(); if (t && el.offsetParent !== null) out.push(t); });
+  }
+  const cd = document.querySelector('#countdown');           // "2:00" timer = eservices started the OTP clock
+  const timer = !!(cd && cd.offsetParent !== null && /\d+:\d\d/.test(cd.innerText || ''));
+  const box = document.querySelector('#otpno, input[name=otpno], input[placeholder*="OTP(6" i]');
+  return { texts: out, otpBox: !!(box && box.offsetParent !== null), timer };
+}"""
+
+
+def send_otp(page, mobile_no: str, dialogs: list | None = None) -> dict:
+    """Type the mobile number on the already-filled eservices form and press Get OTP.
+    Waits up to ~10 s for eservices' answer (pop-up, message on the page, or the OTP box appearing).
+    - not-OK pop-up (e.g. 'Please Enter Subdivision Number')  -> FetchError
+    - OTP limit for this number ('maximum attempts…')          -> FetchError 429
+    Returns {"otp_confirmed": bool, "otp_message": str}: confirmed=False means eservices said
+    nothing, so the SMS may not have been sent (the UI tells the person)."""
     if not re.fullmatch(r"\d{10}", mobile_no or ""):
         raise FetchError("Enter a 10-digit mobile number.", 400)
     box = page.get_by_role("textbox", name=re.compile(r"Mobile", re.I))
     if not box.count():
         box = page.locator("input[placeholder*='Mobile' i], input[name*='mobile' i]")
     box.first.fill(mobile_no)
+    seen = len(dialogs) if dialogs is not None else 0
+    before = set()
+    try:
+        before = set(page.evaluate(_OTP_TEXT_JS)["texts"])
+    except Exception:
+        pass
     page.get_by_role("button", name=re.compile(r"Get\s*OTP", re.I)).first.click()
     print("[eservices] Get OTP clicked", flush=True)
+    msg, box_seen, timer, page_msg = "", False, False, ""
+    for _ in range(20):                                    # up to ~10 s
+        page.wait_for_timeout(500)
+        new = [m for m in (dialogs or [])[seen:] if m and m.strip()]
+        if new:
+            msg = new[-1]                                  # a pop-up is eservices' real answer
+            break
+        try:
+            st = page.evaluate(_OTP_TEXT_JS)
+            box_seen = box_seen or st["otpBox"]
+            timer = timer or st["timer"]
+            fresh = [t for t in st["texts"] if t not in before and not TIMER_RE.fullmatch(t.strip())]
+            ok = [t for t in fresh if OTP_OK_RE.search(t) or OTP_LIMIT_RE.search(t)]
+            if ok:
+                msg = ok[-1]
+                break
+            if fresh:
+                page_msg = fresh[-1]                       # other page text: note it, keep waiting
+            if timer and not fresh:
+                continue                                   # timer running; the "sent to…" line may follow
+        except Exception:
+            pass
+    if not msg and timer:
+        print("[eservices] OTP timer started - OTP sent", flush=True)
+        return {"otp_confirmed": True, "otp_message": page_msg if OTP_OK_RE.search(page_msg or "") else "OTP sent (timer started)"}
+    if msg and OTP_LIMIT_RE.search(msg):
+        print(f"[eservices] OTP limit - portal says: {msg!r}", flush=True)
+        raise FetchError(f"eservices says: {msg} – this mobile number has used up its OTPs for now. "
+                         f"Try again later, or use another mobile number.", 429)
+    if msg and not OTP_OK_RE.search(msg) and not TIMER_RE.fullmatch(msg.strip()):
+        print(f"[eservices] OTP not sent - portal says: {msg!r}", flush=True)
+        raise FetchError(f"eservices says: {msg}", 400)
+    if msg:
+        print(f"[eservices] portal says: {msg!r}", flush=True)
+        return {"otp_confirmed": True, "otp_message": msg}
+    print(f"[eservices] no answer from eservices after Get OTP (OTP box visible: {box_seen})", flush=True)
+    return {"otp_confirmed": box_seen, "otp_message": ""}
+
+
+def fill_survey_and_subdivision(page, survey_no: str, wanted: str = "", dialogs: list | None = None,
+                                survey_sel: str = "#surveyNo", subdiv_sel: str = "#subdivNo") -> str:
+    """Type the survey number, leave the box (eservices loads the sub-division list on blur/change),
+    wait for the list, then pick: the sub-division asked for -> '-' (no sub-division) -> the only one.
+    If the survey has several sub-divisions and none was given, raise the list so the person can choose."""
+    box = page.locator(survey_sel)
+    box.fill("")
+    box.fill(str(survey_no).strip())
+    box.press("Tab")                                 # fires change/blur -> the portal loads #subdivNo
+    sel = page.locator(subdiv_sel)
+    opts = []
+    for _ in range(30):                              # up to ~15 s
+        page.wait_for_timeout(500)
+        opts = [(v, t) for v, t in _options(sel) if (v or "").strip() and not re.search(r"select", t or "", re.I)]
+        if opts:
+            break
+    seen = len(dialogs) if dialogs is not None else 0
+    if not opts:
+        msg = (dialogs[-1] if dialogs else "") or "no sub-divisions were listed"
+        raise FetchError(f"eservices did not list any sub-division for survey {survey_no} ({msg}). "
+                         f"Check the survey number.", 400)
+    want = (wanted or "").strip()
+    norm = lambda x: re.sub(r"\s+", "", (x or "")).upper()
+    pick = None
+    if want and want != "-":
+        pick = next((v for v, t in opts if norm(v) == norm(want) or norm(t) == norm(want)), None)
+        if not pick:
+            raise FetchError(f"Sub-division '{want}' is not listed for survey {survey_no} on eservices. "
+                             f"Listed: {', '.join(t.strip() for _, t in opts[:30])}", 400)
+    if not pick:
+        pick = next((v for v, t in opts if v.strip() == "-" or t.strip() == "-"), None)
+    if not pick and len(opts) == 1:
+        pick = opts[0][0]
+    if not pick:
+        raise FetchError(f"Survey {survey_no} has sub-divisions on eservices: "
+                         f"{', '.join(t.strip() for _, t in opts[:30])}. Enter one in Sub-div and try again.", 400)
+    sel.select_option(value=pick)
+    page.wait_for_timeout(400)
+    label = next((t for v, t in opts if v == pick), pick).strip()
+    print(f"[eservices] survey {survey_no}: sub-division {label!r} chosen (listed: {len(opts)})", flush=True)
+    if dialogs is not None and len(dialogs) > seen:
+        raise FetchError(f"eservices says: {dialogs[-1]}", 400)
+    return label
 
 
 def fill_location(page, payload: dict) -> None:
@@ -279,9 +389,9 @@ def choose_option(select_locator, value: str, label: str, what: str) -> None:
     values = [v for v, _ in opts]
     if value in values:
         select_locator.select_option(value=value); return
-    base = value.split("/")[0]
+    base = value.split("/")[0].lstrip("0")          # "2" ~ "02", "14" ~ "14/Y"
     for v in values:
-        if v and v.split("/")[0] == base:
+        if v and base and v.split("/")[0].lstrip("0") == base:
             select_locator.select_option(value=v); return
     if label:
         for v, t in opts:

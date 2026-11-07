@@ -39,26 +39,31 @@ class SummaryRequest(BaseModel):
 
 def _write(facts: dict) -> dict:
     text = PROMPT + json.dumps(facts, ensure_ascii=False, indent=1)[:20000]
-    if os.environ.get("GEMINI_API_KEY"):
-        model = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
-        resp = ec_loans._post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-            {"contents": [{"parts": [{"text": text}]}],
-             "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2}},
-            {"x-goog-api-key": os.environ["GEMINI_API_KEY"]})
-        parts = (resp.get("candidates") or [{}])[0].get("content", {}).get("parts", [])
-        raw, by = "".join(p.get("text", "") for p in parts), f"Gemini ({model})"
-    elif os.environ.get("GROQ_API_KEY"):
-        model = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
-        resp = ec_loans._post(
-            "https://api.groq.com/openai/v1/chat/completions",
-            {"model": model, "temperature": 0.2, "max_tokens": 2000,
-             "response_format": {"type": "json_object"},
-             "messages": [{"role": "user", "content": text}]},
-            {"Authorization": f"Bearer {os.environ['GROQ_API_KEY']}"})
-        raw, by = resp["choices"][0]["message"]["content"], f"Groq ({model})"
-    else:
-        raise FetchError("No AI key (GEMINI_API_KEY or GROQ_API_KEY) in the fetcher's environment.", 503)
+    raw, by, errors = "", "", []
+    for prov in ec_loans.ai_order():
+        key = os.environ[ec_loans.PROVIDER_KEYS[prov]]
+        try:
+            if prov == "claude":
+                raw, model = ec_loans.claude_generate(text, key, temperature=0.2, max_tokens=2500)
+            elif prov == "gemini":
+                raw, model = ec_loans.gemini_generate([{"text": text}], key, temperature=0.2)
+            else:
+                model = ec_loans.model_for("groq")
+                resp = ec_loans._post(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    {"model": model, "temperature": 0.2, "max_tokens": 2000, "response_format": {"type": "json_object"},
+                     "messages": [{"role": "user", "content": text}]},
+                    {"Authorization": f"Bearer {key}"}, tries=2)
+                raw = resp["choices"][0]["message"]["content"]
+            by = f"{ec_loans.PROVIDER_NAMES[prov]} ({model})"
+            break
+        except FetchError as e:
+            errors.append(f"{ec_loans.PROVIDER_NAMES[prov]}: {e}")
+            raw = ""
+    if not raw:
+        if errors:
+            raise FetchError("AI is busy – " + "; ".join(errors)[:200], 503)
+        raise FetchError("No AI key (ANTHROPIC_API_KEY, GEMINI_API_KEY or GROQ_API_KEY) in the fetcher's environment.", 503)
     start, end = raw.find("{"), raw.rfind("}")
     if start < 0 or end < 0:
         raise FetchError("AI reply was not JSON", 502)

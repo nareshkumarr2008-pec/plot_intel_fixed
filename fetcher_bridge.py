@@ -15,15 +15,19 @@ forwarded; anything else is rejected.
 import json, os, re, urllib.error, urllib.request
 
 FETCHER_URL = os.environ.get("FETCHER_URL", "http://localhost:8001").rstrip("/")
-PREFIX = {"ec": "/api/ec", "patta": "/api/view-patta", "fmb": "/api/fmb", "report": "/api/report"}
+PREFIX = {"ec": "/api/ec", "patta": "/api/view-patta", "fmb": "/api/fmb", "report": "/api/report", "upload": "/api/upload", "areg": "/api/a-register", "tslr": "/api/tslr", "waqf": "/api/waqf"}
 ALLOWED = {
     "report": {("POST", "summary")},
+    "upload": {("POST", "file")},
     "ec": {("GET", "hierarchy"), ("GET", "villages"), ("GET", "document-sros"), ("GET", "find-village"),
            ("POST", "start-search"), ("POST", "submit-captcha")},
     "fmb": {("GET", "hierarchy"), ("GET", "villages"),
             ("POST", "start-search"), ("POST", "send-otp"), ("POST", "submit-otp")},
     "patta": {("GET", "hierarchy"), ("GET", "villages"),
               ("POST", "start-search"), ("POST", "send-otp"), ("POST", "submit-otp")},
+    "areg": {("POST", "start-search"), ("POST", "send-otp"), ("POST", "submit-otp")},
+    "tslr": {("POST", "start-search"), ("POST", "choose"), ("POST", "send-otp"), ("POST", "submit-otp")},
+    "waqf": {("POST", "start"), ("POST", "captcha"), ("POST", "search")},
 }
 SID_RE = re.compile(r"^[0-9a-fA-F-]{8,64}$")
 FILE_RE = re.compile(r"^[\w.()\-]{1,200}\.pdf$")          # fmb results/<filename>.pdf
@@ -80,7 +84,8 @@ def handle(handler, method, kind, rest, query, body=None):
             obj = json.loads(data)
             # rewrite the fetcher's download link so the browser comes back through us
             if isinstance(obj, dict) and isinstance(obj.get("download_url"), str):
-                obj["download_url"] = f"/api/docs/{kind}/download/{obj['download_url'].rstrip('/').split('/')[-1]}"
+                dl_kind = "ec" if kind == "upload" else kind          # uploaded ECs are served by the EC route
+                obj["download_url"] = f"/api/docs/{dl_kind}/download/{obj['download_url'].rstrip('/').split('/')[-1]}"
             if isinstance(obj, dict) and isinstance(obj.get("pdf_url"), str):            # fmb
                 obj["pdf_url"] = f"/api/docs/{kind}/results/{obj['pdf_url'].rstrip('/').split('/')[-1]}"
             handler.send_json(obj, code)

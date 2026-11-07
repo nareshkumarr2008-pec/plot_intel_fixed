@@ -1,118 +1,364 @@
-# Land Viewer – Survey Number Demo (Tamil Nadu)
+# PlotChoice – land check by survey number (Tamil Nadu)
 
-**Windows users: follow `WINDOWS_STEPS.md`.** Loaded now: Pudukkottai + Coimbatore (318,082 parcels).
+PlotChoice shows Tamil Nadu survey plots on a map. For any plot it can fetch or read the **EC**, find **loans** (open or released), check **owners** (Patta vs EC), check **road widening**, and prepare a **land report** (PDF) with an AI-written summary.
 
-Click anywhere in Pudukkottai district → district, taluk, village (with LGD codes),
-survey number, area and adjoining survey numbers, on real survey boundaries.
-Or search: village name → survey number.
+> **Windows:** follow sections 1–7. **Mac:** see [section 8 – macOS steps](#8-macos-steps) (same app, `.sh` scripts instead of `.bat`).
 
-## Run it (2 minutes)
-```bash
-cd gl-viewer
-pip install -r requirements.txt        # pyarrow, shapely, numpy
-python3 server.py                      # loads 183,035 parcels (~20 s)
-# open http://localhost:8000
+> **Demo / prototype.** Boundaries come from a 2023–24 TNGIS snapshot and highway lines from public map data, so treat them as a guide, not legal proof. EC, Patta and FMB are fetched live from the government websites.
+
+---
+
+## 1. What you need
+
+|                          |                                                                                                            |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| **Windows 10 or 11**     | The commands below are for PowerShell / Command Prompt.                                                    |
+| **Python 3.11 or 3.12**  | From [python.org](https://www.python.org/downloads/). In the installer, tick **"Add python.exe to PATH"**. |
+| **Google Chrome**        | To open the app.                                                                                           |
+| **Internet**             | For the map tiles and the government sites (TNREGINET, eservices).                                         |
+| **About 2 GB free disk** | Libraries, the Chromium browser and the map data.                                                          |
+
+---
+
+## 2. Check Python first
+
+Open **PowerShell** (Start menu → type `powershell`) and run:
+
+```powershell
+python --version
 ```
-Needs internet in the browser for the map library, satellite imagery and label fonts.
-If fonts are blocked the boundaries still show; only the numbers on the map disappear.
 
-## Patta / Chitta and EC (your document fetcher)
-Click a plot → **Patta**, **FMB** or **EC** button → a dialog opens, pre-filled from the plot
-(district / taluk / village / survey no., with portal spellings matched automatically).
-The user types the OTP (Patta) or captcha (EC); the PDF comes back through the map server.
+- You should see **`Python 3.11.x`** or **`Python 3.12.x`**.
+- If you get _"python is not recognized"_, or the Microsoft Store opens: install Python from python.org with **"Add python.exe to PATH"** ticked, then **close and reopen PowerShell**.
 
-The map server forwards `/api/docs/...` to the document fetcher in **`fetcher/`** (see `fetcher/README.md`):
+```powershell
+python -m pip --version
+```
+
+This should print a pip version. If it fails, reinstall Python with the default options.
+
+---
+
+## 3. Unzip and open the folder
+
+1. Unzip the file, for example to `C:\PlotChoice`.
+2. In PowerShell, go into the folder (the one that contains `server.py`):
+
+```powershell
+cd C:\PlotChoice\gl-viewer
+```
+
+Use your own path. To check you're in the right place, run `dir`: you should see `server.py`, `index.html`, `setup.bat` and a `fetcher` folder.
+
+---
+
+## 4. Install (one time)
+
+**Easiest:** double-click **`setup.bat`**. Or run the steps yourself in PowerShell:
+
+```powershell
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python -m pip install -r fetcher\requirements.txt
+python -m playwright install chromium
+copy fetcher\.env.example fetcher\.env
+```
+
+| Step                          | What it does                                                          |
+| ----------------------------- | --------------------------------------------------------------------- |
+| `requirements.txt`            | Map server libraries (pyarrow, shapely, numpy, pypdf)                 |
+| `fetcher\requirements.txt`    | Document fetcher (fastapi, uvicorn, playwright, python-dotenv, pypdf) |
+| `playwright install chromium` | The browser the fetcher uses to open TNREGINET / eservices (~150 MB)  |
+| `copy … .env`                 | Creates your settings file (step 6)                                   |
+
+---
+
+## 5. Check everything
+
+Double-click **`check_setup.bat`**, or run:
+
+```powershell
+python tools\check_setup.py
+```
+
+It checks Python, every library, Chromium, the map data, the settings file and the two ports. Fix any **`[FAIL]`** line (it tells you how), then run it again. **`[WARN]`** lines are optional.
+
+**If it says the map data is missing**, build it. This downloads about 840 MB once and takes a few minutes:
+
+```powershell
+python tools\add_district.py Pudukkottai Coimbatore
+```
+
+---
+
+## 6. Settings (optional): `fetcher\.env`
+
+Open `fetcher\.env` in Notepad. **Everything works without AI keys.** Loans are then read with plain rules on your computer, and the report uses standard wording.
+
+To let AI read owner and lender names and write the report summary, add **one or more** keys:
+
+```ini
+EC_USE_AI=true          # AI reads the EC (names, lenders, ownership chain)
+UPLOAD_USE_AI=true      # AI reads scanned PDFs / photos of a Patta
+
+AI_ORDER=claude,gemini,groq          # which to try first; the next one takes over if one is busy
+
+ANTHROPIC_API_KEY=your-claude-key    # platform.claude.com (billed separately from a Claude Pro plan)
+CLAUDE_MODEL=claude-sonnet-5-5
+
+GEMINI_API_KEY=your-gemini-key       # aistudio.google.com (free tier available)
+GEMINI_MODEL=gemini-3.5-flash-lite
+
+GROQ_API_KEY=your-groq-key           # console.groq.com (free tier; text only)
+GROQ_MODEL=openai/gpt-oss-120b
+```
+
+- Only providers that have a key are used.
+- **Privacy:** ECs and Pattas contain owners' names. On free AI plans the provider may use what you send, so use paid plans for real customers. The AI that writes the report summary never receives names.
+- **Never share your `.env` file** or screenshots of it.
+
+---
+
+## 7. Start the app
+
+You need **two programs running**: the **document fetcher** (port 8001) and the **map** (port 8000).
+
+### Easiest
+
+Double-click **`start_all.bat`**. It opens both in their own windows and then opens Chrome at http://localhost:8000. The first start takes 30–60 seconds while the map loads.
+
+### Or by hand (two PowerShell windows)
+
+**Window 1 – document fetcher:**
+
+```powershell
+cd C:\PlotChoice\gl-viewer\fetcher
+python -m uvicorn main:app --port 8001
+```
+
+Wait for `Uvicorn running on http://127.0.0.1:8001`.
+
+**Window 2 – map:**
+
+```powershell
+cd C:\PlotChoice\gl-viewer
+python server.py
+```
+
+Wait for `Open http://localhost:8000`, after "Loaded … parcels".
+
+Then open **http://localhost:8000** in Chrome. **Keep both windows open** while you use the app. To stop, press **Ctrl+C** in each window.
+
+> **No internet access to the government sites?** Use `start_mock_fetcher.bat` instead of the real fetcher. It gives fake data: Patta OTP `123456`, EC captcha `ABCD`.
+
+---
+
+## 8. macOS steps
+
+Same app, same features. Use **Terminal** and the `.sh` scripts instead of the `.bat` files.
+
+### 8.1 Check / install Python
+
+Open **Terminal** (Spotlight: ⌘ Space → type `terminal`) and run:
+
 ```bash
-# terminal 1 – the fetcher
+python3 --version
+```
+
+- You need **Python 3.11 or 3.12**.
+- If it's missing or older, install it from [python.org/downloads/macos](https://www.python.org/downloads/macos/) (the macOS 64-bit universal installer works on Intel and Apple Silicon), or with Homebrew: `brew install python@3.12`.
+- **If you installed from python.org:** open **Applications → Python 3.12** and double-click **`Install Certificates.command`**. Without it, Python can't make secure (HTTPS) connections, so AI calls and data downloads fail with `CERTIFICATE_VERIFY_FAILED`.
+- Also install **Google Chrome**.
+
+### 8.2 Unzip and go to the folder
+
+```bash
+cd ~/Downloads/gl-viewer          # use your own path – the folder that contains server.py
+ls                                # you should see server.py, index.html, setup.sh, fetcher/
+chmod +x *.sh                     # unzipping can remove the "run" permission from the scripts
+```
+
+### 8.3 Install (one time)
+
+```bash
+./setup.sh
+```
+
+This creates a **virtual environment** in `.venv` (a private Python just for PlotChoice; Homebrew's Python doesn't allow installing packages system-wide), installs both sets of libraries and Chromium, creates `fetcher/.env`, and runs the setup check.
+
+<details><summary>Or by hand</summary>
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python -m pip install -r fetcher/requirements.txt
+python -m playwright install chromium
+cp fetcher/.env.example fetcher/.env
+```
+
+</details>
+
+### 8.4 Check everything
+
+```bash
+./check_setup.sh
+```
+
+Fix any **`[FAIL]`** lines; each one shows the command to run. If map data is missing: `./add_district.sh Pudukkottai Coimbatore`.
+
+### 8.5 Settings (optional)
+
+```bash
+open -e fetcher/.env              # opens it in TextEdit
+```
+
+Same settings as on Windows (section 6).
+
+### 8.6 Start
+
+```bash
+./start_all.sh
+```
+
+It starts the fetcher and the map, waits until the map is ready (30–60 s), and opens http://localhost:8000. **Keep the Terminal window open.** **Ctrl+C** stops both. Logs go to `logs/fetcher.log` and `logs/map.log`.
+
+<details><summary>Or by hand (two Terminal windows)</summary>
+
+```bash
+# Window 1 – fetcher
+cd ~/Downloads/gl-viewer && source .venv/bin/activate
 cd fetcher && python -m uvicorn main:app --port 8001
-# terminal 2 – the map
-FETCHER_URL=http://localhost:8001 python3 server.py        # Windows: set FETCHER_URL=... then python server.py
+
+# Window 2 – map
+cd ~/Downloads/gl-viewer && source .venv/bin/activate
+python server.py
 ```
-**No fetcher yet / want to test the screens?** Run the mock (fake data, no portals):
+
+Then open http://localhost:8000.
+
+</details>
+
+Other scripts: `./start_mock_fetcher.sh` (fake data: OTP `123456`, captcha `ABCD`) and `./add_district.sh --list` or `./add_district.sh Chennai`.
+
+**Gazette reader on a Mac:**
+
 ```bash
-python3 tools/mock_fetcher.py         # port 8001 · OTP 123456 · captcha ABCD
+source .venv/bin/activate
+export GEMINI_API_KEY="your-key"
+python tools/extract_gazette.py ~/Downloads/notice.pdf "https://source-of-the-notice"
 ```
-Things to check against your real fetcher (they're constants at the top of `docs.js`):
-- `/villages` query parameter names (assumed `district`,`taluk` for Patta; `zone`,`district`,`sro` for EC)
-- `ec_start_date` / `ec_end_date` are sent as `YYYY-MM-DD`
 
-Still to add before real users: OTP abuse guard (only the logged-in user's verified mobile).
+### 8.7 Mac troubleshooting
 
-## What's inside
-| File | Purpose |
-|---|---|
-| `index.html` | Map UI (MapLibre GL): basemaps, layers, click panel, village + survey search |
-| `data-source.js` | Adapter – the only place the UI learns where data comes from |
-| `server.py` | Demo API: `/api/parcel`, `/api/parcels`, `/api/find`, `/api/villages`, `/api/meta` |
-| `data/parcels.parquet` | Survey polygons for the loaded districts |
-| `data/villages.geojson` | Village outlines dissolved from the parcels |
-| `data/names.json` | LGD code → district / taluk / village names |
-| `roads.py` | Road-widening check (official notices + modelled NH corridor) |
-| `data/highways.geojson` | NH centre lines in the district (NH 32, 36, 38, 336, 536) |
-| `data/road_notifications.json` | Official acquisition notices (village + survey no.), empty until you add gazettes |
-| `tools/add_district.py` | **Add districts in one command** (downloads + builds everything) |
-| `tools/build_demo_data.py` | Builds parcels / villages / names (called by add_district) |
-| `tools/build_roads.py` | Clips NH centre lines to the loaded districts (called by add_district) |
-| `*.bat` | Windows double-click helpers (setup, start map, mock fetcher, add district, gazette) |
-| `fetcher_bridge.py` | Forwards `/api/docs/{ec,patta}/...` to your fetcher (only documented endpoints) |
-| `docs.js` | Patta and EC dialogs (pre-fill, OTP / captcha steps, results, PDF links) |
-| `tools/mock_fetcher.py` | Fake fetcher with the same API, for testing without the portals |
-| `fetcher/` | **Document fetcher** (Patta, FMB, EC) – FastAPI + Playwright, port 8001 |
-| `tools/extract_gazette.py` | AI (Gemini or Groq free tiers, or Claude) reads a gazette PDF → rows for road_notifications.json |
+| Problem                                                     | Fix                                                                                                                |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `permission denied: ./setup.sh`                             | `chmod +x *.sh`, or run `bash setup.sh`                                                                            |
+| `error: externally-managed-environment`                     | You're installing outside the venv. Use `./setup.sh`, or run `source .venv/bin/activate` first.                    |
+| `CERTIFICATE_VERIFY_FAILED`                                 | Applications → Python 3.12 → double-click **Install Certificates.command**                                         |
+| `xcrun: error: invalid active developer path`               | `xcode-select --install`, then run `./setup.sh` again                                                              |
+| "cannot be opened because the developer cannot be verified" | Run the scripts from Terminal (`./setup.sh`), not by double-clicking in Finder.                                    |
+| Port 8000 in use (AirPlay Receiver on newer macOS)          | System Settings → General → AirDrop & Handoff → turn off **AirPlay Receiver**, or stop whatever is using the port. |
+| Everything else                                             | See the Windows troubleshooting table in section 12; the fixes are the same.                                       |
 
-## Data source and limits (say this in the meeting)
-- Boundaries: TNGIS cadastral layer, from the public snapshot compiled by DataMeet /
-  ramSeraph `indian_cadastrals` (tag `tamil-nadu`, file `TNGIS_TN_Cadastrals.parquet`,
-  ~6.0 M parcels statewide, records dated 2023–2024).
-- Names: Local Government Directory (LGD) village directory.
-- **Survey-number level only** – sub-divisions are not in this snapshot for Pudukkottai.
-  An approved TNGIS feed would add sub-divisions, ULPIN and the latest changes.
-- No owner names, patta, EC – those are Step 2+ and need approved access.
-- Area is computed from the digital boundary, not the recorded extent.
+---
 
-## Road widening (how it works)
-Every parcel gets one of three results in the panel (and colour on the map):
-| Result | Meaning | Source |
-|---|---|---|
-| ⛔ **Notified** (red) | Village + survey no. is listed in an official acquisition notice | `data/road_notifications.json` from gazette PDFs |
-| ⚠ **Corridor** (orange) | Parcel overlaps the standard 4-lane NH right-of-way (60 m, min 45 m) around an existing NH centre line; shows distance from centre line and m² affected | Modelled from NH centre lines (MoRTH data via datta07/INDIAN-SHAPEFILES) |
-| ✓ **Clear** | Neither; shows nearest NH and distance | — |
+## 9. Using it
 
-Today: 2,423 parcels in Pudukkottai fall in a modelled NH corridor; 0 official notices loaded.
-Adding an official notice:
-```bash
-export GEMINI_API_KEY=AIza...     # Gemini free tier: reads scanned PDFs too (or GROQ_API_KEY + pip install pypdf)
-python3 tools/extract_gazette.py notice.pdf "https://egazette.gov.in/..." --dry-run   # check first
-python3 tools/extract_gazette.py notice.pdf "https://egazette.gov.in/..."             # save
-# restart server.py
+| Do this                                                                            | What happens                                                                                                                                                                                                                                              |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Go to district…** or search a **village** (or taluk) + **survey no.** → **Find** | Zooms to the plot. Survey numbers show when you zoom in close.                                                                                                                                                                                            |
+| **Click a plot**                                                                   | The panel shows district, taluk, village, survey, area, neighbours and **road widening**.                                                                                                                                                                 |
+| **EC** tile                                                                        | Fetches the EC from TNREGINET: it picks the SRO and village, and **you type the captcha**. Loans are checked automatically.                                                                                                                               |
+| **Patta / FMB** tiles                                                              | Fetches from eservices with an **OTP to your mobile**. eservices limits how often you can do this.                                                                                                                                                        |
+| **Land report** tile                                                               | Runs the whole flow: EC (one captcha) → loans → report. It opens in a preview with **Open in new window** and **Download PDF**.                                                                                                                           |
+| **Upload EC / Patta** (top bar)                                                    | Upload a PDF you already have. PlotChoice reads it, finds the plot on the map, checks loans and owners, and makes the report. A **Patta** upload starts the EC fetch by itself. If the plot isn't on the map: **Make the report from the document only**. |
+
+**Download PDF:** in Chrome's print window choose **Save as PDF**, and tick **Background graphics** so the colours print.
+
+---
+
+## 10. Add more districts
+
+The map only shows the districts you've loaded (shown in the top-bar label).
+
+```powershell
+python tools\add_district.py --list          # all 38 districts
+python tools\add_district.py Chennai          # keeps the current ones and adds Chennai
 ```
-Where to find notices: egazette.gov.in (NH Act s.3A/3D, Ministry of Road Transport & Highways),
-gazettetracker.com/location/tamil-nadu/pudukkottai, TN Gazette (stationeryprinting.tn.gov.in, Highways Act s.15).
-Not yet included: state-highway / master-plan street-alignment widening (CMDA/DTCP), exact NHAI alignments.
-The corridor is a risk screen, not an official alignment – say so in the meeting, and ask TNGIS for
-their road-width / alignment layers.
 
-## Another district
-```bash
-python tools/add_district.py --list               # all 38 districts
-python tools/add_district.py Madurai Chennai      # add (downloads ~850 MB once into downloads/)
-python tools/add_district.py --only Chennai       # replace
+Then restart `python server.py` and press **Ctrl+F5** in Chrome.
+
+- Memory: about 3 GB of RAM per million plots. The script warns above ~700,000 plots.
+- **Chennai city:** the data has no names for city villages, so they show as e.g. _"Velachery · village 089"_. You can add names in `data\village_names_override.json`.
+
+---
+
+## 11. Road widening notices (optional)
+
+The road check uses national-highway lines with a modelled 60 m corridor. To add official gazette notices (NH Act 3A/3D, TN Highways Act s.15) from a notice PDF:
+
+```powershell
+$env:GEMINI_API_KEY="your-key"
+python tools\extract_gazette.py "C:\path\to\notice.pdf" "https://source-of-the-notice"
 ```
-About 3 GB of server RAM per 1 million parcels (3–5 districts on a laptop).
-Whole-state (6 M parcels) needs PostGIS + vector tiles instead of the in-memory server.
 
-## Demo script for the TNGIS meeting (5 minutes)
-1. Open on Vilathuppatti, Iluppur. Click survey 516 → same answer as Tamil Nilam GI Viewer.
-2. Click an adjoining survey chip → jumps to the neighbour.
-3. Search "Vilathuppatti" + "372" → flies to the parcel.
-4. Zoom out → village outlines and names for the whole district.
-5. Click a plot next to NH 336 near Pudukkottai town (e.g. Nathampannai survey 88) →
-   road-widening warning with m² affected. Toggle the road-widening layer.
-6. Show the "Next steps" row: Patta, FMB, EC, loans in EC, road widening –
-   this is what we build once we have approved access.
-7. The ask: commercial-use approval / data-sharing for cadastral layer, sub-divisions
-   and ULPIN, plus API access for Patta/FMB.
+Add `--dry-run` to preview without saving. Notices are saved in `data\road_notifications.json`.
 
-## Production path (after approval)
-PostGIS + vector tiles (Martin) replace `server.py`'s in-memory index;
-`data-source.js` keeps the same contract, so the UI doesn't change.
+---
+
+## 12. Troubleshooting
+
+| Problem                                                | Fix                                                                                                                                   |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `python` is not recognized                             | Install Python with **"Add python.exe to PATH"**, then reopen PowerShell.                                                             |
+| Patta dialog says **"Document fetcher not reachable"** | The fetcher isn't running. Start window 1 (step 7).                                                                                   |
+| **New district not showing** after `add_district.py`   | Restart `python server.py`, then in Chrome press **Ctrl+Shift+Delete** → clear _Cached images and files_ → reload.                    |
+| `UnicodeDecodeError` when starting the map             | Use the latest `server.py`, or start with `start_map.bat` (it sets UTF-8).                                                            |
+| **Port already in use**                                | It's probably already running in another window. Close it, or restart the PC.                                                         |
+| eservices: **too many requests** / district list empty | eservices is limiting your connection. Wait 30–60 minutes and try once. Or download the Patta yourself and use **Upload EC / Patta**. |
+| EC: **"Data Availability Period"** pop-up              | Handled automatically: the dates are adjusted to what TNREGINET holds.                                                                |
+| EC: **"No Documents registered"**                      | That's a nil EC (no deeds in that period). Check the SRO and village picked.                                                          |
+| Fetcher shows `AI busy (503)`                          | The AI provider is overloaded. PlotChoice switches model or provider, then falls back to rules. Try again in a few minutes.           |
+| `[ec-loans] … 400 … temperature` (Claude)              | Use the latest `fetcher\services\ec_loans.py`.                                                                                        |
+| Want to watch the fetcher's browser                    | In `fetcher\.env` set `PLAYWRIGHT_HEADLESS=false`.                                                                                    |
+| Debug screenshots                                      | Saved in `fetcher\debug\` when a portal step fails.                                                                                   |
+
+---
+
+## 13. What's in the folder
+
+```
+gl-viewer\
+├─ index.html, docs.js, report.js, report.css, data-source.js   ← the web app (map, dialogs, report)
+├─ server.py, roads.py, fetcher_bridge.py                        ← map server (port 8000)
+├─ data\                                                         ← map data (plots, villages, highways, notices)
+├─ fetcher\                                                      ← document fetcher (port 8001)
+│  ├─ main.py, requirements.txt, .env.example
+│  ├─ routes\    (EC, Patta, FMB, upload, report summary)
+│  ├─ services\  (TNREGINET EC, eservices, loan reader, uploads, Tamil handling)
+│  └─ data\      (saved SRO / village lists)
+├─ tools\        (add_district, build data, gazette reader, mock fetcher, check_setup)
+├─ *.bat         (Windows: setup, check_setup, start_all, start_map, start_fetcher, start_mock_fetcher, add_district)
+└─ *.sh          (macOS / Linux: the same scripts)
+```
+
+### Where the data comes from
+
+| Data                             | Source                                                            | Freshness                            |
+| -------------------------------- | ----------------------------------------------------------------- | ------------------------------------ |
+| Plot boundaries, survey numbers  | TNGIS cadastral snapshot (GitHub: ramSeraph/indian_cadastrals)    | 2023–24 copy                         |
+| Village / taluk / district names | LGD directory (GitHub: planemad/india-local-government-directory) | A few years old                      |
+| National highway lines           | GitHub: datta07/INDIAN-SHAPEFILES                                 | Several years old; modelled corridor |
+| EC                               | tnreginet.gov.in                                                  | Live                                 |
+| Patta, FMB                       | eservices.tn.gov.in                                               | Live                                 |
+| Uploaded EC / Patta              | Your file                                                         | As current as the document           |
+
+---
+
+## 14. Before you zip and share
+
+- **Delete or empty `fetcher\.env`.** It holds your API keys. Send `fetcher\.env.example` instead.
+- You can leave out `downloads\` (about 840 MB of source files; only needed to add districts), `fetcher\downloads\`, `fetcher\debug\`, `logs\`, `.venv\` (a Mac's private Python, which can't be copied to another computer) and every `__pycache__` folder.
+- **Keep `data\`.** Without it the other person must run `add_district.py`, which downloads ~840 MB.

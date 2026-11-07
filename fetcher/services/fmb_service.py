@@ -74,13 +74,19 @@ def start_search(state: dict, payload: dict) -> dict:
     state["village"] = village
     state["survey_no"] = survey_no
 
-    page.on("dialog", lambda dialog: dialog.dismiss())
+    dialogs = state.setdefault("dialogs", [])
+
+    def _on_dialog(dialog):                         # keep eservices' message instead of losing it
+        dialogs.append(dialog.message)
+        print(f"[fmb] portal dialog: {dialog.message!r}", flush=True)
+        dialog.dismiss()
+    page.on("dialog", _on_dialog)
 
     try:
         page.goto(ESERVICES_URL, timeout=60000)
         form_page = eservices_shared.open_form(context, page, FMB_LINK_TEXT)   # same tab or new tab
         if form_page is not page:                       # new tab: it needs the alert handler too
-            form_page.on("dialog", lambda dialog: dialog.dismiss())
+            form_page.on("dialog", _on_dialog)
         page = form_page
         state["page"] = page
 
@@ -99,47 +105,30 @@ def start_search(state: dict, payload: dict) -> dict:
                 400,
             )
 
-        page.locator("#surveyNo").fill(survey_no)
-
-        subdiv_select = page.locator("#subdivNo")
-        try:
-            subdiv_select.locator("option").first.wait_for(state="attached", timeout=10000)
-        except PlaywrightTimeoutError:
-            pass
-        page.wait_for_timeout(500)
-
-        if subdiv_no in ("", "-", None):
-            subdiv_select.select_option("-")
-        else:
-            try:
-                subdiv_select.select_option(value=subdiv_no)
-            except Exception:
-                try:
-                    subdiv_select.select_option(label=subdiv_no)
-                except Exception:
-                    subdiv_select.select_option("-")
+        dialogs.clear()                                  # only messages from this form fill count
+        eservices_shared.fill_survey_and_subdivision(page, survey_no, "" if subdiv_no in (None, "-") else subdiv_no, dialogs)
 
         if not mobile_no:
             print("[fmb] form filled - waiting for the mobile number", flush=True)
             return {"status": "filled"}
-        eservices_shared.send_otp(page, mobile_no)
+        state["otp_note"] = eservices_shared.send_otp(page, mobile_no, dialogs)
     except FetchError:
         raise
     except Exception as e:
         path = eservices_shared.save_debug([page], "fmb_fill_failed")
         raise FetchError(f"Failed while filling form: {e} (debug: {path})", 500)
 
-    return {"status": "otp_sent"}
+    return {"status": "otp_sent", **(state.get("otp_note") or {})}
 
 
 def send_otp(state: dict, mobile_no: str) -> dict:
     try:
-        eservices_shared.send_otp(state["page"], mobile_no)
+        note = eservices_shared.send_otp(state["page"], mobile_no, state.setdefault("dialogs", []))
     except FetchError:
         raise
     except Exception as e:
         raise FetchError(f"Could not request the OTP: {e}", 500)
-    return {"status": "otp_sent"}
+    return {"status": "otp_sent", **note}
 
 
 def submit_otp(state: dict, otp_text: str) -> dict:
@@ -147,9 +136,18 @@ def submit_otp(state: dict, otp_text: str) -> dict:
     captured = state["captured"]
 
     try:
+        dialogs = state.setdefault("dialogs", [])
         page.get_by_role("textbox", name="OTP(6 digit)").fill(otp_text)
+        seen = len(dialogs)
         page.get_by_role("button", name="Confirm OTP").click()
-        page.wait_for_timeout(1500)
+        reply = ""
+        for _ in range(20):                                   # wait for "OTP verified" / "Invalid OTP" (~10 s)
+            page.wait_for_timeout(500)
+            if len(dialogs) > seen:
+                reply = dialogs[-1]
+                break
+        if reply and not re.search(r"verified|success", reply, re.I):
+            return {"status": "failed", "message": f"eservices says: {reply}"}
 
         with page.expect_popup() as popup_info:
             page.get_by_role("button", name="Submit").click()

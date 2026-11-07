@@ -29,6 +29,36 @@ with open(lgd_csv, newline="", encoding="utf-8") as f:
         names["taluk"][r["Subdistrict code"]] = r["Subdistrict Name(In English)"].title()
         names["village"][r["Village code"]] = r["Village Name(In English)"].title()
 
+# Villages whose LGD code is missing or a placeholder (Chennai city: "111111" for ~149k plots) still
+# carry the Tamil Nadu revenue codes (district / taluk / village, as used by eservices and the EC).
+# Give them a stable code of their own, TN<dd><tt><vvv>, so each one is a real, searchable village.
+# Names: data/village_names_override.json ({"TN0203116": "Adyar", ...}) if present, else a generic label.
+here = os.path.dirname(os.path.abspath(__file__))
+override_path = os.path.join(here, "..", "data", "village_names_override.json")
+overrides = json.load(open(override_path, encoding="utf-8")) if os.path.exists(override_path) else {}
+cols = set(t.column_names)
+remapped = collections.Counter()
+if {"district_code", "taluk_code", "village_code"} <= cols:
+    for r in rows:
+        code = r.get("lgd_village_code")
+        if code and code in names["village"]:
+            continue
+        dc, tc, vc = (str(r.get(k) or "").split("/")[0].strip() for k in ("district_code", "taluk_code", "village_code"))
+        if not (dc and tc and vc):
+            continue
+        new_code = f"TN{dc.zfill(2)}{tc.zfill(2)}{vc.zfill(3)}"
+        r["lgd_village_code"] = new_code
+        remapped[new_code] += 1
+        if new_code not in names["village"]:
+            taluk = names["taluk"].get(r.get("lgd_taluk_code") or "", f"taluk {tc}")
+            names["village"][new_code] = overrides.get(new_code) or f"{taluk} · village {vc} (rev. {dc}/{tc}/{vc})"
+    if remapped:
+        import pyarrow as pa
+        t = t.set_column(t.column_names.index("lgd_village_code"), "lgd_village_code",
+                         pa.array([r["lgd_village_code"] for r in rows], type=pa.string()))
+        print(f"{sum(remapped.values())} parcels in {len(remapped)} villages had no valid LGD code; "
+              f"named from TN revenue codes ({sum(1 for c in remapped if c in overrides)} from village_names_override.json)")
+
 # village outlines
 by_v = collections.defaultdict(list)
 v_dist = collections.defaultdict(collections.Counter)
@@ -48,11 +78,11 @@ for code, gs in by_v.items():
                                  "d": v_dist[code].most_common(1)[0][0],
                                  "lng": round(c.x, 6), "lat": round(c.y, 6)},
                   "geometry": json.loads(json.dumps(mapping(u)), parse_float=lambda x: round(float(x), 6))})
-json.dump({"type": "FeatureCollection", "features": feats}, open(f"{out}/villages.geojson", "w"), separators=(",", ":"))
+json.dump({"type": "FeatureCollection", "features": feats}, open(f"{out}/villages.geojson", "w", encoding="utf-8"), separators=(",", ":"))
 
 used = {"district": {r["lgd_district_code"] for r in rows}, "taluk": {r["lgd_taluk_code"] for r in rows},
         "village": set(by_v)}
-json.dump({k: {c: names[k].get(c, c) for c in used[k] if c} for k in used}, open(f"{out}/names.json", "w"),
+json.dump({k: {c: names[k].get(c, c) for c in used[k] if c} for k in used}, open(f"{out}/names.json", "w", encoding="utf-8"),
           ensure_ascii=False, indent=0)
 
 pq.write_table(t, f"{out}/parcels.parquet")

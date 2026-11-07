@@ -154,6 +154,18 @@
       header button:hover {
         transform: translateY(-2px);
       }
+      header .hd-up {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        background: var(--ink);
+        border-color: var(--ink);
+        color: var(--paper);
+      }
+      header .hd-up .ico {
+        width: 16px;
+        height: 16px;
+      }
       #vList {
         position: absolute;
         top: 48px;
@@ -463,6 +475,22 @@
         color: var(--muted);
         font-size: 11px;
         margin-top: 6px;
+      }
+      .rw.inside {
+        border-left-color: var(--err);
+      }
+      .rw.inside b.t {
+        color: var(--err);
+      }
+      .rw.near {
+        background: var(--tint);
+        border-left-color: var(--blue-text);
+      }
+      .rw.near b.t {
+        color: var(--blue-text);
+      }
+      .rw.small b.t {
+        font-size: 15px;
       }
       .actions-title {
         margin: 22px 0 12px;
@@ -872,6 +900,42 @@
         padding: 12px;
       }
 
+      .udrop {
+        display: flex;
+        flex-direction: row !important;
+        align-items: center;
+        gap: 14px !important;
+        flex-wrap: wrap;
+        margin: 14px 0 6px;
+        padding: 22px;
+        border: 1px dashed var(--line);
+        background: var(--soft);
+        cursor: pointer;
+        font-size: 14px !important;
+      }
+      .udrop.over {
+        border-color: var(--blue-text);
+        background: var(--tint);
+      }
+      .udrop .ico {
+        color: var(--blue-text);
+      }
+      .udrop b {
+        font-weight: 600;
+      }
+      .udrop small {
+        flex-basis: 100%;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .udrop input[type="file"] {
+        flex-basis: 100%;
+        min-height: 0 !important;
+        padding: 6px 0 !important;
+        border: 0 !important;
+        background: transparent !important;
+        font-size: 12px !important;
+      }
       @media (max-width: 900px) {
         header .tag,
         header select {
@@ -888,6 +952,10 @@
       @media (max-width: 620px) {
         :root {
           --hh: auto;
+        }
+        header .hd-up {
+          width: 100%;
+          justify-content: center;
         }
         header {
           position: static;
@@ -957,6 +1025,16 @@
         />
         <button type="submit">Find</button>
       </form>
+      <button
+        type="button"
+        class="hd-up"
+        id="hdUpload"
+        title="Upload an EC or Patta: PlotChoice finds the plot and prepares the report"
+      >
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 16V4M6 9l6-6 6 6M5 20h14" /></svg
+        >Upload EC / Patta
+      </button>
     </header>
 
     <div id="map"></div>
@@ -1050,6 +1128,10 @@
           <b>Adjoining surveys</b> <span id="iNb"></span>
         </div>
         <div class="rw" id="iRW"></div>
+        <div class="rw small" id="iWater" style="display: none"></div>
+        <div class="rw small" id="iGW" style="display: none"></div>
+        <div class="rw small" id="iPower" style="display: none"></div>
+        <div class="rw small" id="iBurial" style="display: none"></div>
         <div class="actions-title">Documents and checks</div>
         <div class="actions">
           <div
@@ -1073,6 +1155,46 @@
               </svg>
             </div>
             FMB sketch
+          </div>
+          <div
+            class="act ready"
+            id="actAReg"
+            title="A-Register: private, government, temple or water-body land (OTP)"
+          >
+            <div class="ic">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 5h16v14H4z" />
+                <path d="M4 9h16M9 9v10M12 13h5M12 16h5" />
+              </svg>
+            </div>
+            <span id="actARegTxt">Land type</span>
+          </div>
+          <div
+            class="act ready"
+            id="actTslr"
+            title="TSLR extract for town / city land: Chennai, municipalities (OTP)"
+          >
+            <div class="ic">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 21h18M5 21V9l4-3v15M9 21V4h6v17M15 21V10h4v11" />
+                <path d="M11 8h2M11 12h2M11 16h2" />
+              </svg>
+            </div>
+            TSLR (town)
+          </div>
+          <div
+            class="act ready"
+            id="actWaqf"
+            title="Is this survey in the Tamil Nadu Waqf Board's lands list? (captcha)"
+          >
+            <div class="ic">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M4 21h16M6 21V11a6 6 0 0 1 12 0v10M12 5V2M10 21v-5h4v5"
+                />
+              </svg>
+            </div>
+            <span id="actWaqfTxt">Waqf land</span>
           </div>
           <div class="act ready" id="actEC" title="Fetch EC (captcha)">
             <div class="ic">
@@ -1103,6 +1225,66 @@
               </svg>
             </div>
             Road widening
+          </div>
+          <div
+            class="act"
+            id="actWater"
+            title="Water bodies on or next to this survey (map check)"
+          >
+            <div class="ic">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z" />
+              </svg>
+            </div>
+            Water body
+          </div>
+          <div
+            class="act"
+            id="actGW"
+            title="Groundwater depth from the nearest CGWB wells"
+          >
+            <div class="ic">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 8h16M12 8v12M9 17l3 3 3-3M7 4h10" />
+              </svg>
+            </div>
+            Groundwater
+          </div>
+          <div
+            class="act"
+            id="actPower"
+            title="HT power lines over or near this survey (map check)"
+          >
+            <div class="ic">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 2 8 22M12 2l4 20M7 7h10M6 12h12M9.5 17h5" />
+              </svg>
+            </div>
+            HT power line
+          </div>
+          <div
+            class="act"
+            id="actBurial"
+            title="Burial ground on or near this survey (map check)"
+          >
+            <div class="ic">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3v18M7 8h10M5 21h14" />
+              </svg>
+            </div>
+            Burial ground
+          </div>
+          <div
+            class="act ready"
+            id="actUpload"
+            title="Upload an EC or Patta you already have"
+          >
+            <div class="ic">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 16V4M6 9l6-6 6 6M5 20h14" />
+              </svg>
+            </div>
+            Upload EC / Patta
           </div>
           <div
             class="act ready"
@@ -1571,6 +1753,10 @@
           ? p.neighbours.map((n) => `<span data-s="${n}">${n}</span>`).join("")
           : "—";
         renderRW(p.road_widening);
+        renderWater(p.water);
+        renderGW(p.groundwater);
+        renderPower(p.power);
+        renderBurial(p.burial);
         $("info").style.display = "block";
         if ($("actLoan")) {
           $("actLoan").className = "act ready";
@@ -1629,6 +1815,7 @@
               .join("") +
             `<div class="m">${rw.method} Check official 3A/3D or Sec 15 notices before buying.</div>`;
         } else {
+          act.className = "act on";
           el.innerHTML =
             `<b class="t">No NH widening corridor on this survey</b>` +
             (rw.nearest_nh
@@ -1637,6 +1824,214 @@
             `<div class="m">Checked: ${rw.sources_checked.join(" · ")}. State highway and master-plan widening not yet included.</div>`;
         }
       }
+
+      // Water bodies (map overlap) and groundwater (nearest CGWB wells) – computed by the map server
+      function renderWater(w) {
+        const el = $("iWater"),
+          act = $("actWater");
+        act.className = "act";
+        if (!w) {
+          el.style.display = "none";
+          return;
+        }
+        el.style.display = "block";
+        el.className = "rw small " + w.status;
+        if (w.status === "not_loaded") {
+          el.innerHTML = `<b class="t">Water body check: data not loaded</b><div class="m">Run <code>python tools/build_water.py</code> once, then restart the map server.</div>`;
+          return;
+        }
+        const nm = (x) =>
+          esc(x.name || x.kind) +
+          (x.name ? ` <small>(${esc(x.kind)})</small>` : "");
+        if (w.status === "inside") {
+          act.className = "act on bad";
+          el.innerHTML =
+            `<b class="t">Overlaps a water body</b>` +
+            w.inside
+              .map(
+                (x) =>
+                  `<div>${nm(x)}: ${Math.round(x.overlap_m2).toLocaleString()} m² (${x.pct}%) of the plot</div>`,
+              )
+              .join("") +
+            `<div class="m">Map check against ${esc(w.source)}.${w.inside.every((x) => x.pct < 10) ? " A small overlap can just be the two maps not lining up." : ""} Confirm with the A-Register / FMB.</div>`;
+        } else if (w.status === "near") {
+          act.className = "act on warn";
+          el.innerHTML =
+            `<b class="t">Within ${w.near_m} m of a water body</b>` +
+            w.near
+              .map((x) => `<div>${nm(x)}: ${x.distance_m} m away</div>`)
+              .join("") +
+            `<div class="m">Buffer zones around tanks and channels can limit building. ${esc(w.source)}.</div>`;
+        } else {
+          act.className = "act on";
+          el.innerHTML =
+            `<b class="t">No mapped water body on or next to this survey</b>` +
+            (w.nearest
+              ? `<div>Nearest mapped: ${nm(w.nearest)}, ${w.nearest.distance_m} m away</div>`
+              : "") +
+            `<div class="m">${esc(w.source)}. Small, dry or filled-in tanks can be missing from this map – the A-Register (Land type) is the official check.</div>`;
+        }
+      }
+      function renderGW(g) {
+        const el = $("iGW"),
+          act = $("actGW");
+        act.className = "act";
+        if (!g) {
+          el.style.display = "none";
+          return;
+        }
+        el.style.display = "block";
+        el.className = "rw small";
+        if (g.status === "not_loaded") {
+          el.innerHTML = `<b class="t">Groundwater check: data not loaded</b><div class="m">Download the CGWB well data, run <code>python tools/build_groundwater.py &lt;file&gt;</code>, then restart the map server.</div>`;
+          return;
+        }
+        if (g.status !== "ok") {
+          el.innerHTML = `<b class="t">Groundwater</b><div>${esc(g.note)}</div>`;
+          return;
+        }
+        act.className =
+          "act on " +
+          (g.band === "deep" || g.band === "very deep" ? "warn" : "good");
+        const ch = (w) =>
+          w.change_m == null
+            ? ""
+            : ` · ${w.change_m > 0 ? "fell" : "rose"} ${Math.abs(w.change_m)} m ${esc(w.change_note)}`;
+        el.innerHTML =
+          `<b class="t">Groundwater about ${g.avg_depth_m} m below ground (${esc(g.band)})</b>` +
+          g.wells
+            .map(
+              (w) =>
+                `<div>${esc(w.name || "Well")} ${w.type ? "(" + esc(w.type) + ")" : ""}: ${w.depth_m} m · ${w.distance_km} km away${w.date ? " · " + esc(w.date) : ""}${ch(w)}</div>`,
+            )
+            .join("") +
+          `<div class="m">${esc(g.source)}. Regional wells, not a reading on this plot.</div>`;
+      }
+
+      function notLoaded(el, what, cmd) {
+        el.innerHTML = `<b class="t">${what}: data not loaded</b><div class="m">Run <code>${cmd}</code> once, then restart the map server.</div>`;
+      }
+      function renderPower(w) {
+        const el = $("iPower"),
+          act = $("actPower");
+        act.className = "act";
+        if (!w) {
+          el.style.display = "none";
+          return;
+        }
+        el.style.display = "block";
+        el.className =
+          "rw small " +
+          ({ crosses: "inside", corridor: "inside", near: "near" }[w.status] ||
+            "");
+        if (w.status === "not_loaded")
+          return notLoaded(
+            el,
+            "HT power line check",
+            "python tools/build_osm_layers.py",
+          );
+        const nm = (x) =>
+          `${x.kv ? x.kv + " kV " : ""}${esc(x.kind)}${x.name ? " (" + esc(x.name) + ")" : ""}`;
+        if (w.status === "crosses") {
+          act.className = "act on bad";
+          el.innerHTML =
+            `<b class="t">An HT power line passes over this survey</b>` +
+            w.crosses
+              .map(
+                (x) =>
+                  `<div>${nm(x)}: about ${x.length_m} m of line over the plot</div>`,
+              )
+              .join("") +
+            (w.towers_on_plot
+              ? `<div>${w.towers_on_plot} tower(s) on the plot</div>`
+              : "") +
+            `<div class="m">No building is allowed under the line or inside its safety corridor. ${esc(w.source)}.</div>`;
+        } else if (w.status === "corridor") {
+          act.className = "act on bad";
+          el.innerHTML =
+            `<b class="t">Inside an HT line safety corridor</b>` +
+            w.corridor
+              .map(
+                (x) =>
+                  `<div>${nm(x)}: ${x.distance_m} m away (corridor about ${x.corridor_m} m each side)</div>`,
+              )
+              .join("") +
+            `<div class="m">Building close to the line is restricted. Corridor widths are typical values; confirm with TANGEDCO / TANTRANSCO. ${esc(w.source)}.</div>`;
+        } else if (w.status === "near") {
+          act.className = "act on warn";
+          el.innerHTML =
+            `<b class="t">Power line within ${w.look_m} m</b>` +
+            w.near
+              .map((x) => `<div>${nm(x)}: ${x.distance_m} m away</div>`)
+              .join("") +
+            `<div class="m">Outside the usual safety corridor. ${esc(w.source)}.</div>`;
+        } else {
+          act.className = "act on";
+          el.innerHTML = `<b class="t">No mapped HT power line within ${w.look_m} m</b><div class="m">${esc(w.source)}. Smaller 11 kV lines are often not mapped – look on site.</div>`;
+        }
+      }
+      function renderBurial(b) {
+        const el = $("iBurial"),
+          act = $("actBurial");
+        act.className = "act";
+        if (!b) {
+          el.style.display = "none";
+          return;
+        }
+        el.style.display = "block";
+        el.className = "rw small " + (b.status === "clear" ? "" : b.status);
+        if (b.status === "not_loaded")
+          return notLoaded(
+            el,
+            "Burial ground check",
+            "python tools/build_osm_layers.py",
+          );
+        const nm = (x) =>
+          esc(x.name || x.kind) +
+          (x.name ? ` <small>(${esc(x.kind)})</small>` : "");
+        if (b.status === "inside") {
+          act.className = "act on bad";
+          el.innerHTML =
+            `<b class="t">Overlaps a burial ground</b>` +
+            b.inside
+              .map(
+                (x) =>
+                  `<div>${nm(x)}: ${x.overlap_m2.toLocaleString()} m² (${x.pct}%) of the plot</div>`,
+              )
+              .join("") +
+            `<div class="m">Map check (${esc(b.source)}). The A-Register (Land type) is the official record.</div>`;
+        } else if (b.status === "near") {
+          act.className = "act on warn";
+          el.innerHTML =
+            `<b class="t">Burial ground within ${b.near_m} m</b>` +
+            b.near
+              .map(
+                (x) =>
+                  `<div>${nm(x)}: ${x.distance_m ? x.distance_m + " m away" : "touches the plot"}</div>`,
+              )
+              .join("") +
+            `<div class="m">Local building rules can restrict homes near burial grounds; check with the local body. ${esc(b.source)}.</div>`;
+        } else {
+          act.className = "act on";
+          el.innerHTML = `<b class="t">No mapped burial ground within ${b.near_m} m</b><div class="m">${esc(b.source)}. Small village burial grounds can be missing – the A-Register is the official check.</div>`;
+        }
+      }
+
+      // The map checks are results, not buttons: clicking one jumps to its details above
+      [
+        ["actRW", "iRW"],
+        ["actWater", "iWater"],
+        ["actGW", "iGW"],
+        ["actPower", "iPower"],
+        ["actBurial", "iBurial"],
+      ].forEach(([t, box]) => {
+        $(t).style.cursor = "pointer";
+        $(t).onclick = () => {
+          const b = $(box);
+          if (b.style.display !== "none")
+            b.scrollIntoView({ behavior: "smooth", block: "center" });
+        };
+      });
 
       map.on("click", async (e) => {
         const { lng, lat } = e.lngLat;

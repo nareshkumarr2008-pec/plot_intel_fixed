@@ -195,9 +195,17 @@ _village_index_files = -1
 
 
 def _name_key(s: str) -> str:
+    # Original English matching - unchanged.
     s = re.sub(r"\(.*?\)", " ", (s or "").lower())
     s = re.sub(r"[^a-z]", "", s).replace("y", "i")          # Vilathuppatty ~ Vilathuppatti
     return re.sub(r"(.)\1+", r"\1", s)                     # Illuppur ~ Iluppur
+
+
+def _tamil_key(s: str) -> str:
+    # Used ONLY when the searched name is written in Tamil (from a Tamil Patta):
+    # துத்துக்குடி -> sound-alike key that also matches "Thuthugudi". See services/tamil.py.
+    from services.tamil import match_key
+    return match_key(s)
 
 
 def _build_village_index() -> list[dict]:
@@ -224,6 +232,7 @@ def _build_village_index() -> list[dict]:
                         "sro_code": sro_code, "sro": sro.get("label", ""),
                         "village_code": v.get("value", ""), "village": v.get("label", ""),
                         "_key": _name_key(v.get("label", "")),
+                        "_tkey": _tamil_key(v.get("label", "")),
                     })
     _village_index, _village_index_files = index, len(files)
     return index
@@ -231,21 +240,26 @@ def _build_village_index() -> list[dict]:
 
 def find_village(name: str, district_hint: str = "", limit: int = 8) -> dict:
     from difflib import SequenceMatcher
-    key = _name_key(name)
+    from services.tamil import has_tamil
+    tamil = has_tamil(name)                       # Tamil name (from a Tamil Patta) -> Tamil-aware keys
+    keyf, field = (_tamil_key, "_tkey") if tamil else (_name_key, "_key")
+    key = keyf(name)
     if len(key) < 3:
         raise FetchError("name must have at least 3 letters", 400)
-    hint = _name_key(district_hint)
+    hint = keyf(district_hint)
     scored = []
     for row in _build_village_index():
-        score = SequenceMatcher(None, key, row["_key"]).ratio()
+        score = SequenceMatcher(None, key, row[field]).ratio()
         if score < 0.75:
             continue
-        dkey = _name_key(row["district"])
+        dkey = keyf(row["district"])
         in_district = bool(hint) and (dkey.startswith(hint[:6]) or hint.startswith(dkey[:6]))
         scored.append((score + (0.1 if in_district else 0), score, in_district, row))
     scored.sort(key=lambda x: x[0], reverse=True)
     matches = [{**{k: v for k, v in r.items() if k != "_key"}, "score": round(sc, 3), "in_hint_district": ind}
                for _, sc, ind, r in scored[:limit]]
+    for m in matches:
+        m.pop("_tkey", None)
     return {"query": name, "district_hint": district_hint, "matches": matches,
             "indexed_villages": len(_village_index or [])}
 
@@ -785,6 +799,9 @@ def _page_answer(page):
 
 
 _NIL_RE = re.compile(r"no\s+documents?\s+registered|no\s+records?\s+found|no\s+data\s+found|nil\s+encumbrance", re.I)
+# "Number of Schedules for provided search criteria is more than 200. Please provide the email address
+#  and EC pdf will be sent on the same." – TNREGINET won't show such a big EC on screen.
+_TOO_MANY_RE = re.compile(r"more\s+than\s+\d+[^.]*|schedules?[^.]*more\s+than|ec\s+pdf\s+will\s+be\s+sent", re.I)
 _PORTAL_MSG_RE = re.compile(r"invalid|incorrect|wrong\s+captcha|not\s+available|please\s+(select|enter)|error", re.I)
 
 
@@ -841,6 +858,18 @@ def submit_captcha(state: dict, sid: str, captcha_text: str) -> dict:
             if kind == "captcha":
                 messages = [text]
                 break
+            too_many = [t for t in alerts + page.evaluate(_POPUP_TEXT_JS) if _TOO_MANY_RE.search(t)]
+            if too_many:
+                print(f"[ec] TNREGINET: {too_many[0]}", flush=True)
+                try:
+                    page.remove_listener("dialog", on_dialog)
+                except Exception:
+                    pass
+                try:
+                    page.get_by_role("button", name=OK_BUTTON_TEXT).click(timeout=2000)
+                except Exception:
+                    pass
+                return {"status": "too_many", "message": too_many[0]}
             avail = _read_availability_popup(page)
             if avail:
                 s0, e0 = state.get("ec_dates") or avail

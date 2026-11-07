@@ -71,14 +71,78 @@ const LandReport = (() => {
         rNote = "clear";
       }
     }
-    cats.push({ name: "Road widening", pts: r, max: 30, note: rNote });
-
+    const P = p.power;
+    if (P?.status === "crosses" && r < 25) {
+      r = 25;
+      rNote =
+        (rNote === "clear" ? "" : rNote + "; ") + "HT power line over the plot";
+    } else if (P?.status === "corridor" && r < 18) {
+      r = 18;
+      rNote =
+        (rNote === "clear" ? "" : rNote + "; ") + "inside HT line corridor";
+    }
     cats.push({
-      name: "Title / Patta",
-      pts: f.patta ? 0 : 10,
-      max: 20,
-      note: f.patta ? "patta read" : "patta not fetched",
+      name: "Road widening / HT line",
+      pts: r,
+      max: 30,
+      note: rNote,
     });
+
+    {
+      const o = ownership(f),
+        A = f.areg?.land;
+      let pts = o.match === false ? 15 : f.patta ? 0 : 10;
+      let note =
+        o.match === false
+          ? "owner differs from EC"
+          : o.match
+            ? "owner matches EC"
+            : f.patta
+              ? "patta read"
+              : "patta not fetched";
+      if (A?.verdict === "restricted") {
+        pts = 20;
+        note = "A-Register: " + restrictedLabels(A).join(", ").toLowerCase();
+      } // temple / water body / poramboke
+      const W = p.water;
+      // The map is a warning; the A-Register / TSLR is the government record and wins.
+      const big = W?.status === "inside" && W.inside.some((x) => x.pct >= 10);
+      if (big && A?.verdict !== "private" && pts < 20) {
+        pts = 20;
+        note = "plot overlaps a water body on the map";
+      } else if (W?.status === "inside" && pts < 8) {
+        pts = 8;
+        note +=
+          A?.verdict === "private"
+            ? "; map shows a water body overlap but the A-Register says private – check"
+            : "; small water body overlap on the map – check";
+      } else if (W?.status === "near" && pts < 8) {
+        pts = 8;
+        note += `; within ${W.near_m} m of a water body`;
+      }
+      const Q = f.waqf;
+      if (Q?.status === "waqf" && pts < 20) {
+        pts = 20;
+        note = "listed in the Waqf Board lands list";
+      } else if (Q?.status === "check" && pts < 8) {
+        pts = 8;
+        note += "; possible Waqf land entry – check";
+      }
+      const B = p.burial;
+      if (
+        B?.status === "inside" &&
+        B.inside.some((x) => x.pct >= 10) &&
+        A?.verdict !== "private" &&
+        pts < 20
+      ) {
+        pts = 20;
+        note = "plot overlaps a burial ground on the map";
+      } else if (B?.status === "inside" && pts < 8) {
+        pts = 8;
+        note += "; burial ground overlap on the map – check";
+      }
+      cats.push({ name: "Title / Patta", pts, max: 20, note });
+    }
     cats.push({
       name: "Boundary / FMB",
       pts: f.fmb ? 0 : 5,
@@ -99,6 +163,29 @@ const LandReport = (() => {
     const level = total >= 50 ? "HIGH" : total >= 25 ? "MEDIUM" : "LOW";
     return { cats, total, level };
   }
+  const RESTRICTED = [
+    "temple",
+    "water_body",
+    "poramboke",
+    "government",
+    "burial",
+    "road",
+  ];
+  const restrictedLabels = (A) =>
+    (A?.flags || [])
+      .map((fl, i) => (RESTRICTED.includes(fl) ? A.labels[i] : null))
+      .filter(Boolean);
+  // "ai:claude (claude-sonnet-5-5)" -> "Claude (claude-sonnet-5-5)"; "rules" -> "rules on this computer"
+  const aiLabel = (m) =>
+    !m
+      ? "–"
+      : m === "rules"
+        ? "rules on this computer"
+        : String(m).replace(
+            /^ai:(\w+)/,
+            (_, p) =>
+              ({ claude: "Claude", gemini: "Gemini", groq: "Groq" })[p] || p,
+          );
   const years = (a, b) =>
     a && b
       ? Math.max(0, Math.round((new Date(b) - new Date(a)) / 3.15576e10))
@@ -131,15 +218,24 @@ const LandReport = (() => {
         village: p.village,
         survey_no: p.survey_no,
         sub_division: p.subdiv || "",
-        area_sq_m: Math.round(p.area_sqm),
-        area_sq_ft: Math.round(p.area_sqm * 10.7639),
-        area_acres: +(p.area_sqm / 4046.86).toFixed(2),
-        neighbouring_surveys: p.neighbours,
-        boundary_source: "TNGIS digital cadastral map",
+        ...(p.geometry
+          ? {
+              area_sq_m: Math.round(p.area_sqm),
+              area_sq_ft: Math.round(p.area_sqm * 10.7639),
+              area_acres: +(p.area_sqm / 4046.86).toFixed(2),
+              neighbouring_surveys: p.neighbours,
+              boundary_source: "TNGIS digital cadastral map",
+            }
+          : {
+              on_map: false,
+              note: "plot not on the map (district not loaded): area, boundary and road widening not checked",
+            }),
       },
       encumbrance_certificate: ec
         ? {
             fetched: true,
+            source:
+              ec.source === "upload" ? "uploaded by user" : "tnreginet.gov.in",
             registration_office: `${ec.sro} SRO, ${ec.reg_district}`,
             registration_village: ec.reg_village,
             period: `${dmy(ec.from)} to ${dmy(ec.to)}`,
@@ -177,12 +273,95 @@ const LandReport = (() => {
         method: rw.method || "",
         sources: rw.sources_checked || [],
       },
-      patta: { fetched: !!f.patta },
+      patta: f.patta
+        ? {
+            read: true,
+            source:
+              f.patta.source === "upload"
+                ? "uploaded by user"
+                : "eservices.tn.gov.in",
+            land_type: f.patta.fields?.["Land type"] || "",
+            survey_rows: (f.patta.rows || []).length
+              ? Math.max(
+                  0,
+                  f.patta.rows.length - (f.patta.source === "upload" ? 1 : 0),
+                )
+              : 0,
+          }
+        : { read: false },
       fmb_sketch: { fetched: !!f.fmb },
+      water_bodies: p.water
+        ? {
+            status: p.water.status,
+            overlaps: (p.water.inside || []).map((x) => ({
+              kind: x.kind,
+              pct_of_plot: x.pct,
+            })),
+            near: (p.water.near || []).map((x) => ({
+              kind: x.kind,
+              distance_m: x.distance_m,
+            })),
+            source: p.water.source || "",
+          }
+        : { status: "not checked" },
+      ht_power_line: p.power
+        ? {
+            status: p.power.status,
+            crossing_kv: (p.power.crosses || []).map((x) => x.kv),
+            corridor_kv: (p.power.corridor || []).map((x) => x.kv),
+            towers_on_plot: p.power.towers_on_plot || 0,
+          }
+        : { status: "not checked" },
+      burial_ground: p.burial
+        ? {
+            status: p.burial.status,
+            near_m: (p.burial.near || []).map((x) => x.distance_m),
+          }
+        : { status: "not checked" },
+      groundwater:
+        p.groundwater?.status === "ok"
+          ? {
+              avg_depth_m: p.groundwater.avg_depth_m,
+              band: p.groundwater.band,
+              wells: p.groundwater.wells.map((w) => ({
+                distance_km: w.distance_km,
+                depth_m: w.depth_m,
+                date: w.date,
+                change_m: w.change_m,
+              })),
+            }
+          : { status: p.groundwater?.status || "not checked" },
+      waqf: f.waqf
+        ? {
+            status: f.waqf.status,
+            matches: (f.waqf.matches || []).length,
+            possible: (f.waqf.check || []).length,
+            institutions_checked: f.waqf.institutions_checked,
+            institutions_found: f.waqf.institutions_found,
+          }
+        : { checked: false },
+      a_register: f.areg
+        ? {
+            read: true,
+            verdict: f.areg.land?.verdict || "unknown",
+            land_types: f.areg.land?.labels || [],
+          }
+        : { read: false },
+      ownership: (() => {
+        const o = ownership(f);
+        return {
+          patta_owner_known: !!o.pattaOwner,
+          ec_transfers: o.transfers.length,
+          ec_names_read: o.ecNames,
+          patta_matches_latest_ec_buyer: o.match,
+        };
+      })(),
       not_checked_by_this_tool: [
         "court cases",
         "land use / zoning approvals",
-        "government / temple / waqf land registers",
+        ...(f.areg
+          ? ["waqf land register"]
+          : ["government / temple / waqf land registers"]),
         "guideline value",
       ],
       risk_score: {
@@ -200,7 +379,9 @@ const LandReport = (() => {
       rw = p.road_widening;
     const acres = (p.area_sqm / 4046.86).toFixed(2);
     const s = [
-      `Survey ${p.survey_no}${p.subdiv ? "/" + p.subdiv : ""} in ${p.village} village, ${p.taluk} taluk, ${p.district} district, covers about ${fmt(p.area_sqm * 10.7639)} sq ft (${acres} acre) as drawn on the TNGIS map.`,
+      p.geometry
+        ? `Survey ${p.survey_no}${p.subdiv ? "/" + p.subdiv : ""} in ${p.village} village, ${p.taluk} taluk, ${p.district} district, covers about ${fmt(p.area_sqm * 10.7639)} sq ft (${acres} acre) as drawn on the TNGIS map.`
+        : `Survey ${p.survey_no}${p.subdiv ? "/" + p.subdiv : ""} in ${p.village} village${p.district ? ", " + p.district + " district" : ""}, as stated in the uploaded document. The plot is not on the PlotChoice map, so its boundary, area and road widening were not checked.`,
     ];
     const toc = [],
       steps = [];
@@ -269,11 +450,145 @@ const LandReport = (() => {
       );
     } else if (rw)
       s.push("No national-highway widening corridor touches this survey.");
+    if (!p.geometry)
+      steps.push(
+        "Check road widening and the boundary on the TNGIS GI Viewer, or add this district to PlotChoice.",
+      );
     if (!f.patta) {
       s.push("Patta (owner and land type) has not been read yet.");
       steps.push(
         "Read the patta and confirm the seller is the patta holder for this survey.",
       );
+    }
+    {
+      const o = ownership(f);
+      if (o.match === false) {
+        s.push(
+          "The Patta owner is not the buyer in the latest transfer shown in the EC.",
+        );
+        toc.push({
+          title: "Patta and EC owners differ",
+          detail:
+            "The Patta is in a different name from the latest buyer in the EC. The Patta transfer (mutation) may be pending, or a sale may be unregistered.",
+          source: "Patta + Encumbrance certificate",
+        });
+        steps.push(
+          "Ask the seller for the patta transfer order, or apply for mutation before registration.",
+        );
+      } else if (o.match === true)
+        s.push("The Patta owner matches the latest buyer in the EC.");
+    }
+    {
+      const A = f.areg?.land;
+      if (A?.verdict === "restricted") {
+        const l = restrictedLabels(A).join(", ");
+        s.push(`The A-Register classifies this survey as ${l.toLowerCase()}.`);
+        toc.push({
+          title: `A-Register: ${l}`,
+          detail:
+            "Temple, water-body and poramboke land usually cannot be sold privately. Confirm on the A-Register extract and with the Tahsildar before paying anything.",
+          source: "A-Register (eservices.tn.gov.in)",
+        });
+        steps.push(
+          "Get the A-Register extract certified by the Village Administrative Officer / Tahsildar.",
+        );
+      } else if (A?.verdict === "private")
+        s.push("The A-Register shows this survey as private (ryotwari) land.");
+      else if (!f.areg)
+        steps.push(
+          "Check the A-Register to confirm the land is not temple, water-body or poramboke land.",
+        );
+    }
+    {
+      const W = p.water;
+      if (W?.status === "inside") {
+        const x = W.inside[0];
+        s.push(
+          `On the map the plot overlaps ${x.name ? x.name + " (" + x.kind + ")" : "a " + x.kind} by about ${fmt(x.overlap_m2)} m² (${x.pct}%).`,
+        );
+        toc.push({
+          title: "Plot overlaps a water body",
+          detail: `${x.pct}% of the plot lies inside a mapped ${x.kind}. Water bodies cannot be bought or built on; boundaries on the map can be off by a few metres, so confirm with the FMB and A-Register.`,
+          source: W.source,
+        });
+        steps.push(
+          "Compare the FMB sketch with the water body edge on the ground, and check the A-Register classification.",
+        );
+      } else if (W?.status === "near")
+        s.push(
+          `A ${W.near[0].kind} is ${W.near[0].distance_m} m from the plot; buffer rules around tanks and channels can limit building.`,
+        );
+      else if (W?.status === "clear")
+        s.push("No mapped water body is on or next to the plot.");
+      const P = p.power,
+        B = p.burial;
+      if (P?.status === "crosses") {
+        const x = P.crosses[0];
+        s.push(
+          `An HT power line${x.kv ? " (" + x.kv + " kV)" : ""} passes over the plot.`,
+        );
+        toc.push({
+          title: "HT power line over the plot",
+          detail: `About ${x.length_m} m of ${x.kv ? x.kv + " kV " : ""}line crosses the plot${P.towers_on_plot ? " and a tower stands on it" : ""}. No construction is allowed under the line or inside its safety corridor.`,
+          source: P.source,
+        });
+        steps.push(
+          "Ask TANGEDCO / TANTRANSCO for the line's voltage and safety corridor before planning any building.",
+        );
+      } else if (P?.status === "corridor") {
+        const x = P.corridor[0];
+        s.push(
+          `The plot is ${x.distance_m} m from an HT power line, inside its usual safety corridor.`,
+        );
+        toc.push({
+          title: "Inside an HT line safety corridor",
+          detail: `${x.kv ? x.kv + " kV " : ""}line ${x.distance_m} m away; its usual corridor is about ${x.corridor_m} m each side. Building near it is restricted.`,
+          source: P.source,
+        });
+      }
+      if (B?.status === "inside") {
+        s.push("On the map the plot overlaps a burial ground.");
+        toc.push({
+          title: "Plot overlaps a burial ground",
+          detail:
+            "A mapped burial ground or crematorium overlaps the plot. Confirm with the A-Register classification and on site.",
+          source: B.source,
+        });
+      } else if (B?.status === "near")
+        s.push(`A burial ground is within ${B.near_m} m of the plot.`);
+      const G = p.groundwater;
+      if (G?.status === "ok")
+        s.push(
+          `Groundwater at the nearest observation wells is about ${G.avg_depth_m} m below ground (${G.band}).`,
+        );
+    }
+    {
+      const Q = f.waqf;
+      if (Q?.status === "waqf") {
+        s.push(
+          "The survey is listed in the Tamil Nadu Waqf Board's lands list.",
+        );
+        toc.push({
+          title: "Listed as Waqf land",
+          detail: `${(Q.matches || []).map((m) => (m.waqf_name_en || m.waqf_name) + " (ID " + m.waqf_id + ")").join(", ")} lists survey ${Q.searched?.survey_no} in ${Q.searched?.village}. Waqf property cannot be sold; get a written clearance from the Waqf Board.`,
+          source: Q.source,
+        });
+        steps.push(
+          "Write to the Tamil Nadu Waqf Board for a no-objection / clearance on this survey.",
+        );
+      } else if (Q?.status === "check")
+        toc.push({
+          title: "Possible Waqf land entry",
+          detail:
+            "A Waqf institution lists the same survey number here with a different sub-division, or the village could not be compared. Check the entry on tnwb.tn.gov.in.",
+          source: Q.source,
+        });
+      else if (Q?.status === "clear")
+        s.push("The survey is not in the Waqf Board's lands list.");
+      else if (!Q)
+        steps.push(
+          "Check the Tamil Nadu Waqf Board lands list for this survey.",
+        );
     }
     if (!f.fmb)
       steps.push(
@@ -338,6 +653,220 @@ const LandReport = (() => {
       .filter((r) => r[1] !== undefined && r[1] !== "")
       .map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`)
       .join("")}</dl>`;
+  const aregBody = (f) => {
+    if (!f.areg)
+      return notChecked(
+        "land classification – fetch the A-Register (tile “Land type”) to see whether this is private, temple, water-body or poramboke land",
+      );
+    const A = f.areg.land || {},
+      r = restrictedLabels(A);
+    return (
+      (r.length
+        ? `<div class="alert bad"><b>Classified as ${esc(r.join(", "))}.</b> This kind of land usually cannot be sold privately.</div>`
+        : "") +
+      `<div class="src">Source: ${f.areg.source === "tslr" ? "TSLR extract (town land)" : "A-Register"}, Revenue Department (eservices.tn.gov.in) · read ${dmy(f.areg.when)}</div>` +
+      kv([
+        [
+          "Reading",
+          esc(
+            {
+              restricted: "Restricted land",
+              private: "Private (ryotwari)",
+              check: "Check the land type",
+              unknown: "Not clear from the extract",
+            }[A.verdict] || "–",
+          ),
+        ],
+        [
+          "Land types found",
+          (A.labels || []).length
+            ? esc(A.labels.join(", "))
+            : "None of the watched types",
+        ],
+      ]) +
+      `<div class="src">Read by matching words in the extract (e.g. கோவில், ஏரி, புறம்போக்கு). The irrigation source column is ignored. Confirm on the extract itself.</div>`
+    );
+  };
+  const waterBody = (p) => {
+    const W = p.water;
+    if (!W || W.status === "not_loaded")
+      return notChecked(
+        "water bodies – the water bodies map is not loaded on this server (tools/build_water.py)" +
+          (p.geometry ? "" : "; this plot is not on the map"),
+      );
+    const nm = (x) => esc(x.name ? `${x.name} (${x.kind})` : x.kind);
+    return (
+      (W.status === "inside"
+        ? `<div class="alert bad"><b>The plot overlaps a water body.</b> Water bodies cannot be bought or built on.</div>`
+        : "") +
+      kv([
+        [
+          "Overlaps",
+          (W.inside || []).length
+            ? W.inside
+                .map((x) => `${nm(x)}: ${fmt(x.overlap_m2)} m² (${x.pct}%)`)
+                .join("<br>")
+            : "None",
+        ],
+        [
+          `Within ${W.near_m} m`,
+          (W.near || []).length
+            ? W.near.map((x) => `${nm(x)}: ${x.distance_m} m`).join("<br>")
+            : "None",
+        ],
+        [
+          "Nearest",
+          W.nearest
+            ? `${nm(W.nearest)}, ${W.nearest.distance_m} m`
+            : "None within 500 m",
+        ],
+      ]) +
+      ((W.inside || []).length && W.inside.every((x) => x.pct < 10)
+        ? `<div class="src">The overlap is small; it can be the water map and the survey map not lining up. Check on the ground.</div>`
+        : "") +
+      `<div class="src">Source: ${esc(W.source)}. This is a map check, not a government record: small, dry or filled-in tanks can be missing and edges can be 5–20 m off. The A-Register / TSLR classification is the official answer.</div>`
+    );
+  };
+  const waqfBody = (f) => {
+    const Q = f.waqf;
+    if (!Q)
+      return notChecked(
+        "the Waqf Board lands list – use the “Waqf land” button (one captcha)",
+      );
+    const list = (Q.matches || []).length ? Q.matches : Q.check || [];
+    return (
+      (Q.status === "waqf"
+        ? `<div class="alert bad"><b>This survey is listed as Waqf land.</b> Waqf property cannot be sold.</div>`
+        : "") +
+      kv([
+        [
+          "Result",
+          {
+            waqf: "Listed as Waqf land",
+            check: "Possible entry – check",
+            clear: "Not in the Waqf Lands List",
+          }[Q.status] || "–",
+        ],
+        [
+          "Searched",
+          `${esc(Q.searched?.village || "")} · survey ${esc(Q.searched?.survey_no || "")}${Q.searched?.sub_division ? "/" + esc(Q.searched.sub_division) : ""}`,
+        ],
+        [
+          "Coverage",
+          `${Q.institutions_checked} of ${Q.institutions_found} Waqf institution(s) in the ${esc(Q.scope)}, ${Q.land_rows_read} land entries read${Q.capped ? " (list was long; not all checked)" : ""}`,
+        ],
+        ...list.map((m) => [
+          esc(m.waqf_name_en || m.waqf_name || "Waqf institution"),
+          `ID ${esc(m.waqf_id)} · ${esc(m.village || m.town)} · survey ${esc(m.survey)}${m.subdiv ? "/" + esc(m.subdiv) : ""}${m.extent ? " · " + esc(m.extent) : ""}${m.why ? " · " + esc(m.why) : ""}`,
+        ]),
+      ]) +
+      `<div class="src">Source: ${esc(Q.source)} · checked ${dmy(Q.when)}. Only lands the Waqf Board has published are covered.</div>`
+    );
+  };
+  const powerBody = (p) => {
+    const P = p.power;
+    if (!P || P.status === "not_loaded")
+      return notChecked(
+        "HT power lines – the power line map is not loaded on this server (tools/build_osm_layers.py)" +
+          (p.geometry ? "" : "; this plot is not on the map"),
+      );
+    const nm = (x) =>
+      `${x.kv ? x.kv + " kV " : ""}${esc(x.kind)}${x.name ? " – " + esc(x.name) : ""}`;
+    return (
+      (P.status === "crosses"
+        ? `<div class="alert bad"><b>An HT power line passes over the plot.</b> No building under the line or inside its safety corridor.</div>`
+        : "") +
+      kv([
+        [
+          "Over the plot",
+          (P.crosses || []).length
+            ? P.crosses
+                .map((x) => `${nm(x)}: about ${x.length_m} m`)
+                .join("<br>")
+            : "None",
+        ],
+        [
+          "Towers on the plot",
+          P.towers_on_plot ? String(P.towers_on_plot) : "None",
+        ],
+        [
+          "Inside safety corridor",
+          (P.corridor || []).length
+            ? P.corridor
+                .map(
+                  (x) =>
+                    `${nm(x)}: ${x.distance_m} m (corridor ~${x.corridor_m} m each side)`,
+                )
+                .join("<br>")
+            : "None",
+        ],
+        [
+          `Within ${P.look_m} m`,
+          (P.near || []).length
+            ? P.near.map((x) => `${nm(x)}: ${x.distance_m} m`).join("<br>")
+            : "None",
+        ],
+      ]) +
+      `<div class="src">Source: ${esc(P.source)}. Corridor widths are typical values by voltage; smaller 11 kV lines are often not mapped. Confirm with TANGEDCO / TANTRANSCO and on site.</div>`
+    );
+  };
+  const burialBody = (p) => {
+    const B = p.burial;
+    if (!B || B.status === "not_loaded")
+      return notChecked(
+        "burial grounds – the burial ground map is not loaded on this server (tools/build_osm_layers.py)",
+      );
+    const nm = (x) => esc(x.name ? `${x.name} (${x.kind})` : x.kind);
+    return (
+      (B.status === "inside"
+        ? `<div class="alert bad"><b>The plot overlaps a burial ground.</b></div>`
+        : "") +
+      kv([
+        [
+          "Overlaps",
+          (B.inside || []).length
+            ? B.inside
+                .map((x) => `${nm(x)}: ${fmt(x.overlap_m2)} m² (${x.pct}%)`)
+                .join("<br>")
+            : "None",
+        ],
+        [
+          `Within ${B.near_m} m`,
+          (B.near || []).length
+            ? B.near
+                .map(
+                  (x) =>
+                    `${nm(x)}: ${x.distance_m ? x.distance_m + " m" : "touches the plot"}`,
+                )
+                .join("<br>")
+            : "None",
+        ],
+      ]) +
+      `<div class="src">Source: ${esc(B.source)}. Small village burial grounds can be missing from this map; the A-Register (மயானம் / சுடுகாடு) is the official record.</div>`
+    );
+  };
+  const gwBody = (p) => {
+    const G = p.groundwater;
+    if (!G || G.status === "not_loaded")
+      return notChecked(
+        "groundwater – the CGWB well data is not loaded on this server (tools/build_groundwater.py)",
+      );
+    if (G.status !== "ok")
+      return `<div class="src">${esc(G.note || "No well nearby")}</div>`;
+    return (
+      kv([
+        [
+          "Average depth to water",
+          `${G.avg_depth_m} m below ground (${esc(G.band)})`,
+        ],
+        ...G.wells.map((w, i) => [
+          `Well ${i + 1} · ${w.distance_km} km`,
+          `${w.depth_m} m${w.date ? " on " + esc(w.date) : ""}${w.change_m == null ? "" : ` · ${w.change_m > 0 ? "fell" : "rose"} ${Math.abs(w.change_m)} m ${esc(w.change_note)}`}`,
+        ]),
+      ]) +
+      `<div class="src">Source: ${esc(G.source)}. Regional observation wells, not a reading on this plot.</div>`
+    );
+  };
   const notChecked = (what) =>
     `<div class="nc"><b>Not checked</b> ${esc(what)}. Shown here so a gap is not read as a clean result.</div>`;
 
@@ -419,25 +948,121 @@ const LandReport = (() => {
       <g transform="translate(${W - 28},26)"><path d="M0,-14 L6,4 L0,0 L-6,4Z" class="na"/><text y="16" class="nt">N</text></g></svg>`;
   }
 
+  // ---------------- ownership: Patta owner + EC transfers ----------------
+  const TRANSFER =
+    /sale|conveyance|gift|settlement|partition|release|will|exchange|கிரய|தான|செட்டில்|பாக/i;
+  const nameKey = (s) =>
+    String(s || "")
+      .toLowerCase()
+      .replace(
+        /\b(s\/o|d\/o|w\/o|son of|daughter of|wife of|mr|mrs|ms|smt|thiru|tmt)\b\.?/g,
+        " ",
+      )
+      .replace(/[^a-z஀-௿ ]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  function namesMatch(a, b) {
+    const A = new Set(
+        nameKey(a)
+          .split(" ")
+          .filter((w) => w.length > 2),
+      ),
+      B = nameKey(b)
+        .split(" ")
+        .filter((w) => w.length > 2);
+    return B.some((w) => A.has(w));
+  }
+  function ownership(f) {
+    const pattaOwner = f.patta?.fields?.["Owner(s)"] || "";
+    const entries = f.loans?.entries || [];
+    const transfers = entries.filter(
+      (e) =>
+        e.kind !== "loan" &&
+        e.kind !== "loan closed" &&
+        TRANSFER.test(e.nature || ""),
+    );
+    const named = transfers.filter((e) => e.claimant || e.executant);
+    const last = named[named.length - 1] || null;
+    return {
+      pattaOwner,
+      transfers,
+      named,
+      last,
+      ecNames: named.length > 0,
+      match:
+        pattaOwner && last?.claimant
+          ? namesMatch(pattaOwner, last.claimant)
+          : null,
+    };
+  }
+
+  function ownershipBody(f) {
+    const o = ownership(f);
+    if (!f.patta && !f.ec)
+      return notChecked(
+        "ownership – fetch or upload the Patta (current owner) or the EC (owner history)",
+      );
+    let h = "";
+    h += kv([
+      [
+        "Owner as per Patta",
+        o.pattaOwner
+          ? esc(o.pattaOwner)
+          : f.patta
+            ? "Not read from the Patta"
+            : "Patta not checked",
+      ],
+      [
+        "Latest transfer in EC",
+        o.last
+          ? `${esc(o.last.nature)} ${esc(o.last.doc_no)} (${esc(o.last.date || "")}): ${esc(o.last.executant || "?")} → <b>${esc(o.last.claimant || "?")}</b>`
+          : f.ec
+            ? o.transfers.length
+              ? `${o.transfers.length} transfer(s) found, but names were not read`
+              : "No sale, gift or settlement in this EC"
+            : "EC not checked",
+      ],
+      [
+        "Patta and EC agree",
+        o.match === null
+          ? "–"
+          : o.match
+            ? "Yes – the Patta owner is the buyer in the latest transfer"
+            : "<b>No – the Patta owner is not the buyer in the latest EC transfer</b>",
+      ],
+    ]);
+    if (o.match === false)
+      h += `<div class="alert bad"><b>Owner mismatch.</b> The Patta is in a different name from the latest buyer in the EC. The Patta may not be updated (mutation pending), or a sale is not registered. Confirm before paying.</div>`;
+    if (o.named.length)
+      h += `<h4>Ownership chain from the EC</h4><table class="tb"><tr><th>Doc no</th><th>Date</th><th>Type</th><th>From</th><th>To</th></tr>
+      ${o.named.map((e) => `<tr><td>${esc(e.doc_no)}</td><td>${esc(e.date)}</td><td>${esc(e.nature)}</td><td>${esc(e.executant || "–")}</td><td>${esc(e.claimant || "–")}</td></tr>`).join("")}</table>`;
+    else if (f.ec && o.transfers.length)
+      h += `<div class="nc"><b>Names not read</b> The EC's ${o.transfers.length} transfer(s) are listed under the EC section without names. Set EC_USE_AI=true in fetcher/.env to read names (they go to the AI provider), or check the EC PDF.</div>`;
+    h += `<div class="m">Owner names are shown on this report only. They are not sent to the AI that writes the summary.</div>`;
+    return h;
+  }
+
   // ---------------- the report ----------------
   async function open(opts = {}) {
-    const p = getParcel();
+    // opts.parcel/opts.facts: report from an uploaded document only (plot not on the map)
+    const p = opts.parcel || getParcel();
     if (!p) return alert("Click a plot on the map first.");
-    const f = getFacts() || {};
-    // Run fully: no EC yet for this plot (or it was for another survey) -> fetch it first.
-    // Road widening is already part of the plot. The report opens by itself once EC + loans are done.
-    const ecOk =
-      f.ec &&
-      String(f.ec.survey).trim() === String(p.survey_no).trim() &&
-      f.loans;
-    if (!opts.force && !ecOk && typeof Docs !== "undefined" && Docs.openEC) {
-      Docs.openEC({ forReport: true });
+    const f = opts.facts || getFacts() || {};
+    const onMap = !!p.geometry;
+    // Docs.runReport fetches what is missing (EC + loans, then Patta) and comes back here with force.
+    if (
+      !opts.force &&
+      !opts.parcel &&
+      typeof Docs !== "undefined" &&
+      Docs.runReport
+    ) {
+      Docs.runReport();
       return;
     }
     const sc = score(p, f);
     const t = ruleText(p, f, sc);
     const now = new Date();
-    const rid = `LV-${now.toISOString().slice(0, 10).replace(/-/g, "")}-${p.id}`;
+    const rid = `LV-${now.toISOString().slice(0, 10).replace(/-/g, "")}-${onMap ? p.id : "DOC" + String(now.getTime()).slice(-5)}`;
     const ec = f.ec,
       L = f.loans,
       rw = p.road_widening;
@@ -487,17 +1112,54 @@ const LandReport = (() => {
         ]);
     } else
       open.push(["Encumbrance certificate not fetched", "tnreginet.gov.in"]);
-    clear.push(["Boundary found on the TNGIS cadastral map", "TNGIS"]);
+    if (onMap)
+      clear.push(["Boundary found on the TNGIS cadastral map", "TNGIS"]);
+    else
+      open.push([
+        "Plot not on the map: boundary, area and road widening not checked",
+        "This district is not loaded in PlotChoice",
+      ]);
     (f.patta ? clear : open).push(
       f.patta
-        ? ["Patta read from eservices", "Revenue Department"]
-        : ["Patta not read", "eservices.tn.gov.in"],
+        ? [
+            f.patta.source === "upload"
+              ? "Patta read from the uploaded file"
+              : f.patta.source === "tslr"
+                ? "TSLR extract read (town land)"
+                : "Patta read from eservices",
+            "Revenue Department",
+          ]
+        : ["Patta not read", "eservices.tn.gov.in or upload"],
     );
+    if (p.water && p.water.status !== "not_loaded")
+      (p.water.status === "clear" ? clear : open).push(
+        p.water.status === "clear"
+          ? [
+              "No mapped water body on or next to the plot (map can miss small or dry tanks)",
+              "Water bodies map",
+            ]
+          : [
+              p.water.status === "inside"
+                ? "Plot overlaps a water body"
+                : `Within ${p.water.near_m} m of a water body`,
+              "Water bodies map",
+            ],
+      );
     (f.fmb ? clear : open).push(
       f.fmb
         ? ["FMB sketch fetched", "Survey & Settlement Dept"]
         : ["FMB sketch not fetched", "eservices.tn.gov.in"],
     );
+    {
+      const o = ownership(f);
+      if (o.match === true)
+        clear.push(["Patta owner is the latest buyer in the EC", "Patta + EC"]);
+      else if (o.match === false)
+        open.push([
+          "Patta owner differs from the latest buyer in the EC",
+          "Patta + EC",
+        ]);
+    }
     open.push([
       "Court cases, land use and approvals not checked by this tool",
       "—",
@@ -517,12 +1179,23 @@ const LandReport = (() => {
       const yrs = years(ec.from, ec.to),
         docs = L?.entries || [],
         loans = L?.loans || [];
-      const mismatch = String(ec.survey).trim() !== String(p.survey_no).trim();
+      const mismatch = !String(ec.survey)
+        .split(/[ ,]+/)
+        .filter(Boolean)
+        .some(
+          (x) =>
+            x.split("/")[0].trim().toUpperCase() ===
+            String(p.survey_no).trim().toUpperCase(),
+        );
       ecBody =
         (mismatch
           ? `<div class="alert warn"><b>This EC was searched for survey ${esc(ec.survey)}, but this plot is survey ${esc(p.survey_no)}.</b> Fetch the EC again for this survey before relying on it.</div>`
           : "") +
-        `<div class="src">Source: Tamil Nadu Registration Department (tnreginet.gov.in) · ${esc(ec.sro)} SRO, ${esc(ec.reg_district)} · village “${esc(ec.reg_village)}”</div>
+        `<div class="src">${
+          ec.source === "upload"
+            ? `Source: EC uploaded by the user (“${esc(ec.filename || "file")}”), issued by the Tamil Nadu Registration Department`
+            : "Source: Tamil Nadu Registration Department (tnreginet.gov.in)"
+        }${ec.sro ? ` · ${esc(ec.sro)} SRO` : ""}${ec.reg_district ? ", " + esc(ec.reg_district) : ""}${ec.reg_village ? ` · village “${esc(ec.reg_village)}”` : ""}</div>
         <div class="stats"><div><b>${yrs}</b><span>Years covered</span></div><div><b>${docs.length}</b><span>Documents</span></div>
           <div><b>${loans.length}</b><span>Loans found</span></div><div class="${L?.open_loans ? "sbad" : "sgood"}"><b>${L?.open_loans ?? "–"}</b><span>Open loans</span></div></div>
         <p class="lead">${
@@ -551,12 +1224,17 @@ const LandReport = (() => {
         }
         ${L?.unmatched_closers?.length ? `<div class="nc">Receipts/releases that name no loan in this EC (may close a loan registered before the EC period): ${esc(L.unmatched_closers.join(", "))}</div>` : ""}
         ${ec.download_url ? `<div class="noprint"><a class="text-link" href="${esc(ec.download_url)}" target="_blank">Open the EC PDF</a></div>` : ""}
-        <div class="m">EC read by ${esc(L?.method === "rules" ? "rules on this computer" : L?.method || "–")}. A loan counts as released only when a receipt/release in this EC names its document number.</div>`;
+        <div class="m">EC read by ${esc(aiLabel(L?.method))}. A loan counts as released only when a receipt/release in this EC names its document number.</div>`;
     }
 
     // road widening section
     let rwBody;
-    if (!rw) rwBody = notChecked("road widening");
+    if (!rw)
+      rwBody = notChecked(
+        onMap
+          ? "road widening"
+          : "road widening – it needs the plot's boundary on the map, and this district is not loaded",
+      );
     else if (rw.status === "notified")
       rwBody =
         `<div class="alert bad"><b>Notified for road acquisition</b></div>` +
@@ -579,16 +1257,26 @@ const LandReport = (() => {
     );
     if (f.patta) {
       const fl = Object.entries(f.patta.fields || {});
+      const pm =
+        (f.patta.surveys || []).length &&
+        !f.patta.surveys.some(
+          (x) =>
+            String(x).split("/")[0].trim().toUpperCase() ===
+            String(p.survey_no).trim().toUpperCase(),
+        );
       pattaBody =
-        `<div class="src">Source: Revenue Department (eservices.tn.gov.in) · read ${dmy(f.patta.when)}</div>` +
+        (pm
+          ? `<div class="alert warn"><b>This Patta lists survey ${esc(f.patta.surveys.join(", "))}, but this plot is survey ${esc(p.survey_no)}.</b> Check the right Patta was used.</div>`
+          : "") +
+        `<div class="src">${f.patta.source === "upload" ? `Source: Patta uploaded by the user (“${esc(f.patta.filename || "file")}”)` : f.patta.source === "tslr" ? "Source: TSLR extract – Town Survey Land Register (eservices.tn.gov.in)" : "Source: Revenue Department (eservices.tn.gov.in)"} · read ${dmy(f.patta.when)}</div>` +
         (fl.length ? kv(fl.map(([k, v]) => [k, esc(v)])) : "") +
         ((f.patta.rows || []).filter((r) => Array.isArray(r) && r.length > 2)
           .length
           ? `<table class="tb">${f.patta.rows
               .filter((r) => r.length > 2)
               .map(
-                (r) =>
-                  `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`,
+                (r, i) =>
+                  `<tr>${r.map((c) => (i === 0 && f.patta.source === "upload" ? `<th>${esc(c)}</th>` : `<td>${esc(c)}</td>`)).join("")}</tr>`,
               )
               .join("")}</table>`
           : "");
@@ -606,11 +1294,11 @@ const LandReport = (() => {
     <div class="paper">
       <div class="hero">
         <div class="hl">
-          <div class="eyebrow">PlotChoice land report · ${esc(p.district)} · Tamil Nadu</div>
+          <div class="eyebrow">PlotChoice land report · ${esc(p.district || "district not stated")} · Tamil Nadu</div>
           <h1>Survey ${esc(p.survey_no)}${p.subdiv ? "/" + esc(p.subdiv) : ""}, <em>${esc(p.village)}.</em></h1>
-          <p class="intro">S.No. ${esc(p.survey_no)}${p.subdiv ? "/" + esc(p.subdiv) : ""}, ${esc(p.village)} village, ${esc(p.taluk)} taluk, ${esc(p.district)} district. Built from government records on ${now.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}.</p>
-          <div class="facts"><div><span>Area</span><b>${fmt(sqft)} sq ft</b><i>${acres.toFixed(2)} acre</i></div>
-            <div><span>Village</span><b>${esc(p.village)}</b><i>LGD ${esc(p.lgd)}</i></div>
+          <p class="intro">S.No. ${esc(p.survey_no)}${p.subdiv ? "/" + esc(p.subdiv) : ""}, ${esc(p.village)} village${p.all_surveys && p.all_surveys.includes(",") ? ` (surveys ${esc(p.all_surveys)})` : ""}${p.taluk ? `, ${esc(p.taluk)} taluk` : ""}${p.district ? `, ${esc(p.district)} district` : ""}. Built from ${onMap ? "government records" : "the uploaded document only (plot not on the map)"} on ${now.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}.</p>
+          <div class="facts"><div><span>Area</span>${onMap ? `<b>${fmt(sqft)} sq ft</b><i>${acres.toFixed(2)} acre</i>` : `<b>–</b><i>not on the map</i>`}</div>
+            <div><span>Village</span><b>${esc(p.village)}</b><i>${onMap ? "LGD " + esc(p.lgd) : "from the document"}</i></div>
             <div><span>Taluk</span><b>${esc(p.taluk)}</b><i>${esc(p.district)}</i></div>
             <div><span>Report</span><b>${rid.slice(3)}</b><i>Reference</i></div></div>
         </div>
@@ -639,11 +1327,13 @@ const LandReport = (() => {
         <div><h4>Still open <span class="cnt">${open.length}</span></h4><ul class="no">${open.map(([a, b]) => `<li>${icon("alert")}<div><b>${esc(a)}</b><span>${esc(b)}</span></div></li>`).join("")}</ul></div>
       </div></section>
 
-      ${card(
-        "plot",
-        "Property identification",
-        "Plot details and location",
-        `<div class="two">
+      ${
+        onMap
+          ? card(
+              "plot",
+              "Property identification",
+              "Plot details and location",
+              `<div class="two">
         ${kv([
           [
             "Survey number",
@@ -667,12 +1357,140 @@ const LandReport = (() => {
         ])}
         <figure class="sk"><div id="rSketch">Drawing the plot…</div><figcaption>Plot and neighbouring surveys · TNGIS boundaries</figcaption></figure></div>
         <div class="m">Boundary and area are from the TNGIS digital cadastral map. They are an aid, not legal proof, and may differ from the recorded extent.</div>`,
-        tag("TNGIS"),
-      )}
+              tag("TNGIS"),
+            )
+          : card(
+              "plot",
+              "Property identification",
+              "From the uploaded document",
+              `
+        ${kv([
+          [
+            "Survey number",
+            esc(p.survey_no) + (p.subdiv ? "/" + esc(p.subdiv) : ""),
+          ],
+          [
+            "All surveys in the document",
+            p.all_surveys && p.all_surveys.includes(",")
+              ? esc(p.all_surveys)
+              : "",
+          ],
+          [
+            "Village",
+            esc(p.village || "–") +
+              (p.village_en ? ` <small>(${esc(p.village_en)})</small>` : ""),
+          ],
+          ["Taluk", esc(p.taluk || "–")],
+          ["District", esc(p.district || "–")],
+          ["Registration office", p.sro ? esc(p.sro) + " SRO" : ""],
+        ])}
+        ${notChecked("boundary, area and neighbouring surveys – this plot's district is not loaded on the PlotChoice map")}`,
+              tag("Not on map", "grey"),
+            )
+      }
 
       ${card("coin", "Encumbrance certificate analysis", ec ? `Survey ${ec.survey} · ${dmy(ec.from)} – ${dmy(ec.to)}` : "Registration Department", ecBody, ec ? (L?.open_loans ? tag("Open loan", "bad") : tag("Clear", "ok")) : tag("Not checked", "grey"))}
       ${card("road", "Road widening check", "National highways and acquisition notices", rwBody, rw ? (rw.status === "clear" ? tag("Clear", "ok") : rw.status === "corridor" ? tag("Corridor", "warn") : tag("Notified", "bad")) : tag("Not checked", "grey"))}
-      ${card("doc", "Revenue records", "Patta / Chitta", pattaBody, f.patta ? tag("Read", "ok") : tag("Not checked", "grey"))}
+      ${card(
+        "doc",
+        "Ownership check",
+        "Patta owner and EC transfers",
+        ownershipBody(f),
+        (() => {
+          const o = ownership(f);
+          return o.match === false
+            ? tag("Mismatch", "bad")
+            : o.match
+              ? tag("Agrees", "ok")
+              : f.patta || f.ec
+                ? tag("Partial", "warn")
+                : tag("Not checked", "grey");
+        })(),
+      )}
+      ${card("doc", "Patta / Chitta", "Revenue Department: owner, extent and land type", pattaBody, f.patta ? tag("Read", "ok") : tag("Not checked", "grey"))}
+      ${card(
+        "doc",
+        "Land classification",
+        "A-Register: private, government, temple or water body",
+        aregBody(f),
+        (() => {
+          const v = f.areg?.land?.verdict;
+          return v === "restricted"
+            ? tag("Restricted", "bad")
+            : v === "private"
+              ? tag("Private", "ok")
+              : f.areg
+                ? tag("Confirm", "warn")
+                : tag("Not checked", "grey");
+        })(),
+      )}
+      ${card(
+        "plot",
+        "Water bodies",
+        "Tanks, ponds, lakes, rivers and canals on or near the plot",
+        waterBody(p),
+        (() => {
+          const st = p.water?.status;
+          return st === "inside"
+            ? tag("Overlap", "bad")
+            : st === "near"
+              ? tag("Nearby", "warn")
+              : st === "clear"
+                ? tag("None mapped", "ok")
+                : tag("Not checked", "grey");
+        })(),
+      )}
+      ${card(
+        "doc",
+        "Waqf Board lands",
+        "Tamil Nadu Waqf Board – Waqf Lands List",
+        waqfBody(f),
+        (() => {
+          const st = f.waqf?.status;
+          return st === "waqf"
+            ? tag("Waqf land", "bad")
+            : st === "check"
+              ? tag("Check", "warn")
+              : st === "clear"
+                ? tag("Not listed", "ok")
+                : tag("Not checked", "grey");
+        })(),
+      )}
+      ${card(
+        "road",
+        "HT power lines",
+        "Overhead lines and towers over or near the plot",
+        powerBody(p),
+        (() => {
+          const st = p.power?.status;
+          return st === "crosses"
+            ? tag("Over plot", "bad")
+            : st === "corridor"
+              ? tag("Corridor", "bad")
+              : st === "near"
+                ? tag("Nearby", "warn")
+                : st === "clear"
+                  ? tag("None mapped", "ok")
+                  : tag("Not checked", "grey");
+        })(),
+      )}
+      ${card(
+        "plot",
+        "Burial grounds",
+        "Cemeteries, burial grounds and crematoria near the plot",
+        burialBody(p),
+        (() => {
+          const st = p.burial?.status;
+          return st === "inside"
+            ? tag("Overlap", "bad")
+            : st === "near"
+              ? tag("Nearby", "warn")
+              : st === "clear"
+                ? tag("None mapped", "ok")
+                : tag("Not checked", "grey");
+        })(),
+      )}
+      ${card("arrow", "Groundwater", "Depth to water at the nearest CGWB wells", gwBody(p), p.groundwater?.status === "ok" ? tag(p.groundwater.band || "Read", p.groundwater.band === "deep" || p.groundwater.band === "very deep" ? "warn" : "ok") : tag("Not checked", "grey"))}
       ${card("ruler", "Field measurement sketch", "FMB", fmbBody, f.fmb ? tag("Fetched", "ok") : tag("Not checked", "grey"))}
 
       <section class="rsec"><div class="sh"><div class="si">${icon("arrow")}</div><div class="st"><div class="eyebrow">Before you pay</div><h2>Recommended <em>next steps</em></h2></div></div>
@@ -712,13 +1530,14 @@ const LandReport = (() => {
       if (e.key === "Escape") close();
     });
 
-    sketch(p)
-      .then((svg) => {
-        if ($d("rSketch")) $d("rSketch").innerHTML = svg;
-      })
-      .catch(() => {
-        if ($d("rSketch")) $d("rSketch").textContent = "";
-      });
+    if (onMap)
+      sketch(p)
+        .then((svg) => {
+          if ($d("rSketch")) $d("rSketch").innerHTML = svg;
+        })
+        .catch(() => {
+          if ($d("rSketch")) $d("rSketch").textContent = "";
+        });
 
     // AI summary
     try {

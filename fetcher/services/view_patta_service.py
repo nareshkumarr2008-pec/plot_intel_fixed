@@ -14,6 +14,8 @@ ESERVICES_URL = "https://eservices.tn.gov.in/eservicesnew/index.html"
 VIEW_PATTA_LINK_TEXT = "View Patta / Chitta / FMB - ("
 
 REQUIRED_FIELDS = ["district", "taluk", "village"]   # + patta_no OR survey_no (see search_by)
+# eservices messages that mean "fine, carry on"
+OTP_OK_RE = re.compile(r"verified|success|has been sent|otp sent|generated", re.I)
 SURVEY_INPUT = "#surveyNo"     # same ids as fmb_service / sources/eservices.py
 SUBDIV_SELECT = "#subdivNo"
 
@@ -78,30 +80,6 @@ def _choose_survey_mode(page) -> None:
         radios.nth(1).check()
         return
     raise FetchError("Could not find the 'Survey Number' option on the View Patta form.", 502)
-
-
-def _select_subdivision(page, sub_division: str) -> None:
-    """Same approach as fmb_service: the sub-division <select> fills after the survey no. is typed."""
-    subdiv_select = page.locator(SUBDIV_SELECT)
-    try:
-        subdiv_select.locator("option").first.wait_for(state="attached", timeout=10000)
-    except PlaywrightTimeoutError:
-        pass
-    page.wait_for_timeout(500)
-    wanted = (sub_division or "").strip()
-    if wanted in ("", "-"):
-        try:
-            subdiv_select.select_option("-")
-        except Exception:
-            pass
-        return
-    for kwargs in ({"value": wanted}, {"label": wanted}):
-        try:
-            subdiv_select.select_option(**kwargs)
-            return
-        except Exception:
-            continue
-    raise FetchError(f"Sub-division '{wanted}' is not listed for this survey number on eservices.tn.gov.in.", 400)
 
 
 def _on_dialog(state: dict, dialog) -> None:
@@ -190,15 +168,18 @@ def start_search(state: dict, payload: dict) -> dict:
             except PlaywrightTimeoutError:
                 raise FetchError("The survey-number field did not appear on the View Patta form "
                                  "(run with PLAYWRIGHT_HEADLESS=false to check the selector).", 502)
-            page.locator(SURVEY_INPUT).fill(payload["survey_no"])
-            _select_subdivision(page, payload.get("sub_division", ""))
+            state.setdefault("dialogs", [])
+            state["dialogs"].clear()                  # only messages from this form fill count
+            eservices_shared.fill_survey_and_subdivision(
+                page, payload["survey_no"], payload.get("sub_division", ""), state["dialogs"],
+                survey_sel=SURVEY_INPUT, subdiv_sel=SUBDIV_SELECT)
         else:
             page.locator("#pattaNo").fill(payload["patta_no"])
         if not payload.get("mobile_no"):
             print("[view-patta] form filled - waiting for the mobile number")
             return {"status": "filled"}
         print("[view-patta] requesting OTP")
-        eservices_shared.send_otp(page, payload["mobile_no"])
+        state["otp_note"] = eservices_shared.send_otp(page, payload["mobile_no"], state.setdefault("dialogs", []))
     except FetchError:
         raise
     except Exception as e:
@@ -207,17 +188,17 @@ def start_search(state: dict, payload: dict) -> dict:
         raise FetchError(f"Failed while filling form: {e} (debug: {path})", 500)
 
     print("[view-patta] OTP requested - waiting for the user to submit it")
-    return {"status": "otp_sent"}
+    return {"status": "otp_sent", **(state.get("otp_note") or {})}
 
 
 def send_otp(state: dict, mobile_no: str) -> dict:
     try:
-        eservices_shared.send_otp(state["page"], mobile_no)
+        note = eservices_shared.send_otp(state["page"], mobile_no, state.setdefault("dialogs", []))
     except FetchError:
         raise
     except Exception as e:
         raise FetchError(f"Could not request the OTP: {e}", 500)
-    return {"status": "otp_sent"}
+    return {"status": "otp_sent", **note}
 
 
 # Confirmed live: the certificate's trailing disclaimer ("the above
@@ -303,21 +284,50 @@ def submit_otp(state: dict, sid: str, otp_text: str) -> dict:
     page = state["page"]
     captured = state.get("captured", {})
 
+    dialogs = state.setdefault("dialogs", [])
     try:
         print("[view-patta] submitting OTP")
         page.get_by_role("textbox", name="OTP(6 digit)").fill(otp_text)
+        seen = len(dialogs)
         page.get_by_role("button", name="Confirm OTP").click()
-        page.wait_for_timeout(1500)
 
-        page.get_by_role("button", name="Submit").click()
-        page.wait_for_timeout(3000)
+        # 1) wait for eservices' answer to Confirm OTP ("Your OTP has been verified..." or "Invalid OTP")
+        reply = ""
+        for _ in range(20):                                   # up to ~10 s
+            page.wait_for_timeout(500)
+            if len(dialogs) > seen:
+                reply = dialogs[-1]
+                break
+        if reply:
+            print(f"[view-patta] OTP reply: {reply!r}")
+        if reply and not OTP_OK_RE.search(reply):
+            return {"status": "failed", "message": f"eservices says: {reply}"}
 
+        # 2) press Submit (eservices: "please click Submit button after clicking OK") and wait for the result
+        seen = len(dialogs)
+        before = len(page.locator("body").inner_text())
+        submit = page.get_by_role("button", name=re.compile(r"^\s*Submit\s*$", re.I)).first
+        if not submit.count():
+            submit = page.locator("input[type=submit][value*='Submit' i], input[type=button][value*='Submit' i]").first
+        submit.wait_for(state="visible", timeout=10000)
+        submit.click()
+        print("[view-patta] Submit clicked - waiting for the result")
+        try:
+            page.wait_for_load_state("networkidle", timeout=20000)
+        except PlaywrightTimeoutError:
+            pass
         raw_text = page.locator("body").inner_text()
+        for _ in range(16):                                   # result may render a little later
+            if len(raw_text) > before + 100 or len(dialogs) > seen:
+                break
+            page.wait_for_timeout(500)
+            raw_text = page.locator("body").inner_text()
         print(f"[view-patta] result page text length: {len(raw_text)} chars")
 
-        if state.get("dialogs"):
-            print(f"[view-patta] portal raised a dialog: {state['dialogs'][-1]!r}")
-            return {"status": "failed", "message": f"Portal says: {state['dialogs'][-1]}"}
+        after = [m for m in dialogs[seen:] if m and m.strip() and not OTP_OK_RE.search(m)]
+        if after:
+            print(f"[view-patta] portal raised a dialog after Submit: {after[-1]!r}")
+            return {"status": "failed", "message": f"eservices says: {after[-1]}"}
 
         lowered = raw_text.lower()
         if len(raw_text.strip()) < 20 or any(marker in lowered for marker in NO_RESULT_MARKERS):
