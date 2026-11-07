@@ -178,6 +178,11 @@ const Docs = (() => {
   }
   function close() {
     $("docModal").style.display = "none";
+    try {
+      if (getParcel) persist(getParcel());
+    } catch (e) {
+      /* ignore */
+    }
   }
   function closeByUser() {
     reportAfterEC = false;
@@ -197,6 +202,11 @@ const Docs = (() => {
   };
   const ok = (m) => {
     $("docStatus").innerHTML = `<span class="dok">✓ ${esc(m)}</span>`;
+    try {
+      persist(getParcel());
+    } catch (e) {
+      /* ignore */
+    }
   };
   // The map often has no sub-division; once a step finds it (picked from eservices' list or typed), reuse it.
   const subFor = (p) =>
@@ -448,6 +458,23 @@ const Docs = (() => {
         }
         otpAsked(mob, res);
       } catch (e) {
+        if (/session expired|not found/i.test(e.message) && sid) {
+          // old eservices session was closed: start over once
+          sid = null;
+          filled = null;
+          try {
+            busy(
+              true,
+              "The earlier eservices session had closed. Opening a new one and requesting the OTP…",
+            );
+            const res = await api(`/api/docs/${kind}/start-search`, body(mob));
+            sid = res.session_id;
+            otpAsked(mob, res);
+            return;
+          } catch (e2) {
+            e = e2;
+          }
+        }
         busy(false);
         $("xGo").disabled = false;
         sid = null;
@@ -740,6 +767,278 @@ const Docs = (() => {
     $("tFill").click(); // start straight away; only choices and the OTP need the person
   }
 
+  // =================== TNGIS GI Viewer (your own login): Patta + FMB + ULPIN + guideline value, no OTP ===================
+  async function openTngis(opts = {}) {
+    const p = opts.loginOnly ? null : getParcel();
+    if (!p && !opts.loginOnly) return;
+    open(
+      opts.loginOnly
+        ? "Log in to TNGIS GI Viewer"
+        : "Patta + FMB from TNGIS GI Viewer",
+      `${p ? parcelLine(p) : ""}
+      ${
+        opts.forReport
+          ? `<div class="rprun"><b>${esc(stepLabel())} · TNGIS GI Viewer</b> Log in once (captcha); the Patta, FMB and ULPIN are read without an OTP.
+        <a href="#" id="xSkip">Skip this step</a></div>`
+          : ""
+      }
+      <div class="dhint">Uses your Tamil Nilam – GI Viewer account (set GIS_MOBILE and GIS_PASSWORD in fetcher/.env). One login works for many plots.</div>
+      <div id="gCap"></div><div id="docStatus" class="dstatus"></div><div id="xResult"></div>`,
+    );
+    if ($("xSkip"))
+      $("xSkip").onclick = (ev) => {
+        ev.preventDefault();
+        nextStep();
+      };
+    const lookup = async () => {
+      busy(
+        true,
+        "Opening this plot in the GI Viewer and reading Patta, FMB and guideline value… (about 30 s)",
+      );
+      try {
+        const r = await api("/api/docs/tngis/lookup", {
+          survey_no: p.survey_no,
+          sub_division: subFor(p),
+          district: p.district,
+          taluk: p.taluk,
+          village: p.village,
+          lat: p.centroid?.[0] ?? null,
+          lon: p.centroid?.[1] ?? null,
+        });
+        busy(false);
+        if (r.status === "need_login") {
+          setTngisBadge(false);
+          if (r.message) err(r.message);
+          return login();
+        }
+        saveTngis(p, r);
+        $("xResult").innerHTML =
+          renderTngis(r) + `<div class="ecbtns">${reportBtn()}</div>`;
+        ok(`Read from TNGIS GI Viewer · ${new Date().toLocaleString()}`);
+        if (opts.forReport && chain) {
+          $("docStatus").innerHTML =
+            `<span class="dok">TNGIS done. Next step…</span>`;
+          setTimeout(() => nextStep(), 1200);
+        }
+      } catch (e) {
+        busy(false);
+        err(e.message);
+        $("xResult").innerHTML =
+          `<div class="rprun"><b>GI Viewer didn't work for this plot.</b> Use eservices instead (1 OTP), or upload the Patta.
+          <div class="ecbtns"><button class="dbtn" id="gFallback">Patta from eservices (OTP)</button> <button class="dbtn link" id="gUp">Upload EC / Patta</button></div></div>`;
+        $("gFallback").onclick = () => {
+          close();
+          openEservices("patta", { forReport: !!(opts.forReport && chain) });
+        };
+        $("gUp").onclick = () => {
+          closeByUser();
+          openUpload();
+        };
+      }
+    };
+    const showCap = (img) => {
+      $("gCap").innerHTML =
+        `<div class="drow"><img src="${esc(img)}" alt="captcha" style="height:44px;border:1px solid var(--line);background:#fff">
+        <a href="#" id="gNew" class="dhint">new captcha</a>
+        <label>GI Viewer captcha<input id="gTxt" autocomplete="off" maxlength="10" style="width:130px"></label>
+        <button class="dbtn" id="gGo">Log in</button></div>`;
+      $("gTxt").focus();
+      $("gTxt").onkeydown = (e) => {
+        if (e.key === "Enter") $("gGo").click();
+      };
+      $("gNew").onclick = async (ev) => {
+        ev.preventDefault();
+        try {
+          showCap(
+            (await api("/api/docs/tngis/captcha", {})).captcha_image_base64,
+          );
+        } catch (e) {
+          err(e.message);
+        }
+      };
+      $("gGo").onclick = async () => {
+        const t = $("gTxt").value.trim();
+        if (!t) return err("Type the captcha.");
+        busy(true, "Logging in to the GI Viewer…");
+        try {
+          const r = await api("/api/docs/tngis/submit-login", {
+            captcha_text: t,
+          });
+          busy(false);
+          if (r.status !== "logged_in") {
+            err(r.message || "Login failed.");
+            if (r.captcha_image_base64) showCap(r.captcha_image_base64);
+            return;
+          }
+          $("gCap").innerHTML = "";
+          setTngisBadge(true);
+          if (opts.loginOnly) {
+            ok(
+              "Logged in to the GI Viewer. Patta and FMB will now be read without an OTP.",
+            );
+            setTimeout(close, 1200);
+            return;
+          }
+          lookup();
+        } catch (e) {
+          busy(false);
+          err(e.message);
+        }
+      };
+    };
+    const login = async () => {
+      busy(true, "Opening the GI Viewer login…");
+      try {
+        const r = await api("/api/docs/tngis/login", {});
+        busy(false);
+        if (r.status === "logged_in") {
+          setTngisBadge(true);
+          return opts.loginOnly
+            ? (ok("Already logged in."), setTimeout(close, 900))
+            : lookup();
+        }
+        showCap(r.captcha_image_base64);
+      } catch (e) {
+        busy(false);
+        err(e.message);
+      }
+    };
+    try {
+      await checkFetcher();
+      const st = await api("/api/docs/tngis/status");
+      if (!st.configured)
+        return err(
+          "Add GIS_MOBILE and GIS_PASSWORD (your GI Viewer login) to fetcher/.env and restart the fetcher.",
+        );
+      st.logged_in && !opts.loginOnly ? lookup() : login();
+    } catch (e) {
+      err(e.message);
+    }
+  }
+  // Small badge at the top: shows whether TNGIS is logged in; click to log in (one captcha per session)
+  function setTngisBadge(on) {
+    let b = $("tngisBadge");
+    if (!b) {
+      b = document.createElement("button");
+      b.id = "tngisBadge";
+      b.type = "button";
+      b.style.cssText =
+        "position:fixed;right:16px;bottom:16px;z-index:50;padding:8px 14px;border:1px solid var(--line,#ccc);background:var(--surface,#fff);color:var(--ink,#111);font:13px/1.3 Helvetica,Arial,sans-serif;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.12)";
+      b.onclick = () => {
+        if (b.dataset.on !== "1") openTngis({ loginOnly: true });
+      };
+      document.body.appendChild(b);
+    }
+    b.dataset.on = on ? "1" : "0";
+    b.textContent = on
+      ? "TNGIS GI Viewer: logged in ✓"
+      : "Log in to TNGIS GI Viewer (Patta without OTP)";
+    b.style.borderColor = on ? "var(--line,#ccc)" : "var(--blue,#2b4cdb)";
+  }
+  async function tngisOnLoad() {
+    try {
+      const st = await api("/api/docs/tngis/status");
+      if (!st.configured) return; // no GI Viewer login in .env: stay quiet
+      setTngisBadge(!!st.logged_in);
+      if (!st.logged_in) {
+        let asked = false;
+        try {
+          asked = sessionStorage.getItem("pc_tngis_asked") === "1";
+        } catch (e) {
+          /* off */
+        }
+        if (!asked) {
+          try {
+            sessionStorage.setItem("pc_tngis_asked", "1");
+          } catch (e) {
+            /* off */
+          }
+          openTngis({ loginOnly: true });
+        }
+      }
+    } catch (e) {
+      /* fetcher not running: nothing to show */
+    }
+  }
+  const fileUrl = (f) =>
+    f && f.file ? `/api/docs/tngis/file/${enc(f.file)}` : "";
+  function saveTngis(p, r) {
+    const F = factsFor(p),
+      when = new Date().toISOString(),
+      info = r.info || {};
+    const rows = r.owners || [];
+    const head = (rows[0] || []).map((c) => String(c).toLowerCase());
+    const oc = head.findIndex((c) => /owner|உரிமையாளர்/.test(c));
+    const names = rows
+      .slice(oc >= 0 ? 1 : 0)
+      .map((rw) => rw[oc >= 0 ? oc : 1])
+      .filter(Boolean);
+    const fields = {};
+    if (names.length) fields["Owner(s)"] = names.join("; ");
+    (r.land_details_rows || []).forEach((rw) => {
+      if (rw.length === 2 && rw[0] && rw[1]) fields[rw[0]] = rw[1];
+    });
+    if (info.ulpin) fields["ULPIN"] = info.ulpin;
+    F.patta = {
+      source: "tngis",
+      when,
+      fields,
+      rows,
+      surveys: info.survey
+        ? [
+            info.survey +
+              (info.subdiv && info.subdiv !== "-" ? "/" + info.subdiv : ""),
+          ]
+        : [],
+      view_url: fileUrl(r.patta_view),
+    };
+    if (r.fmb) F.fmb = { when, pdf_url: fileUrl(r.fmb), source: "tngis" };
+    F.tngis = {
+      when,
+      info,
+      guideline: r.guideline_text || "",
+      land: r.land || {},
+      land_details: r.land_details_rows || [],
+    };
+    rememberSub(p, info.subdiv);
+    persist(p);
+  }
+  function renderTngis(r) {
+    const i = r.info || {};
+    let h = `<table class="dtab">${[
+      ["ULPIN", i.ulpin],
+      [
+        "Survey / sub-division",
+        (i.survey || "") + (i.subdiv ? " / " + i.subdiv : ""),
+      ],
+      [
+        "Village",
+        (i.village || "") + (i.village_ta ? " · " + i.village_ta : ""),
+      ],
+      ["Village LGD code", i.lgd],
+    ]
+      .filter((x) => x[1])
+      .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+      .join("")}</table>`;
+    if (i.survey_mismatch)
+      h += `<div class="dstatus"><span class="derr">The GI Viewer opened survey ${esc(i.survey)}, not the one on our map. Check you have the right plot.</span></div>`;
+    const ow = r.owners || [];
+    if (ow.length)
+      h += `<table class="dtab">${ow.map((rw, n) => `<tr>${rw.map((c) => (n === 0 ? `<th>${esc(c)}</th>` : `<td>${esc(c)}</td>`)).join("")}</tr>`).join("")}</table>`;
+    else if (r.patta_error)
+      h += `<div class="dhint">${esc(r.patta_error)}</div>`;
+    if ((r.land_details_rows || []).length)
+      h += `<table class="dtab">${r.land_details_rows.map((rw) => `<tr>${rw.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table>`;
+    if (r.guideline_text)
+      h += `<div class="dhint"><b>Guideline value:</b> ${esc(r.guideline_text.replace(/\s+/g, " ").slice(0, 300))}</div>`;
+    h += `<div class="ecbtns">${r.patta_view ? `<a class="dbtn link" href="${esc(fileUrl(r.patta_view))}" target="_blank">Patta view</a>` : ""}
+      ${r.fmb ? `<a class="dbtn link" href="${esc(fileUrl(r.fmb))}" target="_blank">FMB sketch</a>` : ""}</div>`;
+    return (
+      h +
+      `<div class="dhint">Owner details shown for this request only. Confirm against the official extract before acting.</div>`
+    );
+  }
+
   // =================== Waqf land (tnwb.tn.gov.in, captcha typed by the person) ===================
   async function openWaqf(opts = {}) {
     const p = getParcel();
@@ -911,7 +1210,71 @@ const Docs = (() => {
   // =================== EC (tnreginet.gov.in, captcha) ===================
   // Results per plot, used by the land report (report.js)
   const FACTS = {};
-  const factsFor = (p) => (p ? (FACTS[p.id] = FACTS[p.id] || {}) : {});
+  // ---- Saved records: every fetched document is kept in this browser for 30 days, per survey,
+  // so the same plot never costs another OTP / captcha. Stays on this computer only.
+  const CACHE_KEY = "pc_saved_records_v1",
+    CACHE_DAYS = 30,
+    CACHE_MAX = 300;
+  const KEEP = [
+    "ec",
+    "loans",
+    "patta",
+    "areg",
+    "tslr",
+    "waqf",
+    "fmb",
+    "subdiv_used",
+  ];
+  const plotKey = (p) =>
+    [p.district, p.taluk, p.village, p.survey_no]
+      .map((x) =>
+        String(x || "")
+          .trim()
+          .toLowerCase(),
+      )
+      .join("|");
+  const readCache = () => {
+    try {
+      return JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
+    } catch (e) {
+      return {};
+    }
+  };
+  const writeCache = (c) => {
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(c));
+    } catch (e) {
+      /* storage full / off */
+    }
+  };
+  function loadSaved(p) {
+    const hit = readCache()[plotKey(p)];
+    if (!hit || Date.now() - hit.saved > CACHE_DAYS * 864e5) return {};
+    return { ...hit.facts, _saved: hit.saved };
+  }
+  function persist(p) {
+    if (!p || !p.id || !p.survey_no || !FACTS[p.id]) return;
+    const f = {};
+    KEEP.forEach((k) => {
+      if (FACTS[p.id][k] !== undefined) f[k] = FACTS[p.id][k];
+    });
+    if (!Object.keys(f).length) return;
+    const c = readCache();
+    c[plotKey(p)] = { saved: Date.now(), facts: f };
+    const keys = Object.keys(c)
+      .filter((k) => Date.now() - c[k].saved <= CACHE_DAYS * 864e5)
+      .sort((a, b) => c[b].saved - c[a].saved)
+      .slice(0, CACHE_MAX); // drop old / extra entries
+    writeCache(Object.fromEntries(keys.map((k) => [k, c[k]])));
+  }
+  function forget(p) {
+    const c = readCache();
+    delete c[plotKey(p)];
+    writeCache(c);
+    delete FACTS[p.id];
+  }
+  const factsFor = (p) =>
+    p ? (FACTS[p.id] = FACTS[p.id] || loadSaved(p)) : {};
   const reportBtn = () =>
     `<button class="dbtn" onclick="Docs.openReport()">Prepare land report</button>`;
   const openReport = () => {
@@ -991,23 +1354,94 @@ const Docs = (() => {
     chain
       ? `Land report · step ${chain.i + 1} of ${chain.steps.length}`
       : "Land report";
+  // Land report: first ask which online checks to run. eservices checks (OTP) start OFF –
+  // eservices limits OTPs per number and is often slow. The choice is remembered.
+  const RUN_KEY = "pc_report_steps";
+  const STEP_INFO = {
+    ec: ["EC + loan check", "tnreginet.gov.in", "captcha", true],
+    tngis: [
+      "Patta + FMB + ULPIN (TNGIS GI Viewer)",
+      "tngis.tn.gov.in",
+      "login captcha once, no OTP",
+      true,
+    ],
+    waqf: ["Waqf Board lands", "tnwb.tn.gov.in", "captcha", true],
+    patta: ["Patta / Chitta (owner, extent)", "eservices", "OTP", false],
+    areg: [
+      "A-Register (temple / water body / poramboke)",
+      "eservices",
+      "OTP",
+      false,
+    ],
+    tslr: ["TSLR (town land record)", "eservices", "OTP", false],
+  };
   function runReport() {
     const p = getParcel();
     if (!p) return alert("Click a plot on the map first.");
     const F = factsFor(p),
-      steps = [];
-    const urban = isUrban(p);
-    if (!ecDone(F, p)) steps.push("ec"); // EC + loans (captcha)
-    if (urban) {
-      if (!F.tslr && !F.patta) steps.push("tslr");
-    } // towns: TSLR = owner + land type in one OTP
-    else {
-      if (!F.patta) steps.push("patta"); // owner, extent (OTP)
-      if (!F.areg) steps.push("areg"); // temple / water body / poramboke (OTP)
+      urban = isUrban(p);
+    const done = {
+      ec: ecDone(F, p),
+      waqf: !!F.waqf,
+      patta: !!F.patta,
+      areg: !!F.areg,
+      tslr: !!(F.tslr || (urban && F.patta)),
+      tngis: !!F.tngis,
+    };
+    const offered = urban
+      ? ["ec", "tngis", "tslr", "waqf"]
+      : ["ec", "tngis", "patta", "areg", "waqf"];
+    let saved = {};
+    try {
+      saved = JSON.parse(localStorage.getItem(RUN_KEY) || "{}");
+    } catch (e) {
+      /* storage off */
     }
-    if (!F.waqf) steps.push("waqf"); // Waqf Board lands (captcha)
-    chain = { steps, i: -1 };
-    nextStep();
+    const on = (k) => (k in saved ? saved[k] : STEP_INFO[k][3]);
+    open(
+      "Land report – what to fetch",
+      `${parcelLine(p)}
+      <div class="dhint">Instant, from the map (always included): survey details, road widening, water body, groundwater, HT power line, burial ground.</div>
+      <div class="rprun"><b>Online checks</b> Untick anything you don't want now. Each one asks you for a captcha or an OTP.
+        <div style="margin-top:8px">${offered
+          .map((k) => {
+            const [name, site, step] = STEP_INFO[k];
+            return `<label class="inl" style="display:flex;gap:8px;align-items:center;margin:6px 0">
+            <input type="checkbox" class="runpick" data-k="${k}" ${done[k] ? "checked disabled" : on(k) ? "checked" : ""}>
+            <span><b>${esc(name)}</b> · ${esc(site)} · ${esc(step)}${done[k] ? ` <span class="dok">${F._saved ? "saved " + new Date(F._saved).toLocaleDateString() : "already fetched"}</span>` : ""}</span></label>`;
+          })
+          .join("")}</div>
+        ${F._saved ? `<div class="dhint">Records for this survey were saved on ${esc(new Date(F._saved).toLocaleString())} and are reused (no new OTP). <a href="#" id="runForget">Forget them and fetch fresh</a></div>` : ""}
+        <div class="dhint">eservices (Patta, A-Register, TSLR) allows only a few OTPs per mobile number a day. You can also upload a Patta you already have with “Upload EC / Patta”.</div></div>
+      <div class="ecbtns"><button class="dbtn" id="runGo">Start</button>
+        <button class="dbtn link" id="runNow">Make the report now with what we have</button></div>
+      <div id="docStatus" class="dstatus"></div>`,
+    );
+    $("runNow").onclick = () => {
+      chain = null;
+      close();
+      LandReport.open({ force: true });
+    };
+    if ($("runForget"))
+      $("runForget").onclick = (ev) => {
+        ev.preventDefault();
+        forget(p);
+        runReport();
+      };
+    $("runGo").onclick = () => {
+      const pick = {};
+      document.querySelectorAll(".runpick").forEach((c) => {
+        if (!c.disabled) pick[c.dataset.k] = c.checked;
+      });
+      try {
+        localStorage.setItem(RUN_KEY, JSON.stringify({ ...saved, ...pick }));
+      } catch (e) {
+        /* storage off */
+      }
+      const steps = offered.filter((k) => !done[k] && pick[k]);
+      chain = { steps, i: -1 };
+      nextStep();
+    };
   }
   function nextStep() {
     if (!chain) {
@@ -1027,6 +1461,7 @@ const Docs = (() => {
     if (step === "ec") openEC({ forReport: true });
     else if (step === "tslr") openTslr({ forReport: true });
     else if (step === "waqf") openWaqf({ forReport: true });
+    else if (step === "tngis") openTngis({ forReport: true });
     else openEservices(step, { forReport: true });
   }
 
@@ -1800,11 +2235,38 @@ const Docs = (() => {
     if ($("actAReg")) $("actAReg").onclick = () => openEservices("areg");
     if ($("actTslr")) $("actTslr").onclick = openTslr;
     if ($("actWaqf")) $("actWaqf").onclick = () => openWaqf();
+    if ($("actTngis")) $("actTngis").onclick = () => openTngis();
+    setTimeout(tngisOnLoad, 800); // ask once per browser session to log in to TNGIS
     $("actEC").onclick = openEC;
     if ($("actUpload")) $("actUpload").onclick = openUpload;
     if ($("hdUpload"))
       $("hdUpload").onclick = () => openUpload({ fromHeader: true });
     if ($("actLoan")) $("actLoan").onclick = openEC;
+  }
+  // When a plot is clicked, show what is already saved for it on the tiles
+  function refreshTiles() {
+    const p = getParcel();
+    if (!p) return;
+    const F = factsFor(p);
+    if (F.loans) {
+      const n = F.loans.open_loans || 0;
+      setLoanTile(
+        n ? "bad" : "good",
+        n ? `${n} open loan${n > 1 ? "s" : ""}` : "No open loans",
+      );
+    }
+    if (F.areg?.land) setAregTile(F.areg.land);
+    else {
+      const t = $("actAReg");
+      if (t) t.className = "act ready";
+      if ($("actARegTxt")) $("actARegTxt").textContent = "Land type";
+    }
+    if (F.waqf) setWaqfTile(F.waqf);
+    else {
+      const t = $("actWaqf");
+      if (t) t.className = "act ready";
+      if ($("actWaqfTxt")) $("actWaqfTxt").textContent = "Waqf land";
+    }
   }
   return {
     init,
@@ -1812,6 +2274,8 @@ const Docs = (() => {
     openUpload,
     openReport,
     runReport,
+    refreshTiles,
+    persist: () => persist(getParcel()),
     facts: () => factsFor(getParcel()),
     _sim: sim,
     _toList: toList,

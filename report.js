@@ -1126,7 +1126,9 @@ const LandReport = (() => {
               ? "Patta read from the uploaded file"
               : f.patta.source === "tslr"
                 ? "TSLR extract read (town land)"
-                : "Patta read from eservices",
+                : f.patta.source === "tngis"
+                  ? "Patta read from TNGIS GI Viewer"
+                  : "Patta read from eservices",
             "Revenue Department",
           ]
         : ["Patta not read", "eservices.tn.gov.in or upload"],
@@ -1268,7 +1270,7 @@ const LandReport = (() => {
         (pm
           ? `<div class="alert warn"><b>This Patta lists survey ${esc(f.patta.surveys.join(", "))}, but this plot is survey ${esc(p.survey_no)}.</b> Check the right Patta was used.</div>`
           : "") +
-        `<div class="src">${f.patta.source === "upload" ? `Source: Patta uploaded by the user (“${esc(f.patta.filename || "file")}”)` : f.patta.source === "tslr" ? "Source: TSLR extract – Town Survey Land Register (eservices.tn.gov.in)" : "Source: Revenue Department (eservices.tn.gov.in)"} · read ${dmy(f.patta.when)}</div>` +
+        `<div class="src">${f.patta.source === "upload" ? `Source: Patta uploaded by the user (“${esc(f.patta.filename || "file")}”)` : f.patta.source === "tslr" ? "Source: TSLR extract – Town Survey Land Register (eservices.tn.gov.in)" : f.patta.source === "tngis" ? "Source: TNGIS Tamil Nilam – GI Viewer (Revenue records)" : "Source: Revenue Department (eservices.tn.gov.in)"} · read ${dmy(f.patta.when)}</div>` +
         (fl.length ? kv(fl.map(([k, v]) => [k, esc(v)])) : "") +
         ((f.patta.rows || []).filter((r) => Array.isArray(r) && r.length > 2)
           .length
@@ -1279,10 +1281,16 @@ const LandReport = (() => {
                   `<tr>${r.map((c) => (i === 0 && f.patta.source === "upload" ? `<th>${esc(c)}</th>` : `<td>${esc(c)}</td>`)).join("")}</tr>`,
               )
               .join("")}</table>`
+          : "") +
+        (f.tngis?.guideline
+          ? `<div class="src"><b>Guideline value (TNGIS):</b> ${esc(f.tngis.guideline.replace(/\s+/g, " ").slice(0, 300))}</div>`
+          : "") +
+        (f.patta.view_url
+          ? `<div class="noprint"><a class="text-link" href="${esc(f.patta.view_url)}" target="_blank">Open the Patta view</a></div>`
           : "");
     }
     const fmbBody = f.fmb
-      ? `<div class="src">Source: Survey & Settlement Department · fetched ${dmy(f.fmb.when)}</div><div class="noprint"><a class="text-link" href="${esc(f.fmb.pdf_url)}" target="_blank">Open the FMB sketch</a></div>`
+      ? `<div class="src">Source: Survey & Settlement Department${f.fmb.source === "tngis" ? " (via TNGIS GI Viewer)" : ""} · fetched ${dmy(f.fmb.when)}</div><div class="noprint"><a class="text-link" href="${esc(f.fmb.pdf_url)}" target="_blank">Open the FMB sketch</a></div>`
       : notChecked("FMB sketch");
 
     const html = `
@@ -1337,7 +1345,21 @@ const LandReport = (() => {
         ${kv([
           [
             "Survey number",
-            esc(p.survey_no) + (p.subdiv ? "/" + esc(p.subdiv) : ""),
+            esc(p.survey_no) +
+              (f.tngis?.info?.subdiv
+                ? "/" +
+                  esc(f.tngis.info.subdiv) +
+                  " <small>(sub-division from TNGIS)</small>"
+                : p.subdiv
+                  ? "/" + esc(p.subdiv)
+                  : ""),
+          ],
+          [
+            "ULPIN",
+            f.tngis?.info?.ulpin
+              ? esc(f.tngis.info.ulpin) +
+                " <small>(unique land parcel ID)</small>"
+              : "",
           ],
           ["Village", `${esc(p.village)} <small>LGD ${esc(p.lgd)}</small>`],
           ["Taluk", esc(p.taluk)],

@@ -1136,6 +1136,19 @@
         <div class="actions">
           <div
             class="act ready"
+            id="actTngis"
+            title="Patta, FMB, ULPIN and guideline value from your TNGIS GI Viewer login (no OTP)"
+          >
+            <div class="ic">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z" />
+                <path d="M9 3v15M15 6v15" />
+              </svg>
+            </div>
+            Patta + FMB (TNGIS)
+          </div>
+          <div
+            class="act ready"
             id="actPatta"
             title="Fetch Patta / Chitta (OTP)"
           >
@@ -1762,6 +1775,7 @@
           $("actLoan").className = "act ready";
           $("actLoanTxt").textContent = "Loans in EC";
         }
+        if (window.Docs && Docs.refreshTiles) Docs.refreshTiles(); // saved records for this survey (no new OTP)
         map
           .getSource("selected")
           .setData({ type: "Feature", properties: {}, geometry: p.geometry });

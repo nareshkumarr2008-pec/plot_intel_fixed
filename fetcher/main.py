@@ -16,6 +16,7 @@ from routes.upload_routes import router as upload_router
 from routes.a_register_routes import router as a_register_router
 from routes.tslr_routes import router as tslr_router
 from routes.waqf_routes import router as waqf_router
+from routes.tngis_routes import router as tngis_router
 
 app = FastAPI(title="PlotChoice Document Fetcher", version="1.0.0")
 
@@ -27,7 +28,7 @@ async def _start_session_reaper():
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "services": ["view-patta", "fmb", "ec", "a-register", "tslr", "waqf"]}
+    return {"status": "ok", "services": ["view-patta", "fmb", "ec", "a-register", "tslr", "waqf", "tngis"]}
 
 
 app.include_router(view_patta_router)
@@ -38,3 +39,4 @@ app.include_router(upload_router)
 app.include_router(a_register_router)
 app.include_router(tslr_router)
 app.include_router(waqf_router)
+app.include_router(tngis_router)
