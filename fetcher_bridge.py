@@ -15,7 +15,7 @@ forwarded; anything else is rejected.
 import json, os, re, urllib.error, urllib.request
 
 FETCHER_URL = os.environ.get("FETCHER_URL", "http://localhost:8001").rstrip("/")
-PREFIX = {"ec": "/api/ec", "patta": "/api/view-patta", "fmb": "/api/fmb", "report": "/api/report", "upload": "/api/upload", "areg": "/api/a-register", "tslr": "/api/tslr", "waqf": "/api/waqf", "tngis": "/api/tngis"}
+PREFIX = {"ec": "/api/ec", "patta": "/api/view-patta", "fmb": "/api/fmb", "report": "/api/report", "upload": "/api/upload", "areg": "/api/a-register", "tslr": "/api/tslr", "waqf": "/api/waqf", "tngis": "/api/tngis", "guideline": "/api/guideline"}
 ALLOWED = {
     "report": {("POST", "summary")},
     "upload": {("POST", "file")},
@@ -30,6 +30,7 @@ ALLOWED = {
     "waqf": {("POST", "start"), ("POST", "captcha"), ("POST", "search")},
     "tngis": {("GET", "status"), ("POST", "login"), ("POST", "captcha"), ("POST", "submit-login"),
               ("POST", "lookup"), ("POST", "logout")},
+    "guideline": {("POST", "lookup")},
 }
 SID_RE = re.compile(r"^[0-9a-fA-F-]{8,64}$")
 FILE_RE = re.compile(r"^[\w.()\-]{1,200}\.pdf$")          # fmb results/<filename>.pdf

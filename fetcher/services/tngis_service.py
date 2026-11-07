@@ -117,7 +117,7 @@ def _close():
             S["pw"].stop()
     except Exception:
         pass
-    S.update(pw=None, logged_in=False)
+    S.update(pw=None, logged_in=False, map_mode=None, reloaded_once=False)
 
 
 def _click_text(page, text, timeout=8000, exact=False):
@@ -290,7 +290,11 @@ def _visible_message(page):
 
 
 def _open_viewer(page):
-    """After login, get to the map page (map-viewer/index.html)."""
+    """After login, get to the map page (map-viewer/index.html). Never reloads a working map page:
+    a reload can make the GI Viewer forget the login."""
+    on_map_page = "map-viewer" in (page.url or "")
+    if on_map_page and S.get("map_mode") == "locate":
+        return                                          # known: map object hidden, the ⌖ button works – stay on this page
     if _map_ready(page):
         return
     if "map-viewer" not in (page.url or ""):
@@ -301,14 +305,8 @@ def _open_viewer(page):
         if _map_ready(page):
             print(f"[tngis] map found ({page.evaluate('() => window.__pcMap && window.__pcMap.kind')})", flush=True)
             return
-    if "map-viewer" in (page.url or ""):                 # on the map page but the map object is hidden: reload once with the hook
-        page.reload(timeout=60000, wait_until="domcontentloaded")
-        for _ in range(40):
-            page.wait_for_timeout(500)
-            if _map_ready(page):
-                print("[tngis] map found after reload", flush=True)
-                return
-    print(f"[tngis] map object not found on {page.url}", flush=True)
+    # No reload here: reloading can log the GI Viewer out. The ⌖ "my location" button is used instead.
+    print(f"[tngis] map object not found on {page.url} – will use the viewer's 'my location' button", flush=True)
 
 
 _FIND_MAP_JS = """() => {
@@ -375,9 +373,11 @@ def lookup(payload):
         S["logged_in"] = False
         return {"status": "need_login", "message": "The GI Viewer login has expired. Log in again (one captcha).", **_status()}
 
+    _close_popups(page)                                 # previous plot's box / panels
+
     # 1) Land Parcel Information
     info_text = ""
-    if lat is not None and lon is not None and _map_ready(page):
+    if lat is not None and lon is not None and S.get("map_mode") != "locate" and _map_ready(page):
         pt = page.evaluate(_CENTRE_JS, [float(lat), float(lon)])
         page.wait_for_timeout(2500)                      # let the tiles / parcels draw
         if pt:
@@ -386,6 +386,8 @@ def lookup(payload):
                 info_text = _panel_text(page, "Land Parcel Information", ["Survey", "District"])
     if not info_text and lat is not None:
         info_text = _via_my_location(page)              # fallback: the viewer's own "my location" button
+        if info_text:
+            S["map_mode"] = "locate"
     if not info_text:
         if _login_form_open(page):
             S["logged_in"] = False
@@ -421,10 +423,29 @@ def lookup(payload):
     if _click_text(page, "FMB", exact=True):
         page.wait_for_timeout(4000)
         out["fmb"] = _save_view(page, "fmb")
-    # 4) Guideline value
-    if _click_text(page, "G-Value", exact=True):
-        page.wait_for_timeout(2500)
-        out["guideline_text"] = _panel_text(page, "Guideline")[:1500] or _panel_text(page, "G-Value")[:1500]
+    # 4) Guideline value: record what NEW text appears after the click (no guessing of headings),
+    #    and keep a PDF / image if the viewer opens one.
+    S["captured"].clear()
+    before = set(_visible_lines(page))
+    if _click_text(page, "G-Value", exact=True) or _click_text(page, "Guideline", exact=False):
+        new = []
+        for _ in range(20):                               # up to ~10 s
+            page.wait_for_timeout(500)
+            new = [l for l in _visible_lines(page) if l not in before]
+            if any(re.search(r"\d", l) for l in new) and len(new) >= 2:
+                page.wait_for_timeout(1000)               # let the rest of the table fill
+                new = [l for l in _visible_lines(page) if l not in before]
+                break
+        out["guideline_text"] = "\n".join(new)[:1500]
+        if S["captured"]:
+            out["guideline_file"] = _save_view(page, "gvalue")
+        print(f"[tngis] G-Value: {len(new)} new line(s) on screen{' + a file' if out.get('guideline_file') else ''}; "
+              f"first: {new[:4]!r}", flush=True)
+        if not new and not out.get("guideline_file"):
+            out["guideline_error"] = f"G-Value showed nothing PlotChoice could read. Debug: {_debug('gvalue')}"
+    else:
+        print("[tngis] G-Value icon not found", flush=True)
+        out["guideline_error"] = "G-Value icon not found."
 
     joined = " ".join([out.get("land_details_text", ""), " ".join(" ".join(r) for r in out.get("land_details_rows", []))])
     out["land"] = a_register_service.classify(joined)     # temple / poramboke / water body words, if Land Details shows them
@@ -486,7 +507,28 @@ def _via_my_location(page):
 
 
 def _session_lost(page):
-    return _login_form_open(page)
+    lost = _login_form_open(page)
+    if lost:
+        print(f"[tngis] GI Viewer is showing its login again (page: {page.url}). "
+              f"Logged in {int((time.time() - S['login_at']) / 60) if S['login_at'] else '?'} min ago.", flush=True)
+    return lost
+
+
+def _close_popups(page):
+    """Close the previous parcel box / panels (their × buttons) so the next click starts clean."""
+    try:
+        page.keyboard.press("Escape")
+        page.evaluate("""() => {
+          for (const el of document.querySelectorAll('button, span, i, a, div')) {
+            if (el.offsetParent === null) continue;
+            const t = (el.innerText || el.getAttribute('aria-label') || el.title || '').trim();
+            if (/^(×|✕|x|close)$/i.test(t) || el.classList.contains('btn-close') || el.classList.contains('close')) {
+              const box = el.closest('div'); if (box && /Land Parcel Information|Ownership Details|Guideline|FMB/i.test(box.parentElement?.innerText || '')) el.click();
+            }
+          } }""")
+        page.wait_for_timeout(500)
+    except Exception:
+        pass
 
 
 def _panel_text(page, heading, must=None):
@@ -538,6 +580,13 @@ def _parse_info(text):
     if m:
         info["centroid"] = [float(m.group(1)), float(m.group(2))]
     return info
+
+
+def _visible_lines(page):
+    try:
+        return page.evaluate("""() => (document.body.innerText || '').split('\\n').map(s => s.trim()).filter(s => s.length > 1 && s.length < 300)""")
+    except Exception:
+        return []
 
 
 def _visible_table(page):

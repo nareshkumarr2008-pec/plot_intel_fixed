@@ -1031,12 +1031,73 @@ const Docs = (() => {
       h += `<table class="dtab">${r.land_details_rows.map((rw) => `<tr>${rw.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table>`;
     if (r.guideline_text)
       h += `<div class="dhint"><b>Guideline value:</b> ${esc(r.guideline_text.replace(/\s+/g, " ").slice(0, 300))}</div>`;
+    else if (r.guideline_error)
+      h += `<div class="dhint">Guideline value: ${esc(r.guideline_error)} <a href="#" onclick="event.preventDefault();Docs.openGuideline()">Get it from tnreginet instead</a></div>`;
+    if (r.guideline_file)
+      h += `<a class="dbtn link" href="${esc(fileUrl(r.guideline_file))}" target="_blank">Guideline value (file)</a>`;
     h += `<div class="ecbtns">${r.patta_view ? `<a class="dbtn link" href="${esc(fileUrl(r.patta_view))}" target="_blank">Patta view</a>` : ""}
       ${r.fmb ? `<a class="dbtn link" href="${esc(fileUrl(r.fmb))}" target="_blank">FMB sketch</a>` : ""}</div>`;
     return (
       h +
       `<div class="dhint">Owner details shown for this request only. Confirm against the official extract before acting.</div>`
     );
+  }
+
+  // =================== Guideline value (tnreginet, no captcha) – used when TNGIS G-Value fails ===================
+  async function openGuideline(opts = {}) {
+    const p = getParcel();
+    if (!p) return;
+    const F = factsFor(p),
+      E = F.ec || {};
+    open(
+      "Guideline value",
+      `${parcelLine(p)}
+      ${opts.forReport ? `<div class="rprun"><b>${esc(stepLabel())} · Guideline value</b> From tnreginet – no captcha. <a href="#" id="xSkip">Skip this step</a></div>` : ""}
+      <div id="docStatus" class="dstatus"></div><div id="xResult"></div>`,
+    );
+    if ($("xSkip"))
+      $("xSkip").onclick = (ev) => {
+        ev.preventDefault();
+        nextStep();
+      };
+    busy(
+      true,
+      "Reading the guideline value from tnreginet (Registration Department)… (about 30 s)",
+    );
+    try {
+      await checkFetcher();
+      const r = await api("/api/docs/guideline/lookup", {
+        survey_no: p.survey_no,
+        sub_division: subFor(p),
+        district: p.district,
+        village: p.village,
+        reg_district: E.reg_district || "",
+        sro: E.sro || "",
+        reg_village: E.reg_village || "",
+      });
+      busy(false);
+      F.guideline = { when: new Date().toISOString(), ...r };
+      persist(p);
+      $("xResult").innerHTML =
+        renderGuideline(r) + `<div class="ecbtns">${reportBtn()}</div>`;
+      r.status === "success"
+        ? ok(`Guideline value from tnreginet · ${new Date().toLocaleString()}`)
+        : err(r.message || "No guideline value listed for this survey.");
+    } catch (e) {
+      busy(false);
+      err(e.message);
+    }
+    if (opts.forReport && chain) setTimeout(() => nextStep(), 1500);
+  }
+  function renderGuideline(r) {
+    if (!r || r.status !== "success")
+      return `<div class="dhint">${esc(r?.message || "No guideline value found.")}</div>`;
+    const b = r.best || {};
+    return `<table class="dtab"><tr><th>Survey / sub-div</th><td>${esc(b.survey)}${r.exact_subdiv ? "" : " <small>(closest row – sub-division not listed separately)</small>"}</td></tr>
+      <tr><th>Guideline value</th><td>${esc(b.value_british)}${b.value_metric ? " · " + esc(b.value_metric) : ""}</td></tr>
+      <tr><th>Land classification</th><td>${esc(b.classification)}</td></tr><tr><th>Effective from</th><td>${esc(b.effective_from)}</td></tr>
+      <tr><th>Registration office</th><td>${esc(r.place?.sro)} SRO · ${esc(r.place?.reg_village)}</td></tr></table>
+      ${(r.rows || []).length > 1 ? `<details><summary>All ${r.rows.length} rows for survey ${esc(b.survey?.split("/")[0])}</summary><table class="dtab">${r.rows.map((x) => `<tr><td>${esc(x.survey)}</td><td>${esc(x.value_british)}</td><td>${esc(x.classification)}</td><td>${esc(x.effective_from)}</td></tr>`).join("")}</table></details>` : ""}`;
   }
 
   // =================== Waqf land (tnwb.tn.gov.in, captcha typed by the person) ===================
@@ -1365,6 +1426,12 @@ const Docs = (() => {
       "login captcha once, no OTP",
       true,
     ],
+    gv: [
+      "Guideline value + registration cost",
+      "tnreginet.gov.in (used if TNGIS has none)",
+      "nothing to type",
+      true,
+    ],
     waqf: ["Waqf Board lands", "tnwb.tn.gov.in", "captcha", true],
     patta: ["Patta / Chitta (owner, extent)", "eservices", "OTP", false],
     areg: [
@@ -1387,10 +1454,11 @@ const Docs = (() => {
       areg: !!F.areg,
       tslr: !!(F.tslr || (urban && F.patta)),
       tngis: !!F.tngis,
+      gv: !!(F.guideline?.status === "success" || F.tngis?.guideline),
     };
     const offered = urban
-      ? ["ec", "tngis", "tslr", "waqf"]
-      : ["ec", "tngis", "patta", "areg", "waqf"];
+      ? ["ec", "tngis", "gv", "tslr", "waqf"]
+      : ["ec", "tngis", "gv", "patta", "areg", "waqf"];
     let saved = {};
     try {
       saved = JSON.parse(localStorage.getItem(RUN_KEY) || "{}");
@@ -1462,7 +1530,12 @@ const Docs = (() => {
     else if (step === "tslr") openTslr({ forReport: true });
     else if (step === "waqf") openWaqf({ forReport: true });
     else if (step === "tngis") openTngis({ forReport: true });
-    else openEservices(step, { forReport: true });
+    else if (step === "gv") {
+      // skip if TNGIS already gave the value
+      const F = factsFor(getParcel());
+      if (F.tngis?.guideline) return nextStep();
+      openGuideline({ forReport: true });
+    } else openEservices(step, { forReport: true });
   }
 
   const finishForReport = () => {
@@ -2236,6 +2309,7 @@ const Docs = (() => {
     if ($("actTslr")) $("actTslr").onclick = openTslr;
     if ($("actWaqf")) $("actWaqf").onclick = () => openWaqf();
     if ($("actTngis")) $("actTngis").onclick = () => openTngis();
+    if ($("actGV")) $("actGV").onclick = () => openGuideline();
     setTimeout(tngisOnLoad, 800); // ask once per browser session to log in to TNGIS
     $("actEC").onclick = openEC;
     if ($("actUpload")) $("actUpload").onclick = openUpload;
@@ -2275,6 +2349,7 @@ const Docs = (() => {
     openReport,
     runReport,
     refreshTiles,
+    openGuideline,
     persist: () => persist(getParcel()),
     facts: () => factsFor(getParcel()),
     _sim: sim,

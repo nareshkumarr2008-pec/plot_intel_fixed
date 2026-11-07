@@ -331,6 +331,13 @@ const LandReport = (() => {
               })),
             }
           : { status: p.groundwater?.status || "not checked" },
+      guideline_value: gvFacts(f)
+        ? {
+            text: gvFacts(f).text,
+            classification: gvFacts(f).cls || "",
+            from: gvFacts(f).from,
+          }
+        : { checked: false },
       waqf: f.waqf
         ? {
             status: f.waqf.status,
@@ -725,6 +732,92 @@ const LandReport = (() => {
         ? `<div class="src">The overlap is small; it can be the water map and the survey map not lining up. Check on the ground.</div>`
         : "") +
       `<div class="src">Source: ${esc(W.source)}. This is a map check, not a government record: small, dry or filled-in tanks can be missing and edges can be 5–20 m off. The A-Register / TSLR classification is the official answer.</div>`
+    );
+  };
+  // Guideline value: from TNGIS (text) or tnreginet (table row); estimate = rate × map area
+  const gvParse = (txt) => {
+    const m = String(txt || "")
+      .replace(/,/g, "")
+      .match(
+        /(?:rs\.?|₹)?\s*([\d.]+)\s*(?:\/|per)?\s*(sq\.?\s*ft|sq\.?\s*feet|sqft|sq\.?\s*m|sq\.?\s*mt|square\s*met(?:er|re)|acre|hect(?:are)?|cent|are)/i,
+      );
+    if (!m) return null;
+    const u = m[2].toLowerCase().replace(/[\s.]/g, "");
+    const perSqm =
+      u.startsWith("sqf") || u.startsWith("sqfe")
+        ? 10.7639
+        : u.startsWith("sqm") || u.startsWith("square")
+          ? 1
+          : u.startsWith("acre")
+            ? 1 / 4046.86
+            : u.startsWith("hect")
+              ? 1 / 10000
+              : u.startsWith("cent")
+                ? 1 / 40.4686
+                : u === "are"
+                  ? 1 / 100
+                  : null;
+    return perSqm ? { rate: +m[1], unit: m[2], perSqm } : null;
+  };
+  const gvFacts = (f) => {
+    if (f.guideline?.status === "success" && f.guideline.best) {
+      const b = f.guideline.best;
+      return {
+        from: "tnreginet",
+        text: b.value_british || b.value_metric,
+        alt: b.value_metric,
+        cls: b.classification,
+        eff: b.effective_from,
+        survey: b.survey,
+        exact: f.guideline.exact_subdiv,
+        source: f.guideline.source,
+        sd: f.guideline.stamp_duty_pct,
+        rf: f.guideline.reg_fee_pct,
+      };
+    }
+    if (f.tngis?.guideline)
+      return {
+        from: "tngis",
+        text: f.tngis.guideline,
+        source: "TNGIS Tamil Nilam – GI Viewer (G-Value)",
+      };
+    return null;
+  };
+  const gvBody = (p, f) => {
+    const g = gvFacts(f);
+    if (!g)
+      return notChecked(
+        "guideline value – the GI Viewer's G-Value or the “Guideline value” button (tnreginet, no captcha)",
+      );
+    const v = gvParse(g.text) || gvParse(g.alt);
+    const sd = g.sd ?? 7,
+      rf = g.rf ?? 2;
+    const est = v && p.area_sqm ? v.rate * v.perSqm * p.area_sqm : null;
+    return (
+      kv([
+        [
+          "Guideline value",
+          esc(g.text) + (g.alt && g.alt !== g.text ? ` · ${esc(g.alt)}` : ""),
+        ],
+        [
+          "Survey row",
+          g.survey
+            ? esc(g.survey) +
+              (g.exact === false ? " <small>(closest row)</small>" : "")
+            : "",
+        ],
+        ["Land classification", esc(g.cls || "")],
+        ["Effective from", esc(g.eff || "")],
+        [
+          "Estimated value of the plot",
+          est
+            ? `₹${fmt(est)} <small>(rate × ${fmt(p.area_sqm)} m² map area)</small>`
+            : "",
+        ],
+        [`Stamp duty (${sd}%)`, est ? `₹${fmt((est * sd) / 100)}` : ""],
+        [`Registration fee (${rf}%)`, est ? `₹${fmt((est * rf) / 100)}` : ""],
+      ]) +
+      `<div class="src">Source: ${esc(g.source)}. Duty and fee are charged on the higher of the sale price and the guideline value; the estimate uses the map area, not the recorded extent. Confirm the current fee on tnreginet.gov.in before registration.</div>`
     );
   };
   const waqfBody = (f) => {
@@ -1462,6 +1555,7 @@ const LandReport = (() => {
                 : tag("Not checked", "grey");
         })(),
       )}
+      ${card("coin", "Guideline value & registration cost", "Government rate for this survey", gvBody(p, f), gvFacts(f) ? tag("Read", "ok") : tag("Not checked", "grey"))}
       ${card(
         "doc",
         "Waqf Board lands",

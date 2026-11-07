@@ -162,7 +162,7 @@ class H(SimpleHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path == "/api/docs/status":
             self.send_json(fetcher_bridge.status()); return True
-        m = re.match(r"^/api/docs/(ec|patta|fmb|report|upload|areg|tslr|waqf|tngis)/(.+)$", u.path)
+        m = re.match(r"^/api/docs/(ec|patta|fmb|report|upload|areg|tslr|waqf|tngis|guideline)/(.+)$", u.path)
         if not m:
             return False
         return fetcher_bridge.handle(self, method, m.group(1), m.group(2), u.query, body)
