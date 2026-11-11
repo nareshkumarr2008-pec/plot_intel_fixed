@@ -269,7 +269,7 @@ python tools/extract_gazette.py ~/Downloads/notice.pdf "https://source-of-the-no
 | Do this                                                                            | What happens                                                                                                                                                                                                                                              |
 | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Go to district…** or search a **village** (or taluk) + **survey no.** → **Find** | Zooms to the plot. Survey numbers show when you zoom in close.                                                                                                                                                                                            |
-| **Click a plot**                                                                   | The panel shows district, taluk, village, survey, area, neighbours and **road widening**.                                                                                                                                                                 |
+| **Click a plot**                                                                   | The panel shows district, taluk, village, survey, area, neighbours, **road widening** and the **distance to the nearest TASMAC shops**.                                                                                                                   |
 | **EC** tile                                                                        | Fetches the EC from TNREGINET: it picks the SRO and village, and **you type the captcha**. Loans are checked automatically.                                                                                                                               |
 | **Patta / FMB** tiles                                                              | Fetches from eservices with an **OTP to your mobile**. eservices limits how often you can do this.                                                                                                                                                        |
 | **Land report** tile                                                               | Runs the whole flow: EC (one captcha) → loans → report. It opens in a preview with **Open in new window** and **Download PDF**.                                                                                                                           |
@@ -339,7 +339,8 @@ gl-viewer\
 │  ├─ routes\    (EC, Patta, FMB, upload, report summary)
 │  ├─ services\  (TNREGINET EC, eservices, loan reader, uploads, Tamil handling)
 │  └─ data\      (saved SRO / village lists)
-├─ tools\        (add_district, build data, gazette reader, mock fetcher, check_setup)
+├─ tools\        (add_district, build data, build_tasmac, gazette reader, mock fetcher, check_setup)
+├─ docs\         (tasmac_findings.md: how the TASMAC shop distance works, its sources and limits)
 ├─ *.bat         (Windows: setup, check_setup, start_all, start_map, start_fetcher, start_mock_fetcher, add_district)
 └─ *.sh          (macOS / Linux: the same scripts)
 ```
@@ -353,7 +354,19 @@ gl-viewer\
 | National highway lines           | GitHub: datta07/INDIAN-SHAPEFILES                                 | Several years old; modelled corridor |
 | EC                               | tnreginet.gov.in                                                  | Live                                 |
 | Patta, FMB                       | eservices.tn.gov.in                                               | Live                                 |
+| TASMAC shop positions, status    | TASMAC consumer portal API; TASMAC Ledger (Reclaim Chennai)       | When you build it (see below)        |
 | Uploaded EC / Patta              | Your file                                                         | As current as the document           |
+
+### TASMAC shop distance
+
+The plot panel and the land report show how far a plot is from the nearest operating TASMAC shops. The shop list is built on your machine, takes about two minutes and is not part of the repository, because TASMAC's terms ask for written permission before commercial reproduction of its content. Read the terms section of `docs/tasmac_findings.md` before you use the list commercially or share the file.
+
+```powershell
+python tools\build_tasmac.py             # download the shop list and build data\tasmac_shops.json
+python tools\build_tasmac.py --offline   # rebuild from the files already downloaded
+```
+
+On a Mac use `.venv/bin/python tools/build_tasmac.py`. Then restart `python server.py` and hard-reload the page. Without `data\tasmac_shops.json` the panel says "data not loaded" and the report says "Not checked".
 
 ---
 
@@ -362,3 +375,4 @@ gl-viewer\
 - **Delete or empty `fetcher\.env`.** It holds your API keys. Send `fetcher\.env.example` instead.
 - You can leave out `downloads\` (about 840 MB of source files; only needed to add districts), `fetcher\downloads\`, `fetcher\debug\`, `logs\`, `.venv\` (a Mac's private Python, which can't be copied to another computer) and every `__pycache__` folder.
 - **Keep `data\`.** Without it the other person must run `add_district.py`, which downloads ~840 MB.
+- `data\tasmac_shops.json` is TASMAC content: read the terms section of `docs\tasmac_findings.md` before you share it outside your team.

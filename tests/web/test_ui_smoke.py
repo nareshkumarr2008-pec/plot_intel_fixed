@@ -134,3 +134,62 @@ def test_land_report_renders_with_injected_facts_and_prints(page):
     page.click("#rmClose")
     page.wait_for_selector("#rModal", state="hidden")
     assert page.errors == []
+
+
+@pytest.fixture()
+def tasmac_page(site, page):
+    """A page of its own in the same browser, so the TASMAC checks do not depend on what the tests above left open."""
+    pg = page.context.new_page()
+    pg.errors = []
+    pg.on("pageerror", lambda e: pg.errors.append(str(e)))
+    pg.goto(site + "/")
+    pg.wait_for_function("typeof map !== 'undefined' && map.isStyleLoaded()", timeout=30000)
+    yield pg
+    pg.close()
+
+
+def test_tasmac_distance_row_map_line_layer_toggle_and_report_card(tasmac_page):
+    if not (_targets.REPO / "data" / "tasmac_shops.json").exists():
+        pytest.skip("data/tasmac_shops.json is not built (python tools/build_tasmac.py)")
+    page = tasmac_page
+    page.evaluate("goTo('639259', '369')")
+    page.wait_for_selector("#iTasmac", state="visible", timeout=15000)
+    row = page.inner_text("#iTasmac")
+    assert "TASMAC shop" in row and "Operating shops within 500 m" in row and "tasmac.tn.gov.in" in row
+    assert "on" in page.get_attribute("#actTasmac", "class").split()
+    assert page.evaluate("current.tasmac.nearest.status") == "trading"
+
+    # the dashed line to the nearest shop is drawn, and cleared when the panel closes
+    page.wait_for_function("map.querySourceFeatures('tasmac-link').length > 0", timeout=15000)
+
+    # "Show ... on the map" zooms out so that the plot and its nearest shop are both in view
+    page.wait_for_function("!map.isMoving()", timeout=15000)
+    page.click("#tasmacShow")
+    page.wait_for_function("map.getZoom() < 15 && !map.isMoving()", timeout=15000)
+    page.click("#iClose")
+    page.wait_for_function("map.querySourceFeatures('tasmac-link').length === 0", timeout=15000)
+
+    # the shop dots follow the layer checkbox
+    page.evaluate("map.jumpTo({center: [78.82, 10.37], zoom: 13})")
+    page.wait_for_function("map.querySourceFeatures('tasmac').length > 0", timeout=15000)
+    assert page.evaluate("map.getLayoutProperty('tasmac-dot', 'visibility') !== 'none'")
+    page.uncheck("[data-layer=tasmac]")
+    assert page.evaluate("map.getLayoutProperty('tasmac-dot', 'visibility')") == "none"
+    page.check("[data-layer=tasmac]")
+    assert page.evaluate("map.getLayoutProperty('tasmac-dot', 'visibility')") == "visible"
+
+    # the land report has its own TASMAC section
+    page.evaluate("goTo('639259', '369')")
+    page.wait_for_selector("#iTasmac", state="visible", timeout=15000)
+    page.evaluate("facts => Object.assign(Docs.facts(), facts)", FACTS)
+    page.evaluate("LandReport.open({force: true})")        # what the app calls once its document steps are done
+    page.wait_for_selector("#rModal", state="visible", timeout=15000)
+    frame = page.frame_locator("#rmFrame")
+    frame.locator("#landReport").wait_for(state="attached", timeout=15000)
+    body = frame.locator("#landReport").inner_text().lower()      # the report prints its labels in capitals
+    assert "tasmac shops" in body and "nearest operating shop" in body and "operating shops within" in body
+    assert "confirm on site before relying on a distance" in body
+    assert "operating tasmac shop is" in body                    # the sentence in the summary
+    page.click("#rmClose")
+    page.wait_for_selector("#rModal", state="hidden")
+    assert page.errors == []

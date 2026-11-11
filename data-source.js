@@ -6,7 +6,8 @@
 //   meta()                    -> {source, district, bbox, parcels, villages}
 //   villagesUrl               -> GeoJSON of village outlines
 //   parcelsInView(bbox)       -> GeoJSON survey polygons in the map view
-//   getParcelAt(lng, lat)     -> ParcelInfo | null
+//   tasmacInView(bbox)        -> GeoJSON points of TASMAC shops in the map view
+//   getParcelAt(lng, lat)     -> ParcelInfo | null   (includes .tasmac: distance to the nearest shops)
 //   findParcel(villageCode, survey) -> ParcelInfo | null
 //   searchVillages(text)      -> [{code, name, taluk, lng, lat}]
 // ─────────────────────────────────────────────────────────────
@@ -21,6 +22,7 @@ window.DATA_SOURCE = {
   villagesUrl: "data/villages.geojson",
   meta: () => getJSON("/api/meta"),
   parcelsInView: b => getJSON(`/api/parcels?bbox=${b.map(x => x.toFixed(6)).join(",")}`),
+  tasmacInView: b => getJSON(`/api/tasmac?bbox=${b.map(x => x.toFixed(6)).join(",")}`),
   getParcelAt: (lng, lat) => getJSON(`/api/parcel?lng=${lng}&lat=${lat}`),
   findParcel: (village, survey) =>
     getJSON(`/api/find?village=${encodeURIComponent(village)}&survey=${encodeURIComponent(survey)}`),

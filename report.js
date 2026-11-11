@@ -24,6 +24,7 @@ const LandReport = (() => {
         })[c],
     );
   const fmt = (n) => Math.round(n).toLocaleString("en-IN");
+  const kmText = (m) => (m < 1000 ? `${m} m` : `${(m / 1000).toFixed(2)} km`);
   let getParcel = () => null,
     getFacts = () => ({});
 
@@ -318,6 +319,23 @@ const LandReport = (() => {
             near_m: (p.burial.near || []).map((x) => x.distance_m),
           }
         : { status: "not checked" },
+      tasmac_shops:
+        p.tasmac && p.tasmac.status !== "not_loaded"
+          ? {
+              status: p.tasmac.status,
+              nearest_operating_shop_m: p.tasmac.nearest
+                ? p.tasmac.nearest.distance_m
+                : null,
+              nearest_direction: p.tasmac.nearest
+                ? p.tasmac.nearest.direction
+                : "",
+              nearest_position_in_doubt: p.tasmac.nearest
+                ? p.tasmac.nearest.conf !== "ok"
+                : false,
+              operating_shops_within_m: p.tasmac.within,
+              straight_line_from_plot_boundary: true,
+            }
+          : { status: "not checked" },
       groundwater:
         p.groundwater?.status === "ok"
           ? {
@@ -567,6 +585,18 @@ const LandReport = (() => {
       if (G?.status === "ok")
         s.push(
           `Groundwater at the nearest observation wells is about ${G.avg_depth_m} m below ground (${G.band}).`,
+        );
+      const T = p.tasmac;
+      if (T?.status === "ok") {
+        const n = T.nearest;
+        s.push(
+          n.on_plot
+            ? "A TASMAC shop is mapped on the plot."
+            : `The nearest operating TASMAC shop is ${kmText(n.distance_m)} ${n.direction} of the plot boundary in a straight line${n.conf !== "ok" ? " (the position of that shop is in doubt)" : ""}.`,
+        );
+      } else if (T?.status === "none_near")
+        s.push(
+          `No operating TASMAC shop is mapped within ${T.look_m / 1000} km of the plot.`,
         );
     }
     {
@@ -936,6 +966,62 @@ const LandReport = (() => {
         ],
       ]) +
       `<div class="src">Source: ${esc(B.source)}. Small village burial grounds can be missing from this map; the A-Register (மயானம் / சுடுகாடு) is the official record.</div>`
+    );
+  };
+  const tasmacBody = (p) => {
+    const T = p.tasmac;
+    if (!T || T.status === "not_loaded")
+      return notChecked(
+        "TASMAC shop distance: the TASMAC shop list is not loaded on this server (tools/build_tasmac.py)",
+      );
+    const n = T.nearest;
+    const where = (x) =>
+      x.on_plot ? "on the plot" : `${kmText(x.distance_m)} ${esc(x.direction)}`;
+    const shop = (x) =>
+      `Shop ${esc(x.no)}${x.mall ? " (mall)" : ""} · ${esc(x.taluk)} taluk${x.address ? "<br>" + esc(x.address) : ""}`;
+    const w = T.within,
+      o = T.other.within_1000,
+      u = T.unlocated_trading_in_district;
+    const notCounted = [
+      o
+        ? `${o} closed, not-trading or unconfirmed shop${o === 1 ? "" : "s"} within 1 km`
+        : "",
+      u
+        ? `${u} operating shop${u === 1 ? "" : "s"} in this district with no published position`
+        : "",
+    ]
+      .filter(Boolean)
+      .join("<br>");
+    return (
+      (n && n.conf !== "ok"
+        ? `<div class="alert"><b>The mapped position of the nearest shop is in doubt:</b> ${n.warn.map((x) => esc(x)).join("; ")}. Its distance may be wrong; confirm on site.</div>`
+        : "") +
+      kv([
+        [
+          "Nearest operating shop",
+          n
+            ? `<b>${where(n)}</b> · ${shop(n)}`
+            : `None within ${T.look_m / 1000} km`,
+        ],
+        ...(T.nearby || [])
+          .slice(1)
+          .map((x, i) => [
+            `Next nearest (${i + 2})`,
+            `${where(x)} · ${shop(x)}${x.conf !== "ok" ? " · position in doubt" : ""}`,
+          ]),
+        [
+          "Operating shops within",
+          `500 m: <b>${w["500"]}</b> · 1 km: <b>${w["1000"]}</b> · 2 km: <b>${w["2000"]}</b> · 5 km: <b>${w["5000"]}</b>`,
+        ],
+        ["Not counted", notCounted || undefined],
+        [
+          "Positions in doubt",
+          T.uncertain
+            ? `${T.uncertain} shop${T.uncertain === 1 ? "" : "s"} within ${T.uncertain_m / 1000} km ${T.uncertain === 1 ? "has" : "have"} a position in doubt, so the counts above may be off`
+            : undefined,
+        ],
+      ]) +
+      `<div class="src">Source: ${esc(T.source)}. ${esc(T.note)} Confirm on site before relying on a distance.</div>`
     );
   };
   const gwBody = (p) => {
@@ -1606,6 +1692,23 @@ const LandReport = (() => {
                 : tag("Not checked", "grey");
         })(),
       )}
+      ${card(
+        "plot",
+        "TASMAC shops",
+        "Distance to the nearest TASMAC retail shops",
+        tasmacBody(p),
+        (() => {
+          const T = p.tasmac;
+          return !T || T.status === "not_loaded"
+            ? tag("Not checked", "grey")
+            : T.status === "none_near"
+              ? tag("None mapped near", "ok")
+              : tag(
+                  T.nearest.on_plot ? "On the plot" : kmText(T.nearest.distance_m),
+                  T.nearest.distance_m <= 500 ? "warn" : "ok",
+                );
+        })(),
+      )}
       ${card("arrow", "Groundwater", "Depth to water at the nearest CGWB wells", gwBody(p), p.groundwater?.status === "ok" ? tag(p.groundwater.band || "Read", p.groundwater.band === "deep" || p.groundwater.band === "very deep" ? "warn" : "ok") : tag("Not checked", "grey"))}
       ${card("ruler", "Field measurement sketch", "FMB", fmbBody, f.fmb ? tag("Fetched", "ok") : tag("Not checked", "grey"))}
 
@@ -1613,7 +1716,7 @@ const LandReport = (() => {
         <div class="sc"><ol class="steps" id="rSteps">${t.next_steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></div></section>
 
       <div class="disc"><div class="wm">Plot<span class="slash">Choice</span></div>
-        <p><b>Important.</b> This is an automated PlotChoice report built from government websites (TNGIS, tnreginet.gov.in, eservices.tn.gov.in) and public highway data at the time shown above.
+        <p><b>Important.</b> This is an automated PlotChoice report built from government websites (TNGIS, tnreginet.gov.in, eservices.tn.gov.in) and public highway and TASMAC shop data at the time shown above.
         It is not a legal opinion. Checks marked “Not checked” were not done. Confirm every finding with the original records and a property advocate before paying.</p>
         <div class="m" id="rBy">Summary wording: rules (no AI).</div></div>
     </div>`;
