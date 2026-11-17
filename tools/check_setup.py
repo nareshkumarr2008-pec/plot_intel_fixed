@@ -56,7 +56,7 @@ except Exception as e:
 # 2. Libraries
 libs = {"pyarrow": "map", "shapely": "map", "numpy": "map", "pypdf": "map + fetcher",
         "fastapi": "fetcher", "uvicorn": "fetcher", "pydantic": "fetcher",
-        "playwright": "fetcher", "dotenv": "fetcher"}
+        "playwright": "fetcher", "dotenv": "fetcher", "truststore": "HTTPS like the browser"}
 missing = []
 for mod, part in libs.items():
     try:
@@ -86,13 +86,19 @@ except Exception as e:
 
 # 4. Map data
 data = os.path.join(HERE, "data")
-need = ["parcels.parquet", "villages.geojson", "names.json", "highways.geojson"]
+statewide = os.path.exists(os.path.join(data, "districts", "index.json"))
+need = (["districts/index.json", "villages_index.json", "names.json", "highways.geojson"] if statewide
+        else ["parcels.parquet", "villages.geojson", "names.json", "highways.geojson"])
 miss = [f for f in need if not os.path.exists(os.path.join(data, f))]
 if miss:
     line(BAD, f"Map data missing: {', '.join(miss)}",
          "Build it (downloads ~840 MB once):  python tools\\add_district.py Pudukkottai Coimbatore")
 else:
-    mb = os.path.getsize(os.path.join(data, "parcels.parquet")) / 1e6
+    if statewide:
+        import json as _j
+        idx = _j.load(open(os.path.join(data, "districts", "index.json"), encoding="utf-8"))["districts"]
+        line(OK, f"Statewide map data: {len(idx)} districts, {sum(d['parcels'] for d in idx):,} plots (loaded on demand)")
+    mb = os.path.getsize(os.path.join(data, "parcels.parquet")) / 1e6 if os.path.exists(os.path.join(data, "parcels.parquet")) else 0
     try:
         import json
         raw = open(os.path.join(data, "names.json"), "rb").read()
@@ -103,6 +109,16 @@ else:
         line(OK, f"Map data present ({mb:.0f} MB parcels; districts: {', '.join(sorted(names.get('district', {}).values()))})")
     except Exception:
         line(OK, f"Map data present ({mb:.0f} MB parcels)")
+# optional map layers (each check says "not loaded" in the app when its file is missing)
+for f, what, how in (("water_bodies.geojson", "Water body check", "python tools\\build_water.py"),
+                     ("groundwater.json", "Groundwater check", "python tools\\build_groundwater.py --download"),
+                     ("burial_grounds.geojson", "Burial ground check", "python tools\\build_osm_layers.py"),
+                     ("power_lines.geojson", "HT power line check", "python tools\\build_osm_layers.py"),
+                     ("amenities.geojson", "Nearby places (schools, hospitals, transport, landfills)", "python tools\\build_osm_layers.py nearby")):
+    if os.path.exists(os.path.join(data, f)):
+        line(OK, f"{what}: data\\{f} present")
+    else:
+        line(WARN, f"{what}: data\\{f} missing (the report will say 'Not checked')", f"Optional, one time: {how}")
 if not os.path.exists(os.path.join(data, "road_notifications.json")):
     line(WARN, "data\\road_notifications.json missing (no gazette notices loaded)", "Optional. See 'Road widening notices' in README.")
 
@@ -119,6 +135,11 @@ else:
             vals[k.strip()] = val.strip()
     keys = [k for k in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY") if vals.get(k)]
     line(OK, "fetcher\\.env found" + (f"; AI keys set: {', '.join(k.split('_')[0].title() for k in keys)}" if keys else "; no AI keys (optional)"))
+    if vals.get("GIS_MOBILE") and vals.get("GIS_PASSWORD"):
+        line(OK, "TNGIS GI Viewer login set (Patta + FMB without OTP) – keep .env private")
+    else:
+        line(WARN, "No TNGIS GI Viewer login in fetcher\\.env (GIS_MOBILE / GIS_PASSWORD)",
+             "Optional: your own GI Viewer account. Without it, Patta/FMB use eservices (OTP).")
     if (vals.get("EC_USE_AI", "").lower() == "true" or vals.get("UPLOAD_USE_AI", "").lower() == "true") and not keys:
         line(WARN, "EC_USE_AI / UPLOAD_USE_AI is true but no AI key is set", "Add a key to fetcher\\.env, or set them to false.")
 

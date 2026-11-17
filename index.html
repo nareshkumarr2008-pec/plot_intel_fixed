@@ -1132,6 +1132,7 @@
         <div class="rw small" id="iGW" style="display: none"></div>
         <div class="rw small" id="iPower" style="display: none"></div>
         <div class="rw small" id="iBurial" style="display: none"></div>
+        <div class="rw small" id="iNearby" style="display: none"></div>
         <div class="actions-title">Documents and checks</div>
         <div class="actions">
           <div
@@ -1300,6 +1301,19 @@
             Burial ground
           </div>
           <div
+            class="act"
+            id="actNearby"
+            title="Schools, hospitals, transport, IT parks, landfills near this survey"
+          >
+            <div class="ic">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="10" r="3" />
+                <path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z" />
+              </svg>
+            </div>
+            Nearby
+          </div>
+          <div
             class="act ready"
             id="actUpload"
             title="Upload an EC or Patta you already have"
@@ -1360,7 +1374,7 @@
       const DS = window.DATA_SOURCE;
       const $ = (id) => document.getElementById(id);
       const empty = { type: "FeatureCollection", features: [] };
-      const SURVEY_MIN_ZOOM = 14.5;
+      const SURVEY_MIN_ZOOM = 13; // plot outlines from here; survey numbers from 15.5
 
       const BASEMAPS = {
         "Street Map": {
@@ -1385,8 +1399,8 @@
 
       const map = new maplibregl.Map({
         container: "map",
-        center: [78.7458, 10.5078], // Vilathuppatti, Iluppur, Pudukkottai
-        zoom: 16,
+        center: [78.4, 10.85], // whole of Tamil Nadu; refined from the server's data once it answers
+        zoom: 6.3,
         maxZoom: 20,
         style: {
           version: 8,
@@ -1447,14 +1461,11 @@
       };
 
       map.on("load", async () => {
-        map.addSource("villages", { type: "geojson", data: DS.villagesUrl });
+        map.addSource("villages", { type: "geojson", data: empty }); // filled for the view by loadVillages()
         map.addSource("surveys", { type: "geojson", data: empty });
         // labels use separate sources so a font/CDN failure can never hide the boundaries
         map.addSource("survey-labels", { type: "geojson", data: empty });
-        map.addSource("village-labels", {
-          type: "geojson",
-          data: DS.villagesUrl,
-        });
+        map.addSource("village-labels", { type: "geojson", data: empty });
         map.addSource("selected", { type: "geojson", data: empty });
 
         map.addLayer({
@@ -1474,6 +1485,8 @@
               "interpolate",
               ["linear"],
               ["zoom"],
+              13,
+              0.4,
               14.5,
               0.8,
               18,
@@ -1486,17 +1499,17 @@
           type: "line",
           source: "villages",
           paint: {
-            "line-color": "#c6ff00",
+            "line-color": [
+              "case",
+              ["==", ["get", "kind"], "district"],
+              "#b71c1c",
+              "#c6ff00",
+            ], // districts red, villages green
             "line-width": [
-              "interpolate",
-              ["linear"],
-              ["zoom"],
-              9,
-              1,
-              14,
-              2.5,
-              18,
-              4.5,
+              "case",
+              ["==", ["get", "kind"], "district"],
+              2.6,
+              ["interpolate", ["linear"], ["zoom"], 9, 1, 14, 2.5, 18, 4.5],
             ],
           },
         });
@@ -1664,12 +1677,12 @@
                 { padding: 30 },
               );
           };
-          // start view: the Vilathuppatti demo plot if Pudukkottai is loaded, else the first district
-          if (ds.length && !ds.some((d) => d.code === "582"))
+          // start view: everything that is loaded (all of Tamil Nadu in statewide mode)
+          if (m.bbox)
             map.fitBounds(
               [
-                [ds[0].bbox[0], ds[0].bbox[1]],
-                [ds[0].bbox[2], ds[0].bbox[3]],
+                [m.bbox[0], m.bbox[1]],
+                [m.bbox[2], m.bbox[3]],
               ],
               { padding: 30, duration: 0 },
             );
@@ -1677,8 +1690,49 @@
           $("srcName").textContent =
             "⚠ API not reachable — run: python3 server.py";
         }
+        loadVillages();
         loadSurveys();
       });
+
+      // village outlines for the current view (statewide: only what's on screen; district outlines when zoomed out)
+      let vReq = 0,
+        vLoaded = null;
+      async function loadVillages() {
+        const b = map.getBounds(),
+          z = map.getZoom();
+        const view = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+        const level = z < 9 ? "district" : "village";
+        if (
+          vLoaded &&
+          vLoaded.level === level &&
+          view[0] >= vLoaded.box[0] &&
+          view[1] >= vLoaded.box[1] &&
+          view[2] <= vLoaded.box[2] &&
+          view[3] <= vLoaded.box[3]
+        )
+          return;
+        const padX = (view[2] - view[0]) * 0.6,
+          padY = (view[3] - view[1]) * 0.6;
+        const box = [
+          view[0] - padX,
+          view[1] - padY,
+          view[2] + padX,
+          view[3] + padY,
+        ];
+        const id = ++vReq;
+        try {
+          const fc = await DS.villagesInView(box, z);
+          if (id !== vReq) return;
+          vLoaded = {
+            box: level === "district" ? [-180, -90, 180, 90] : box,
+            level,
+          };
+          map.getSource("villages").setData(fc);
+          map.getSource("village-labels").setData(fc);
+        } catch (e) {
+          console.warn("villages", e);
+        }
+      }
 
       // survey polygons for the current view
       let reqId = 0;
@@ -1687,24 +1741,32 @@
           loaded = null;
           map.getSource("surveys").setData(empty);
           map.getSource("survey-labels").setData(empty);
-          $("hint").textContent = "Zoom in to see survey numbers";
+          $("hint").textContent = "Zoom in to see survey plots";
           return;
         }
-        $("hint").textContent = "Click on the map to know more details";
+        const z = map.getZoom();
+        $("hint").textContent =
+          z < 15.5
+            ? "Zoom in for survey numbers · click a plot for details"
+            : "Click on the map to know more details";
         const b = map.getBounds();
         const view = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
         // already have parcels for this view (we load a margin around it): no new request
+        // (zoomed-out data has lighter outlines, so reload when crossing into the detailed zoom)
+        const detail = z >= 14.5;
         if (
           loaded &&
           !loaded.truncated &&
+          loaded.detail === detail &&
           view[0] >= loaded.box[0] &&
           view[1] >= loaded.box[1] &&
           view[2] <= loaded.box[2] &&
           view[3] <= loaded.box[3]
         )
           return;
-        const padX = (view[2] - view[0]) * 0.5,
-          padY = (view[3] - view[1]) * 0.5;
+        const pad = detail ? 0.5 : 0.12; // smaller margin when zoomed out: far more plots per screen
+        const padX = (view[2] - view[0]) * pad,
+          padY = (view[3] - view[1]) * pad;
         const box = [
           view[0] - padX,
           view[1] - padY,
@@ -1714,9 +1776,9 @@
         const id = ++reqId;
         $("status").textContent = "loading…";
         try {
-          const fc = await DS.parcelsInView(box);
+          const fc = await DS.parcelsInView(box, z);
           if (id !== reqId) return;
-          loaded = { box, truncated: fc.truncated };
+          loaded = { box, truncated: fc.truncated, detail };
           map.getSource("surveys").setData(fc);
           map.getSource("survey-labels").setData(fc);
           $("status").textContent =
@@ -1729,7 +1791,10 @@
         moveTimer = null;
       map.on("moveend", () => {
         clearTimeout(moveTimer);
-        moveTimer = setTimeout(loadSurveys, 250);
+        moveTimer = setTimeout(() => {
+          loadVillages();
+          loadSurveys();
+        }, 250);
       }); // wait until the map settles
 
       Object.entries(LAYER_GROUPS).forEach(([k, ids]) => {
@@ -1782,6 +1847,7 @@
         renderGW(p.groundwater);
         renderPower(p.power);
         renderBurial(p.burial);
+        renderNearby(p.nearby);
         $("info").style.display = "block";
         if ($("actLoan")) {
           $("actLoan").className = "act ready";
@@ -2043,6 +2109,64 @@
         }
       }
 
+      // Nearby: nearest school / hospital / transport / IT park, and landfill / industry warnings
+      const NEAR_ORDER = [
+        "school",
+        "college",
+        "hospital",
+        "clinic",
+        "bus_stand",
+        "railway",
+        "metro",
+        "airport",
+        "junction",
+        "it_park",
+        "rail_line",
+        "metro_line",
+      ];
+      function renderNearby(n) {
+        const el = $("iNearby"),
+          act = $("actNearby");
+        act.className = "act";
+        if (!n) {
+          el.style.display = "none";
+          return;
+        }
+        el.style.display = "block";
+        el.className = "rw small" + ((n.warnings || []).length ? " near" : "");
+        if (n.status === "not_loaded")
+          return notLoaded(
+            el,
+            "Nearby places",
+            "python tools/build_osm_layers.py nearby",
+          );
+        const km = (k) =>
+          k < 1 ? `${Math.round(k * 1000)} m` : `${k.toFixed(1)} km`;
+        const rows = NEAR_ORDER.filter((c) => n.places[c])
+          .map((c) => {
+            const P = n.places[c]; // every place found, nearest first
+            return (
+              `<div>${esc(P.label)}: ` +
+              P.items
+                .map(
+                  (it, i) =>
+                    `${i ? '<br><span style="padding-left:14px;color:var(--muted)">' : ""}<b>${km(it.km)}</b>${it.name ? " · " + esc(it.name) : " · (name not mapped)"}${i ? "</span>" : ""}`,
+                )
+                .join("") +
+              `</div>`
+            );
+          })
+          .join("");
+        const warn = (n.warnings || [])
+          .map(
+            (w) =>
+              `<div style="color:var(--err)">⚠ ${esc(w.label)} ${w.inside ? "touches the plot" : km(w.m / 1000) + " away"}${w.name ? " · " + esc(w.name) : ""}</div>`,
+          )
+          .join("");
+        act.className = "act on " + ((n.warnings || []).length ? "warn" : "");
+        el.innerHTML = `<b class="t">Nearby</b>${warn}${rows || "<div>Nothing mapped nearby.</div>"}<div class="m">Straight-line distances. ${esc(n.source)}; small or new places can be missing.</div>`;
+      }
+
       // The map checks are results, not buttons: clicking one jumps to its details above
       [
         ["actRW", "iRW"],
@@ -2050,6 +2174,7 @@
         ["actGW", "iGW"],
         ["actPower", "iPower"],
         ["actBurial", "iBurial"],
+        ["actNearby", "iNearby"],
       ].forEach(([t, box]) => {
         $(t).style.cursor = "pointer";
         $(t).onclick = () => {

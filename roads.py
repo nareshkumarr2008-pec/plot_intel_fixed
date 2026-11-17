@@ -34,22 +34,31 @@ def _norm(s):
 
 
 class RoadWidening:
-    def __init__(self, data_dir, rows, geoms, tree):
+    def __init__(self, data_dir, rows, geoms, tree, shared=None):
+        """shared: another RoadWidening whose highway lines and corridor shapes are reused
+        (statewide mode builds them once, not again for every district)."""
         self.rows = rows
-        hw_path = os.path.join(data_dir, "highways.geojson")
-        self.highways = json.load(open(hw_path))["features"] if os.path.exists(hw_path) else []
-        self.lines_m = [(f["properties"]["name"], to_m(shape(f["geometry"]))) for f in self.highways]
+        if shared is not None:
+            self.highways, self.lines_m, self.corridor_fc = shared.highways, shared.lines_m, shared.corridor_fc
+            self._buffers = shared._buffers
+        else:
+            hw_path = os.path.join(data_dir, "highways.geojson")
+            self.highways = json.load(open(hw_path, encoding="utf-8"))["features"] if os.path.exists(hw_path) else []
+            self.lines_m = [(f["properties"]["name"], to_m(shape(f["geometry"]))) for f in self.highways]
+            self.corridor_fc = {"type": "FeatureCollection", "features": []}
+            self._buffers = []                     # (name, line_m, c60_m, c45_m, c60_deg)
+            for name, line in self.lines_m:
+                c60, c45 = line.buffer(ROW_STANDARD_M / 2), line.buffer(ROW_MIN_M / 2)
+                c60_deg = to_deg(c60)
+                self._buffers.append((name, line, c60, c45, c60_deg))
+                self.corridor_fc["features"].append({"type": "Feature",
+                    "properties": {"name": name, "row_m": ROW_STANDARD_M},
+                    "geometry": json.loads(json.dumps(mapping(c60_deg.simplify(0.00002))),
+                                           parse_float=lambda x: round(float(x), 6))})
 
-        # modelled corridors
-        self.corridor_fc = {"type": "FeatureCollection", "features": []}
+        # modelled corridors: which plots of THIS set touch them
         self.hits = {}  # parcel index -> list of corridor hits
-        for name, line in self.lines_m:
-            c60, c45 = line.buffer(ROW_STANDARD_M / 2), line.buffer(ROW_MIN_M / 2)
-            self.corridor_fc["features"].append({"type": "Feature",
-                "properties": {"name": name, "row_m": ROW_STANDARD_M},
-                "geometry": json.loads(json.dumps(mapping(to_deg(c60).simplify(0.00002))),
-                                       parse_float=lambda x: round(float(x), 6))})
-            c60_deg = to_deg(c60)
+        for name, line, c60, c45, c60_deg in self._buffers:
             for i in tree.query(c60_deg, predicate="intersects"):
                 pm = to_m(geoms[i])
                 a60 = pm.intersection(c60).area

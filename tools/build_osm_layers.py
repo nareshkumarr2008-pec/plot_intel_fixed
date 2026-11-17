@@ -1,8 +1,13 @@
-"""Build the burial ground and HT power line layers for the districts loaded in PlotChoice.
+"""Build OpenStreetMap layers for the districts loaded in PlotChoice.
 
-  python tools/build_osm_layers.py            # both layers, from OpenStreetMap (needs internet)
-  python tools/build_osm_layers.py burial     # only burial grounds
-  python tools/build_osm_layers.py power      # only power lines
+  python tools/build_osm_layers.py              # all layers (needs internet)
+  python tools/build_osm_layers.py burial       # only burial grounds
+  python tools/build_osm_layers.py power        # only HT power lines
+  python tools/build_osm_layers.py nearby       # schools, hospitals, colleges, bus stands, railway / metro
+                                                # stations, airports, IT parks, rail & metro lines,
+                                                # industrial areas, landfills  (+ NH intersections)
+
+Writes data/burial_grounds.geojson, data/power_lines.geojson, data/amenities.geojson.
 
 Writes data/burial_grounds.geojson and data/power_lines.geojson. Restart the map server after.
 Source: OpenStreetMap contributors (ODbL). Coverage is good for big cemeteries and transmission
@@ -17,6 +22,19 @@ from shapely.ops import unary_union
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_water import DATA, district_boxes, overpass_query   # noqa: E402
+
+NEARBY_QUERY = """
+  nwr["amenity"="school"]({bb});
+  nwr["amenity"~"^(college|university)$"]({bb});
+  nwr["amenity"~"^(hospital|clinic)$"]({bb}); nwr["healthcare"="hospital"]({bb});
+  nwr["amenity"="bus_station"]({bb});
+  node["railway"~"^(station|halt)$"]({bb});
+  node["station"="subway"]({bb}); node["railway"="station"]["subway"="yes"]({bb});
+  nwr["aeroway"="aerodrome"]({bb});
+  nwr["name"~"IT Park|Tech ?Park|TIDEL|ELCOT|Software Park|IT SEZ|Knowledge Park|Infopark",i]({bb});
+  way["landuse"="industrial"]({bb}); relation["landuse"="industrial"]({bb});
+  nwr["landuse"="landfill"]({bb}); nwr["name"~"dump ?yard|landfill|compost yard",i]({bb});
+  way["railway"="rail"]["usage"~"^(main|branch)$"]({bb}); way["railway"="subway"]({bb});"""
 
 LAYERS = {
     "burial": {
@@ -87,6 +105,127 @@ def features(layer, elements):
     return out
 
 
+def _category(tags):
+    """Which PlotChoice category an OpenStreetMap element belongs to (None = not used)."""
+    a, name = tags.get("amenity", ""), tags.get("name", "")
+    import re as _re
+    if tags.get("railway") == "subway":
+        return "metro_line"
+    if tags.get("railway") == "rail":
+        return "rail_line"
+    if tags.get("landuse") == "landfill" or _re.search(r"dump ?yard|landfill|compost yard", name, _re.I):
+        return "landfill"
+    if tags.get("aeroway") == "aerodrome":
+        civil = tags.get("iata") or _re.search(r"airport", name, _re.I) or tags.get("aerodrome") in ("international", "public", "regional")
+        return "airport" if civil and tags.get("military") is None and tags.get("aerodrome:type") != "military" else None
+    if tags.get("station") == "subway" or (tags.get("railway") == "station" and tags.get("subway") == "yes"):
+        return "metro"
+    if tags.get("railway") in ("station", "halt"):
+        return "railway"
+    if _re.search(r"IT Park|Tech ?Park|TIDEL|ELCOT|Software Park|IT SEZ|Knowledge Park|Infopark", name, _re.I):
+        return "it_park"
+    if a == "school":
+        return "school"
+    if a in ("college", "university"):
+        return "college"
+    if a == "hospital" or tags.get("healthcare") == "hospital":
+        return "hospital"
+    if a == "clinic":
+        return "clinic"
+    if a == "bus_station":
+        return "bus_stand"
+    if tags.get("landuse") == "industrial":
+        return "industrial"
+    return None
+
+
+AREA_CATS = {"industrial", "landfill", "airport", "it_park", "college", "hospital", "school"}   # keep the outline
+
+
+def nearby_features(elements):
+    out = []
+    for el in elements:
+        tags = el.get("tags", {})
+        cat = _category(tags)
+        if not cat:
+            continue
+        g = None
+        try:
+            if el["type"] == "node":
+                g = Point(el["lon"], el["lat"])
+            elif el["type"] == "way" and "geometry" in el:
+                pts = [(p["lon"], p["lat"]) for p in el["geometry"]]
+                if cat in ("rail_line", "metro_line"):
+                    g = LineString(pts) if len(pts) > 1 else None
+                elif len(pts) >= 4 and pts[0] == pts[-1]:
+                    g = Polygon(pts)
+                    if cat not in AREA_CATS:
+                        g = g.representative_point()
+                elif pts:
+                    g = Point(pts[0])
+            elif el["type"] == "relation":
+                outers = [Polygon([(p["lon"], p["lat"]) for p in m["geometry"]]) for m in el.get("members", [])
+                          if m.get("role") == "outer" and len(m.get("geometry", [])) >= 4
+                          and m["geometry"][0] == m["geometry"][-1]]
+                g = unary_union(outers) if outers else None
+                if g is not None and cat not in AREA_CATS:
+                    g = g.representative_point()
+        except Exception:
+            g = None
+        if g is None or g.is_empty:
+            continue
+        out.append({"type": "Feature", "geometry": mapping(shapely.set_precision(shapely.make_valid(g), 1e-6)),
+                    "properties": {"cat": cat, "name": tags.get("name:en") or tags.get("name") or "",
+                                   "osm": f"{el['type']}/{el['id']}"}})
+    return out
+
+
+def nh_intersections():
+    """Points where two national highways cross (from data/highways.geojson)."""
+    path = os.path.join(DATA, "highways.geojson")
+    if not os.path.exists(path):
+        return []
+    from shapely.geometry import shape
+    with open(path, encoding="utf-8") as f:
+        roads = [(ft["properties"].get("name") or "NH", shape(ft["geometry"])) for ft in json.load(f)["features"]]
+    pts = []
+    for i in range(len(roads)):
+        for j in range(i + 1, len(roads)):
+            x = roads[i][1].intersection(roads[j][1])
+            for p in getattr(x, "geoms", [x]):
+                if p.geom_type == "Point":
+                    pts.append({"type": "Feature", "geometry": mapping(p),
+                                "properties": {"cat": "junction", "name": f"{roads[i][0]} × {roads[j][0]}", "osm": ""}})
+    return pts
+
+
+def build_nearby():
+    feats, seen = [], set()
+    for code, bbox in district_boxes().items():
+        print(f"[nearby] district {code}: asking OpenStreetMap…")
+        for ft in nearby_features(overpass_query(NEARBY_QUERY, bbox)):
+            if ft["properties"]["osm"] not in seen:
+                seen.add(ft["properties"]["osm"])
+                feats.append(ft)
+        print(f"  total so far: {len(feats):,}")
+    # airports are few and often outside the district box: one statewide query for them
+    print("[nearby] airports in Tamil Nadu…")
+    for ft in nearby_features(overpass_query('nwr["aeroway"="aerodrome"]({bb});', (76.2, 8.0, 80.4, 13.6))):
+        if ft["properties"]["osm"] not in seen:
+            seen.add(ft["properties"]["osm"])
+            feats.append(ft)
+    junctions = nh_intersections()
+    feats += junctions
+    counts = {}
+    for ft in feats:
+        counts[ft["properties"]["cat"]] = counts.get(ft["properties"]["cat"], 0) + 1
+    path = os.path.join(DATA, "amenities.geojson")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"type": "FeatureCollection", "features": feats,
+                   "source": "OpenStreetMap contributors (ODbL); NH intersections from the highway layer"}, f, ensure_ascii=False)
+    print(f"Wrote {len(feats):,} features to {path}: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
+
+
 def build(layer):
     spec = LAYERS[layer]
     feats, seen = [], set()
@@ -104,10 +243,13 @@ def build(layer):
 
 
 def main():
-    wanted = sys.argv[1:] or list(LAYERS)
+    wanted = sys.argv[1:] or list(LAYERS) + ["nearby"]
     for layer in wanted:
+        if layer == "nearby":
+            build_nearby()
+            continue
         if layer not in LAYERS:
-            raise SystemExit(f"Unknown layer '{layer}'. Use: {', '.join(LAYERS)}")
+            raise SystemExit(f"Unknown layer '{layer}'. Use: {', '.join(list(LAYERS) + ['nearby'])}")
         build(layer)
     print("Done. Restart the map server.")
 

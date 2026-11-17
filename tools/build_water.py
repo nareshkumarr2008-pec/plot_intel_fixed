@@ -8,7 +8,7 @@ OpenStreetMap has most tanks (eri), ponds (kulam), lakes, reservoirs, rivers and
 but small or dry tanks can be missing. The TNGIS water bodies layer is the official one;
 use --from when TNGIS / TNeGA share it.
 """
-import argparse, json, os, ssl, sys, time, urllib.parse, urllib.request
+import argparse, json, os, re, ssl, sys, time, urllib.parse, urllib.request
 
 import pyarrow.parquet as pq
 import shapely
@@ -18,7 +18,6 @@ from shapely.ops import unary_union
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(HERE, "data")
 OUT = os.path.join(DATA, "water_bodies.geojson")
-OVERPASS = os.environ.get("OVERPASS_URL", "https://overpass-api.de/api/interpreter")
 
 KINDS = {"reservoir": "reservoir", "lake": "lake", "pond": "pond / kulam", "basin": "tank / basin",
          "river": "river", "canal": "canal", "stream": "stream / odai", "drain": "drain / channel",
@@ -49,25 +48,70 @@ def overpass(bbox):
     return overpass_query(WATER_QUERY, bbox)
 
 
-def overpass_query(body, bbox):
-    """Run one Overpass query; body uses {bb} for the bounding box. Shared with build_osm_layers.py."""
-    w, s, e, n = bbox
-    q = "[out:json][timeout:300];\n(" + body.replace("{bb}", f"{s},{w},{n},{e}") + "\n);\nout geom;"
-    req = urllib.request.Request(OVERPASS, data=urllib.parse.urlencode({"data": q}).encode(),
-                                 headers={"User-Agent": "PlotChoice-water-builder"})
+# Public Overpass servers, tried in turn (set OVERPASS_URL to put your own first)
+SERVERS = [u for u in [os.environ.get("OVERPASS_URL", ""),
+                       "https://overpass-api.de/api/interpreter",
+                       "https://overpass.kumi.systems/api/interpreter",
+                       "https://overpass.private.coffee/api/interpreter"] if u]
+
+
+def _ctx():
     try:                                    # check certificates with the computer's own store, like the browser
         import truststore
-        ctx = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     except ImportError:
-        ctx = ssl.create_default_context()
-    for attempt in range(3):
+        return ssl.create_default_context()
+
+
+def _ask(body, bbox):
+    """One request for one box, trying each server once. Returns elements, or None if all failed."""
+    w, s, e, n = bbox
+    q = "[out:json][timeout:180];\n(" + body.replace("{bb}", f"{s},{w},{n},{e}") + "\n);\nout geom;"
+    data = urllib.parse.urlencode({"data": q}).encode()
+    for url in SERVERS:
+        req = urllib.request.Request(url, data=data, headers={"User-Agent": "PlotChoice-osm-builder"})
         try:
-            with urllib.request.urlopen(req, timeout=400, context=ctx) as r:
-                return json.load(r)["elements"]
+            with urllib.request.urlopen(req, timeout=240, context=_ctx()) as r:
+                res = json.load(r)
+            # A heavy query can come back "OK" but empty, with a note like
+            # "runtime error: Query timed out" / "out of memory" – that is a failure, not "nothing here".
+            remark = str(res.get("remark") or "")
+            if re.search(r"runtime error|timed out|out of memory|too busy", remark, re.I):
+                print(f"  {url.split('/')[2]}: {remark[:90]} – trying the next server…")
+                time.sleep(5)
+                continue
+            return res.get("elements", [])
         except Exception as e:  # noqa: BLE001
-            print(f"  Overpass busy ({e}); retrying in 20 s…")
-            time.sleep(20)
-    raise SystemExit("Overpass API did not answer. Try again later, or set OVERPASS_URL to another server.")
+            print(f"  {url.split('/')[2]} busy or too slow ({str(e)[:60]}); trying the next server…")
+            time.sleep(5)
+    return None
+
+
+def overpass_query(body, bbox, depth=0):
+    """Run an Overpass query for a box ({bb} in body). If every server fails, the box is split into
+    4 smaller boxes and each is asked separately (up to 2 levels = 16 pieces). Shared with build_osm_layers.py."""
+    els = _ask(body, bbox)
+    if els is not None:
+        return els
+    if depth >= 2:
+        print("  Still no answer for this piece. Waiting 60 s and trying once more…")
+        time.sleep(60)
+        els = _ask(body, bbox)
+        if els is not None:
+            return els
+        raise SystemExit("OpenStreetMap servers did not answer. Try again later (they are busiest in European daytime), "
+                         "or set OVERPASS_URL to another Overpass server.")
+    w, s, e, n = bbox
+    mx, my = (w + e) / 2, (s + n) / 2
+    print(f"  Splitting this area into 4 smaller pieces (level {depth + 1})…")
+    out, seen = [], set()
+    for box in ((w, s, mx, my), (mx, s, e, my), (w, my, mx, n), (mx, my, e, n)):
+        for el in overpass_query(body, box, depth + 1):
+            k = (el.get("type"), el.get("id"))
+            if k not in seen:                    # an element crossing two pieces comes back twice
+                seen.add(k)
+                out.append(el)
+    return out
 
 
 def to_features(elements):

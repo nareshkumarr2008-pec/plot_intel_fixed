@@ -447,6 +447,13 @@ def lookup(payload):
         print("[tngis] G-Value icon not found", flush=True)
         out["guideline_error"] = "G-Value icon not found."
 
+    # 5) N-Facility: nearest government facilities in every category
+    try:
+        out["facilities"] = _read_facilities(page)
+    except Exception as e:  # noqa: BLE001
+        out["facilities_error"] = f"N-Facility could not be read: {e}"
+        print(f"[tngis] N-Facility failed: {e}", flush=True)
+
     joined = " ".join([out.get("land_details_text", ""), " ".join(" ".join(r) for r in out.get("land_details_rows", []))])
     out["land"] = a_register_service.classify(joined)     # temple / poramboke / water body words, if Land Details shows them
     print(f"[tngis] ULPIN {info.get('ulpin')!r} survey {info.get('survey')}/{info.get('subdiv')} · "
@@ -504,6 +511,95 @@ def _via_my_location(page):
     if _wait_text(page, "Land Parcel Information", 15000):
         return _panel_text(page, "Land Parcel Information", ["Survey", "District"])
     return ""
+
+
+# categories seen in the GI Viewer's N-Facility carousel (used if the carousel can't be read itself)
+KNOWN_FACILITIES = ["District Collectrate", "Village Panchayat Office", "eSevai Centre", "District Revenue Officer",
+                    "Police Stations", "Ration Shop", "Fire Stations", "Health Sub Centre", "Primary Health Centre",
+                    "District Hospital", "Medical College Hospital", "Taluk Office", "Petrol Bunks", "TASMAC Shops",
+                    "Schools", "Hospitals"]
+
+_FAC_LABELS_JS = r"""() => {
+  // the N-Facility box: the smallest visible block that holds the heading and the category pictures
+  const heads = [...document.querySelectorAll('*')].filter(e => e.offsetParent !== null && /Nearby Facilities Information/i.test(e.innerText || '') && (e.innerText || '').length < 20000);
+  let box = null;
+  for (const h of heads) { if (h.querySelectorAll('img').length >= 4 && (!box || h.innerText.length < box.innerText.length)) box = h; }
+  if (!box) return [];
+  document.querySelectorAll('[data-pc-fac]').forEach(e => e.removeAttribute('data-pc-fac'));
+  // a category = the smallest element holding one picture and a short label
+  const out = [];
+  for (const img of box.querySelectorAll('img')) {
+    let el = img.parentElement;
+    for (let up = 0; up < 4 && el && el !== box; up++) {
+      const t = (el.innerText || '').trim();
+      if (t.length >= 3 && t.length <= 60 && el.querySelectorAll('img').length === 1) {
+        if (!out.some(o => o.label === t)) { el.setAttribute('data-pc-fac', String(out.length)); out.push({label: t.replace(/\s+/g, ' ')}); }
+        break;
+      }
+      el = el.parentElement;
+    }
+  }
+  return out.map(o => o.label);
+}"""
+
+_FAC_TEXT_JS = r"""() => {
+  const heads = [...document.querySelectorAll('*')].filter(e => e.offsetParent !== null && /Nearby Facilities Information/i.test(e.innerText || '') && (e.innerText || '').length < 20000);
+  let box = null; for (const h of heads) { if (!box || h.innerText.length < box.innerText.length) { if (/\d+(\.\d+)?\s*Km/i.test(h.innerText) || !box) box = h; } }
+  return box ? box.innerText : '';
+}"""
+
+_FAC_ROW = re.compile(r"(?m)^\s*(\d{1,2})\.?\s+(.+?)\s+(\d+(?:\.\d+)?)\s*Km\b", re.I)
+
+
+def _facility_rows(text):
+    t = (text or "").replace("\t", " ")
+    rows = []
+    for m in _FAC_ROW.finditer(t):
+        rows.append({"name": re.sub(r"\s+", " ", m.group(2)).strip(), "km": float(m.group(3))})
+    return rows
+
+
+def _read_facilities(page, keep=25):      # keep every row the viewer lists (it shows a handful per category)
+    """Open N-Facility, click every category, read the nearest few (name, km) of each."""
+    if not (_click_text(page, "N-Facility", exact=True) or _click_text(page, "N-Facility")):
+        raise RuntimeError("N-Facility icon not found")
+    if not _wait_text(page, "Nearby Facilities Information", 15000):
+        raise RuntimeError("the Nearby Facilities box did not open")
+    page.wait_for_timeout(1200)
+    labels = page.evaluate(_FAC_LABELS_JS)
+    use_marks = bool(labels)
+    if not labels:
+        labels = KNOWN_FACILITIES
+    print(f"[tngis] N-Facility: {len(labels)} categories", flush=True)
+    result, last_rows = {}, None
+    for i, label in enumerate(labels):
+        try:
+            if use_marks:     # click the picture itself (works even when the carousel has scrolled it out of view)
+                page.locator(f"[data-pc-fac='{i}']").first.evaluate("e => (e.querySelector('img') || e).click()")
+            elif not _click_text(page, label, exact=True):
+                continue
+        except Exception:
+            continue
+        rows = []
+        want = re.sub(r"\s+", " ", label).lower()
+        for _ in range(16):                                  # up to ~8 s for the list to change
+            page.wait_for_timeout(500)
+            txt = page.evaluate(_FAC_TEXT_JS)
+            heading_ok = f"({want})" in re.sub(r"\s+", " ", txt).lower()
+            rows = _facility_rows(txt)
+            if rows and (heading_ok or rows != last_rows):
+                break
+            if heading_ok and "no record" in txt.lower():
+                rows = []
+                break
+        if rows and rows != last_rows:
+            result[label] = rows[:keep]
+            last_rows = rows
+        else:
+            result[label] = []
+    found = sum(1 for v in result.values() if v)
+    print(f"[tngis] N-Facility: read {found} of {len(labels)} categories", flush=True)
+    return result
 
 
 def _session_lost(page):
