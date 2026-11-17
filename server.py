@@ -23,8 +23,12 @@ import pyarrow.parquet as pq
 import shapely
 from shapely.geometry import Point, box, mapping, shape
 from roads import RoadWidening
+<<<<<<< HEAD
 from parcel_store import Registry
 from environment import BurialGrounds, Groundwater, Nearby, PowerLines, WaterBodies
+=======
+from environment import BurialGrounds, Groundwater, PowerLines, TasmacShops, WaterBodies
+>>>>>>> f0c3deb719364452b4295dc2df01226e6fd09b10
 import fetcher_bridge
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -88,9 +92,14 @@ WATER = WaterBodies(DATA)
 GW = Groundwater(DATA)
 BURIAL = BurialGrounds(DATA)
 POWER = PowerLines(DATA)
+<<<<<<< HEAD
 NEARBY = Nearby(DATA)
 print(f"Nearby places: {NEARBY.stats()}")
+=======
+TASMAC = TasmacShops(DATA)
+>>>>>>> f0c3deb719364452b4295dc2df01226e6fd09b10
 print(f"Water bodies: {WATER.stats()} · Groundwater: {GW.stats()} · Burial grounds: {BURIAL.stats()} · Power: {POWER.stats()}")
+print(f"TASMAC shops: {TASMAC.stats()}")
 
 
 def area_m2(g):
@@ -105,6 +114,7 @@ def round_geom(g):
 def info(st, i, lng=None, lat=None):
     r, g = st.rows[i], st.geoms[i]
     c = g.centroid
+<<<<<<< HEAD
     neigh = st.tree.query(g, predicate="touches")
     neighbours = sorted({st.rows[j]["survey_number"] for j in neigh if j != i
                          and st.rows[j]["lgd_village_code"] == r["lgd_village_code"]},
@@ -112,6 +122,16 @@ def info(st, i, lng=None, lat=None):
     return {
         "id": st.gid(i),
         "district": NAMES["district"].get(r["lgd_district_code"], r["lgd_district_code"]),
+=======
+    district = NAMES["district"].get(r["lgd_district_code"], r["lgd_district_code"])
+    neigh = TREE.query(g, predicate="touches")
+    neighbours = sorted({ROWS[j]["survey_number"] for j in neigh if j != i
+                         and ROWS[j]["lgd_village_code"] == r["lgd_village_code"]},
+                        key=lambda s: (len(s), s))
+    return {
+        "id": int(i),
+        "district": district,
+>>>>>>> f0c3deb719364452b4295dc2df01226e6fd09b10
         "taluk": NAMES["taluk"].get(r["lgd_taluk_code"], r["lgd_taluk_code"]),
         "village": NAMES["village"].get(r["lgd_village_code"]) or f"Unknown (code {r['lgd_village_code']})",
         "lgd_district": r["lgd_district_code"], "lgd_taluk": r["lgd_taluk_code"], "lgd": r["lgd_village_code"],
@@ -127,7 +147,11 @@ def info(st, i, lng=None, lat=None):
         "groundwater": GW.check(c.y, c.x),
         "burial": BURIAL.check(g),
         "power": POWER.check(g),
+<<<<<<< HEAD
         "nearby": NEARBY.check(g),
+=======
+        "tasmac": TASMAC.check(g, district),
+>>>>>>> f0c3deb719364452b4295dc2df01226e6fd09b10
         "geometry": round_geom(g),
     }
 
@@ -247,6 +271,9 @@ class H(SimpleHTTPRequestHandler):
             if u.path == "/api/parcels":
                 b = [float(x) for x in q["bbox"].split(",")]
                 return self.send_json(parcels_in(b))
+            if u.path == "/api/tasmac":                    # TASMAC shop points in view, for the map layer
+                b = [float(x) for x in q["bbox"].split(",")]
+                return self.send_json(TASMAC.in_bbox(b))
             if u.path == "/api/parcel":
                 return self.send_json(parcel_at(float(q["lng"]), float(q["lat"])))
             if u.path == "/api/find":

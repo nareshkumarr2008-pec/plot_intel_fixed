@@ -1067,6 +1067,19 @@
         >Road widening (NH 60 m corridor)</label
       >
       <label class="l"
+        ><input type="checkbox" data-layer="tasmac" checked /><span
+          class="sw"
+          style="
+            background: #7b1fa2;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin: 0 4px;
+          "
+        ></span
+        >TASMAC shops (zoom in)</label
+      >
+      <label class="l"
         ><input type="checkbox" data-layer="labels" checked /><span
           class="sw"
           style="background: #ff6d00"
@@ -1132,7 +1145,11 @@
         <div class="rw small" id="iGW" style="display: none"></div>
         <div class="rw small" id="iPower" style="display: none"></div>
         <div class="rw small" id="iBurial" style="display: none"></div>
+<<<<<<< HEAD
         <div class="rw small" id="iNearby" style="display: none"></div>
+=======
+        <div class="rw small" id="iTasmac" style="display: none"></div>
+>>>>>>> f0c3deb719364452b4295dc2df01226e6fd09b10
         <div class="actions-title">Documents and checks</div>
         <div class="actions">
           <div
@@ -1302,6 +1319,7 @@
           </div>
           <div
             class="act"
+<<<<<<< HEAD
             id="actNearby"
             title="Schools, hospitals, transport, IT parks, landfills near this survey"
           >
@@ -1312,6 +1330,18 @@
               </svg>
             </div>
             Nearby
+=======
+            id="actTasmac"
+            title="Distance from this survey to the nearest TASMAC shops (map check)"
+          >
+            <div class="ic">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M10 2h4v4l2 3v12a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V9l2-3z" />
+                <path d="M8 13h8" />
+              </svg>
+            </div>
+            TASMAC shop
+>>>>>>> f0c3deb719364452b4295dc2df01226e6fd09b10
           </div>
           <div
             class="act ready"
@@ -1374,7 +1404,12 @@
       const DS = window.DATA_SOURCE;
       const $ = (id) => document.getElementById(id);
       const empty = { type: "FeatureCollection", features: [] };
+<<<<<<< HEAD
       const SURVEY_MIN_ZOOM = 13; // plot outlines from here; survey numbers from 15.5
+=======
+      const SURVEY_MIN_ZOOM = 14.5;
+      const TASMAC_MIN_ZOOM = 11; // TASMAC shop points are drawn from this zoom
+>>>>>>> f0c3deb719364452b4295dc2df01226e6fd09b10
 
       const BASEMAPS = {
         "Street Map": {
@@ -1452,6 +1487,7 @@
         village: ["village-line"],
         survey: ["survey-line"],
         labels: ["survey-label", "village-label", "highway-label"],
+        tasmac: ["tasmac-dot", "tasmac-label"],
         roads: [
           "corridor-fill",
           "corridor-line",
@@ -1650,6 +1686,126 @@
           console.warn("roads layer", e);
         }
 
+        // TASMAC shops: points in view, and the line from the selected plot to its nearest operating shop. They sit just under the text labels. A failure here must never stop the map.
+        try {
+          // Text labels get their own copy of the data, as the survey labels do: when the font server cannot be reached, a source that feeds a text layer fails to load, and the dots and lines must not depend on that.
+          map.addSource("tasmac", { type: "geojson", data: empty });
+          map.addSource("tasmac-labels", { type: "geojson", data: empty });
+          map.addSource("tasmac-link", { type: "geojson", data: empty });
+          map.addSource("tasmac-link-labels", { type: "geojson", data: empty });
+          map.addLayer(
+            {
+              id: "tasmac-dot",
+              type: "circle",
+              source: "tasmac",
+              minzoom: TASMAC_MIN_ZOOM,
+              paint: {
+                "circle-radius": [
+                  "interpolate",
+                  ["linear"],
+                  ["zoom"],
+                  11,
+                  3,
+                  15,
+                  5.5,
+                  18,
+                  8,
+                ],
+                // purple = trading, grey = closed / not trading / unknown; faded = position in doubt
+                "circle-color": [
+                  "match",
+                  ["get", "status"],
+                  "trading",
+                  "#7b1fa2",
+                  "#9e9e9e",
+                ],
+                "circle-opacity": [
+                  "case",
+                  ["==", ["get", "conf"], "ok"],
+                  0.95,
+                  0.5,
+                ],
+                "circle-stroke-color": "#ffffff",
+                "circle-stroke-width": 1.4,
+              },
+            },
+            "survey-label",
+          );
+          map.addLayer(
+            {
+              id: "tasmac-label",
+              type: "symbol",
+              source: "tasmac-labels",
+              minzoom: 15.5,
+              layout: {
+                "text-field": ["concat", "TASMAC ", ["get", "no"]],
+                "text-font": ["Open Sans Bold"],
+                "text-size": 11,
+                "text-offset": [0, 1.3],
+                "text-anchor": "top",
+              },
+              paint: {
+                "text-color": "#4a148c",
+                "text-halo-color": "#ffffff",
+                "text-halo-width": 1.6,
+              },
+            },
+            "survey-label",
+          );
+          map.addLayer(
+            {
+              id: "tasmac-link-line",
+              type: "line",
+              source: "tasmac-link",
+              filter: ["==", ["geometry-type"], "LineString"],
+              paint: {
+                "line-color": "#7b1fa2",
+                "line-width": 2.5,
+                "line-dasharray": [2, 1.5],
+              },
+            },
+            "survey-label",
+          );
+          map.addLayer(
+            {
+              id: "tasmac-link-dot",
+              type: "circle",
+              source: "tasmac-link",
+              filter: ["==", ["geometry-type"], "Point"],
+              paint: {
+                "circle-radius": 8,
+                "circle-color": "#7b1fa2",
+                "circle-stroke-color": "#ffffff",
+                "circle-stroke-width": 2.5,
+              },
+            },
+            "survey-label",
+          );
+          map.addLayer(
+            {
+              id: "tasmac-link-label",
+              type: "symbol",
+              source: "tasmac-link-labels",
+              filter: ["==", ["geometry-type"], "LineString"],
+              layout: {
+                "symbol-placement": "line-center",
+                "text-field": ["get", "d"],
+                "text-font": ["Open Sans Bold"],
+                "text-size": 13,
+                "text-offset": [0, -0.8],
+              },
+              paint: {
+                "text-color": "#4a148c",
+                "text-halo-color": "#ffffff",
+                "text-halo-width": 2,
+              },
+            },
+            "survey-label",
+          );
+        } catch (e) {
+          console.warn("tasmac layer", e);
+        }
+
         setBasemap("Satellite");
         try {
           const m = await DS.meta();
@@ -1692,6 +1848,7 @@
         }
         loadVillages();
         loadSurveys();
+        loadTasmac();
       });
 
       // village outlines for the current view (statewide: only what's on screen; district outlines when zoomed out)
@@ -1787,13 +1944,62 @@
           $("status").textContent = "⚠ " + e.message;
         }
       }
+      // TASMAC shop points for the current view (a few hundred at most), loaded the same way as the surveys
+      let tasmacReq = 0,
+        tasmacBox = null;
+      const setTasmac = (fc) => {
+        map.getSource("tasmac").setData(fc);
+        map.getSource("tasmac-labels").setData(fc);
+      };
+      async function loadTasmac() {
+        if (!map.getSource("tasmac-link-labels")) return; // the layers failed to build: leave the map as it is
+        if (map.getZoom() < TASMAC_MIN_ZOOM) {
+          if (tasmacBox) {
+            tasmacBox = null;
+            setTasmac(empty);
+          }
+          return;
+        }
+        const b = map.getBounds();
+        const view = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+        if (
+          tasmacBox &&
+          view[0] >= tasmacBox[0] &&
+          view[1] >= tasmacBox[1] &&
+          view[2] <= tasmacBox[2] &&
+          view[3] <= tasmacBox[3]
+        )
+          return;
+        const padX = (view[2] - view[0]) * 0.5,
+          padY = (view[3] - view[1]) * 0.5;
+        const box = [
+          view[0] - padX,
+          view[1] - padY,
+          view[2] + padX,
+          view[3] + padY,
+        ];
+        const id = ++tasmacReq;
+        try {
+          const fc = await DS.tasmacInView(box);
+          if (id !== tasmacReq) return;
+          tasmacBox = fc.truncated ? null : box; // too many for one request: ask again after the next move
+          setTasmac(fc);
+        } catch (e) {
+          console.warn("tasmac layer", e);
+        }
+      }
       let loaded = null,
         moveTimer = null;
       map.on("moveend", () => {
         clearTimeout(moveTimer);
         moveTimer = setTimeout(() => {
+<<<<<<< HEAD
           loadVillages();
           loadSurveys();
+=======
+          loadSurveys();
+          loadTasmac();
+>>>>>>> f0c3deb719364452b4295dc2df01226e6fd09b10
         }, 250);
       }); // wait until the map settles
 
@@ -1823,6 +2029,7 @@
         if (!p) {
           $("info").style.display = "none";
           map.getSource("selected").setData(empty);
+          drawTasmacLink(null);
           return;
         }
         current = p;
@@ -1847,7 +2054,11 @@
         renderGW(p.groundwater);
         renderPower(p.power);
         renderBurial(p.burial);
+<<<<<<< HEAD
         renderNearby(p.nearby);
+=======
+        renderTasmac(p.tasmac);
+>>>>>>> f0c3deb719364452b4295dc2df01226e6fd09b10
         $("info").style.display = "block";
         if ($("actLoan")) {
           $("actLoan").className = "act ready";
@@ -2109,6 +2320,7 @@
         }
       }
 
+<<<<<<< HEAD
       // Nearby: nearest school / hospital / transport / IT park, and landfill / industry warnings
       const NEAR_ORDER = [
         "school",
@@ -2129,10 +2341,51 @@
           act = $("actNearby");
         act.className = "act";
         if (!n) {
+=======
+      // TASMAC shops: how far the plot boundary is from the nearest operating shops (worked out by the map server)
+      const kmText = (m) => (m < 1000 ? `${m} m` : `${(m / 1000).toFixed(2)} km`);
+      const plural = (n, one, many) => (n === 1 ? one : many);
+      // dashed line on the map from the plot boundary to the nearest operating shop, with its distance
+      function drawTasmacLink(t) {
+        if (!map.getSource("tasmac-link-labels")) return;
+        const n = t && t.status === "ok" ? t.nearest : null;
+        const feats = [],
+          line = [];
+        if (n) {
+          feats.push({
+            type: "Feature",
+            properties: { no: n.no },
+            geometry: { type: "Point", coordinates: [n.lon, n.lat] },
+          });
+          if (n.link) {
+            const ln = {
+              type: "Feature",
+              properties: { d: kmText(n.distance_m) },
+              geometry: { type: "LineString", coordinates: n.link },
+            };
+            feats.push(ln);
+            line.push(ln);
+          }
+        }
+        map
+          .getSource("tasmac-link")
+          .setData({ type: "FeatureCollection", features: feats });
+        map
+          .getSource("tasmac-link-labels")
+          .setData({ type: "FeatureCollection", features: line });
+      }
+      function renderTasmac(t) {
+        const el = $("iTasmac"),
+          act = $("actTasmac");
+        act.className = "act";
+        drawTasmacLink(t);
+        if (!t) {
+>>>>>>> f0c3deb719364452b4295dc2df01226e6fd09b10
           el.style.display = "none";
           return;
         }
         el.style.display = "block";
+<<<<<<< HEAD
         el.className = "rw small" + ((n.warnings || []).length ? " near" : "");
         if (n.status === "not_loaded")
           return notLoaded(
@@ -2165,6 +2418,72 @@
           .join("");
         act.className = "act on " + ((n.warnings || []).length ? "warn" : "");
         el.innerHTML = `<b class="t">Nearby</b>${warn}${rows || "<div>Nothing mapped nearby.</div>"}<div class="m">Straight-line distances. ${esc(n.source)}; small or new places can be missing.</div>`;
+=======
+        el.className = "rw small";
+        if (t.status === "not_loaded")
+          return notLoaded(
+            el,
+            "TASMAC shop distance",
+            "python tools/build_tasmac.py",
+          );
+        const n = t.nearest;
+        const shop = (x) =>
+          `Shop ${esc(x.no)}${x.mall ? " (mall)" : ""}, ${esc(x.taluk)} taluk`;
+        const where = (x) =>
+          x.on_plot ? "on the plot" : `${kmText(x.distance_m)} ${esc(x.direction)}`;
+        let h;
+        if (n) {
+          const close = n.distance_m <= 500;
+          act.className = "act on" + (close ? " warn" : "");
+          el.className = "rw small" + (close ? " near" : "");
+          h =
+            `<b class="t">${n.on_plot ? "A TASMAC shop is mapped on this plot" : "Nearest TASMAC shop: " + where(n)}</b>` +
+            `<div>${shop(n)}${n.address ? " · " + esc(n.address) : ""}</div>` +
+            `<div>Operating shops within 500 m: <b>${t.within["500"]}</b> · 1 km: <b>${t.within["1000"]}</b> · 2 km: <b>${t.within["2000"]}</b> · 5 km: <b>${t.within["5000"]}</b></div>`;
+          if (n.conf !== "ok")
+            h += `<div class="m">Take care: the position of this shop is in doubt (${n.warn.map((w) => esc(w)).join("; ")}), so the distance to it may be wrong.</div>`;
+          h += t.nearby
+            .slice(1)
+            .map(
+              (x) =>
+                `<div>${where(x)} · ${shop(x)}${x.conf !== "ok" ? " · position in doubt" : ""}</div>`,
+            )
+            .join("");
+        } else {
+          act.className = "act on";
+          h = `<b class="t">No operating TASMAC shop within ${t.look_m / 1000} km</b>`;
+        }
+        if (n && n.link)
+          h += `<div class="m"><a href="#" id="tasmacShow">Show this plot and the nearest shop on the map</a></div>`;
+        if (t.uncertain)
+          h += `<div class="m">${t.uncertain} ${plural(t.uncertain, "shop", "shops")} within ${t.uncertain_m / 1000} km ${plural(t.uncertain, "has", "have")} a position in doubt, so the counts above may be off.</div>`;
+        const o = t.other.within_1000;
+        if (o)
+          h += `<div class="m">${o} closed, not-trading or unconfirmed TASMAC ${plural(o, "shop", "shops")} within 1 km ${plural(o, "is", "are")} not counted.</div>`;
+        const u = t.unlocated_trading_in_district;
+        if (u)
+          h += `<div class="m">${u} operating ${plural(u, "shop", "shops")} in this district ${plural(u, "has", "have")} no published position and could not be measured.</div>`;
+        h += `<div class="m">${esc(t.note)} ${esc(t.source)}.</div>`;
+        el.innerHTML = h;
+        const go = $("tasmacShow");
+        if (go)
+          go.onclick = (ev) => {
+            ev.preventDefault();
+            const b = new maplibregl.LngLatBounds();
+            n.link.forEach((pt) => b.extend(pt));
+            b.extend([current.centroid[1], current.centroid[0]]); // centroid is [lat, lng]
+            map.fitBounds(b, {
+              padding: {
+                top: 90,
+                bottom: 90,
+                left: Math.min(470, map.getContainer().clientWidth * 0.45), // clear of the plot panel
+                right: 90,
+              },
+              maxZoom: 17,
+              duration: 900,
+            });
+          };
+>>>>>>> f0c3deb719364452b4295dc2df01226e6fd09b10
       }
 
       // The map checks are results, not buttons: clicking one jumps to its details above
@@ -2174,7 +2493,11 @@
         ["actGW", "iGW"],
         ["actPower", "iPower"],
         ["actBurial", "iBurial"],
+<<<<<<< HEAD
         ["actNearby", "iNearby"],
+=======
+        ["actTasmac", "iTasmac"],
+>>>>>>> f0c3deb719364452b4295dc2df01226e6fd09b10
       ].forEach(([t, box]) => {
         $(t).style.cursor = "pointer";
         $(t).onclick = () => {

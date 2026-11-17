@@ -22,6 +22,9 @@ fetcher/debug/
 fetcher/data/*_cache/
 *.parquet
 
+# TASMAC's terms ask for written permission before commercial reproduction of its content, so the shop list is built on each machine (python tools/build_tasmac.py) and not committed until that is settled. See docs/tasmac_findings.md.
+data/tasmac_shops.json
+
 # Build artefacts / archives
 *.zip
 
