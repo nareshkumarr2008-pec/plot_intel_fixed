@@ -50,7 +50,7 @@ if {"district_code", "taluk_code", "village_code"} <= cols:
         r["lgd_village_code"] = new_code
         remapped[new_code] += 1
         if new_code not in names["village"]:
-            taluk = names["taluk"].get(r.get("lgd_taluk_code") or "", f"taluk {tc}")
+            taluk = names["taluk"].get(r.get("lgd_taluk_code") or "") or f"taluk {tc}"   # blank names in the LGD list too
             names["village"][new_code] = overrides.get(new_code) or f"{taluk} · village {vc} (rev. {dc}/{tc}/{vc})"
     if remapped:
         import pyarrow as pa
@@ -72,6 +72,10 @@ for c in bad:          # invalid / unknown LGD codes (e.g. "0"): keep parcels cl
     by_v.pop(c)
 for code, gs in by_v.items():
     u = shapely.union_all(shapely.buffer(gs, 0.00001)).buffer(-0.00001).simplify(0.00004)
+    if u.is_empty:                       # a village of tiny slivers can vanish when tidied: use the plain union
+        u = shapely.union_all(gs)
+    if u.is_empty:
+        continue
     c = u.representative_point()
     feats.append({"type": "Feature",
                   "properties": {"code": code, "name": names["village"].get(code, code), "n": len(gs),

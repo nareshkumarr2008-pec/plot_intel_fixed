@@ -313,6 +313,29 @@ const LandReport = (() => {
             towers_on_plot: p.power.towers_on_plot || 0,
           }
         : { status: "not checked" },
+      government_facilities_km: f.tngis?.facilities
+        ? Object.fromEntries(
+            Object.entries(f.tngis.facilities)
+              .filter(([, v]) => v.length)
+              .map(([k, v]) => [k, v[0].km]),
+          )
+        : { status: "not checked" },
+      nearby_km:
+        p.nearby?.status === "ok"
+          ? Object.fromEntries(
+              Object.entries(p.nearby.places).map(([k, v]) => [
+                k,
+                v.items[0]?.km,
+              ]),
+            )
+          : { status: "not checked" },
+      nuisance:
+        p.nearby?.status === "ok"
+          ? (p.nearby.warnings || []).map((w) => ({
+              what: w.cat,
+              distance_m: w.m,
+            }))
+          : [],
       burial_ground: p.burial
         ? {
             status: p.burial.status,
@@ -581,6 +604,18 @@ const LandReport = (() => {
         });
       } else if (B?.status === "near")
         s.push(`A burial ground is within ${B.near_m} m of the plot.`);
+      for (const w of p.nearby?.warnings || []) {
+        s.push(
+          `${w.label} ${w.inside ? "touches the plot" : "about " + kmTxt(w.m / 1000) + " away"}.`,
+        );
+        if (w.cat === "landfill")
+          toc.push({
+            title: `Landfill / dump yard ${w.inside ? "next to the plot" : kmTxt(w.m / 1000) + " away"}`,
+            detail:
+              "Landfills bring smell, flies, groundwater risk and lower resale value. Visit at different times of day.",
+            source: p.nearby.source,
+          });
+      }
       const G = p.groundwater;
       if (G?.status === "ok")
         s.push(
@@ -848,6 +883,132 @@ const LandReport = (() => {
         [`Registration fee (${rf}%)`, est ? `₹${fmt((est * rf) / 100)}` : ""],
       ]) +
       `<div class="src">Source: ${esc(g.source)}. Duty and fee are charged on the higher of the sale price and the guideline value; the estimate uses the map area, not the recorded extent. Confirm the current fee on tnreginet.gov.in before registration.</div>`
+    );
+  };
+  const NEAR_ORDER = [
+    "school",
+    "college",
+    "hospital",
+    "clinic",
+    "bus_stand",
+    "railway",
+    "metro",
+    "airport",
+    "junction",
+    "it_park",
+    "rail_line",
+    "metro_line",
+  ];
+  const kmTxt = (k) =>
+    k < 1 ? `${Math.round(k * 1000)} m` : `${(+k).toFixed(1)} km`;
+  const nearbyBody = (p) => {
+    const N = p.nearby;
+    if (!N || N.status === "not_loaded")
+      return notChecked(
+        "nearby places – the OpenStreetMap layer is not loaded on this server (tools/build_osm_layers.py nearby)",
+      );
+    const rows = NEAR_ORDER.filter((c) => N.places[c]).map((c) => [
+      esc(N.places[c].label),
+      N.places[c].items
+        .map((i) => `${kmTxt(i.km)}${i.name ? " · " + esc(i.name) : ""}`)
+        .join("<br>"),
+    ]);
+    return (
+      kv(
+        rows.length
+          ? rows
+          : [["Nearby", "Nothing mapped within the search radius"]],
+      ) +
+      `<div class="src">Source: ${esc(N.source)}. Straight-line distances, not road distances; OpenStreetMap can miss small or new places.</div>`
+    );
+  };
+  // TNGIS N-Facility: official nearest facilities per category
+  // order: schools, colleges, hospitals and health centres first, then the other offices
+  const FAC_RANK = (k) =>
+    /school/i.test(k)
+      ? 0
+      : /college(?!.*hospital)|universit/i.test(k)
+        ? 1
+        : /^hospitals?$/i.test(k.trim())
+          ? 2
+          : /medical college/i.test(k)
+            ? 3
+            : /district hospital/i.test(k)
+              ? 4
+              : /primary health/i.test(k)
+                ? 5
+                : /health/i.test(k)
+                  ? 6
+                  : 10;
+  const facilitiesBody = (f, p) => {
+    const fac = f.tngis?.facilities;
+    if (!fac)
+      return notChecked(
+        "government facilities – part of the TNGIS GI Viewer step (Patta + FMB)",
+      );
+    const line = (name, km, i) =>
+      i === 0 ? `<b>${esc(name)}</b> · ${km} km` : `${esc(name)} · ${km} km`;
+    const rows = Object.entries(fac)
+      .filter(([, v]) => v.length)
+      .map(([k, v]) => ({
+        rank: FAC_RANK(k),
+        row: [esc(k), v.map((x, i) => line(x.name, x.km, i)).join("<br>")],
+      })); // every place TNGIS lists
+    // TNGIS has no college list: add colleges from the OpenStreetMap layer, right after schools
+    const col = p?.nearby?.places?.college?.items || [];
+    if (col.length)
+      rows.push({
+        rank: 1,
+        row: [
+          "Colleges / universities <small>(OpenStreetMap)</small>",
+          col
+            .map((x, i) =>
+              line(x.name || "(name not mapped)", (+x.km).toFixed(2), i),
+            )
+            .join("<br>"),
+        ],
+      });
+    rows.sort((a, b) => a.rank - b.rank); // stable: the rest keep TNGIS's order
+    const sorted = rows.map((r) => r.row);
+    const none = Object.entries(fac)
+      .filter(([, v]) => !v.length)
+      .map(([k]) => k);
+    return (
+      kv(sorted.length ? sorted : [["Facilities", "None listed"]]) +
+      (none.length
+        ? `<div class="src">None listed for: ${esc(none.join(", "))}.</div>`
+        : "") +
+      `<div class="src">Source: TNGIS Tamil Nilam – GI Viewer (N-Facility), read ${dmy(f.tngis.when)}. Distances as shown by TNGIS.</div>`
+    );
+  };
+  const nuisanceBody = (p) => {
+    const N = p.nearby;
+    if (!N || N.status === "not_loaded")
+      return notChecked(
+        "landfills and industrial areas – the OpenStreetMap layer is not loaded",
+      );
+    const W = N.warnings || [];
+    const lf = N.places.landfill?.items?.[0],
+      ind = N.places.industrial?.items?.[0];
+    return (
+      (W.length
+        ? `<div class="alert bad"><b>${W.map((w) => `${esc(w.label)} ${w.inside ? "touches the plot" : kmTxt(w.m / 1000) + " away"}`).join("; ")}.</b> Expect smell, dust, traffic or noise; check on site.</div>`
+        : "") +
+      kv([
+        [
+          "Nearest landfill / dump yard",
+          lf
+            ? `${kmTxt(lf.km)}${lf.name ? " · " + esc(lf.name) : ""}`
+            : "None within 3 km",
+        ],
+        [
+          "Nearest industrial area",
+          ind
+            ? `${kmTxt(ind.km)}${ind.name ? " · " + esc(ind.name) : ""}`
+            : "None within 2 km",
+        ],
+      ]) +
+      `<div class="src">Source: ${esc(N.source)}. A mapped industrial area is not a measure of pollution – check TNPCB for specific industries.</div>`
     );
   };
   const waqfBody = (f) => {
@@ -1692,6 +1853,11 @@ const LandReport = (() => {
                 : tag("Not checked", "grey");
         })(),
       )}
+<<<<<<< HEAD
+      ${card("plot", "Nearby government facilities", "Schools, colleges, hospitals, then police, fire, taluk office… (TNGIS)", facilitiesBody(f, p), f.tngis?.facilities ? tag("Official", "ok") : tag("Not checked", "grey"))}
+      ${card("plot", "Location & connectivity", "Nearest schools, hospitals, transport, IT parks", nearbyBody(p), p.nearby?.status === "ok" ? tag("Mapped", "ok") : tag("Not checked", "grey"))}
+      ${card("plot", "Nuisance & pollution", "Landfills / dump yards and industrial areas nearby", nuisanceBody(p), p.nearby?.status !== "ok" ? tag("Not checked", "grey") : (p.nearby.warnings || []).length ? tag("Nearby", "warn") : tag("None close", "ok"))}
+=======
       ${card(
         "plot",
         "TASMAC shops",
@@ -1709,6 +1875,7 @@ const LandReport = (() => {
                 );
         })(),
       )}
+>>>>>>> f0c3deb719364452b4295dc2df01226e6fd09b10
       ${card("arrow", "Groundwater", "Depth to water at the nearest CGWB wells", gwBody(p), p.groundwater?.status === "ok" ? tag(p.groundwater.band || "Read", p.groundwater.band === "deep" || p.groundwater.band === "very deep" ? "warn" : "ok") : tag("Not checked", "grey"))}
       ${card("ruler", "Field measurement sketch", "FMB", fmbBody, f.fmb ? tag("Fetched", "ok") : tag("Not checked", "grey"))}
 

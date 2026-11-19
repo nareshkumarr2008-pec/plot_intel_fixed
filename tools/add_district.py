@@ -40,7 +40,7 @@ def download(key):
         return path
     tmp = path + ".part"
     print(f"Downloading {name} …")
-    req = urllib.request.Request(url, headers={"User-Agent": "land-viewer-demo"})
+    req = urllib.request.Request(url, headers={"User-Agent": "plotchoice-demo"})
     with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as f:
         total = int(r.headers.get("Content-Length") or 0)
         done, last = 0, 0.0
@@ -99,7 +99,12 @@ def loaded_codes():
     p = os.path.join(DATA, "names.json")
     if not os.path.exists(p):
         return []
-    return list(json.load(open(p, encoding="utf-8")).get("district", {}).keys())
+    raw = open(p, "rb").read()
+    try:
+        names = json.loads(raw.decode("utf-8"))
+    except UnicodeDecodeError:          # file saved in the Windows code page - read it anyway
+        names = json.loads(raw.decode("cp1252"))
+    return list(names.get("district", {}).keys())
 
 
 def main():

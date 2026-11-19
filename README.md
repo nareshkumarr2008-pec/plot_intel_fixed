@@ -117,6 +117,48 @@ GROQ_MODEL=openai/gpt-oss-120b
 - **Privacy:** ECs and Pattas contain owners' names. On free AI plans the provider may use what you send, so use paid plans for real customers. The AI that writes the report summary never receives names.
 - **Never share your `.env` file** or screenshots of it.
 
+**TNGIS GI Viewer (Patta + FMB without OTP)** – optional, your own free GI Viewer account (tngis.tn.gov.in):
+
+```ini
+GIS_MOBILE=your-10-digit-mobile
+GIS_PASSWORD=your-gi-viewer-password
+```
+
+PlotChoice asks for the GI Viewer captcha once when it opens; after that Patta, FMB, ULPIN and the sub-division are read without an OTP. Without these lines, Patta / FMB use eservices (OTP).
+
+**Registration cost in the report** (sale deed, % of the higher of sale price / guideline value; confirm the current fee on tnreginet):
+
+```ini
+STAMP_DUTY_PCT=7
+REG_FEE_PCT=2
+```
+
+### One-time data for the map checks (optional)
+
+Each check shows **"Not checked"** in the report until its data is loaded. Run once in the `gl-viewer` folder (needs internet), then restart the map:
+
+```powershell
+python tools\build_water.py                    # water bodies (OpenStreetMap)
+python tools\build_osm_layers.py               # burial grounds, HT power lines and nearby places:
+                                                # schools, colleges, hospitals, bus stands, railway / metro
+                                                # stations, airports, IT parks, NH intersections, landfills,
+                                                # industrial areas (OpenStreetMap)
+python tools\build_groundwater.py --download   # groundwater wells (CGWB)
+```
+
+**Better (no busy servers): build all OpenStreetMap layers from one downloaded file.** Download
+`southern-zone-latest.osm.pbf` (about 530 MB) from https://download.geofabrik.de/asia/india/southern-zone.html, then:
+
+```powershell
+python -m pip install osmium
+python tools\build_osm_from_pbf.py C:\Users\you\Downloads\southern-zone-latest.osm.pbf
+```
+
+This writes water bodies, burial grounds, power lines and nearby places in one go (10–30 minutes). Add `--all` for the whole of
+Tamil Nadu, `--low-memory` on 8 GB laptops. Re-download and re-run monthly to stay current.
+
+These files land in `data\` – keep them when you zip the folder, and the other person doesn't need to run this.
+
 ---
 
 ## 7. Start the app
@@ -266,6 +308,19 @@ python tools/extract_gazette.py ~/Downloads/notice.pdf "https://source-of-the-no
 
 ## 9. Using it
 
+<<<<<<< HEAD
+| Do this                                                                               | What happens                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Go to district…** or search a **village** (or taluk) + **survey no.** → **Find**    | Zooms to the plot. Survey numbers show when you zoom in close.                                                                                                                                                                                                                                                                                                |
+| **Click a plot**                                                                      | The panel shows district, taluk, village, survey, area, neighbours and **road widening**.                                                                                                                                                                                                                                                                     |
+| **EC** tile                                                                           | Fetches the EC from TNREGINET: it picks the SRO and village, and **you type the captcha**. Loans are checked automatically.                                                                                                                                                                                                                                   |
+| **Patta / FMB** tiles                                                                 | Fetches from eservices with an **OTP to your mobile**. eservices limits how often you can do this.                                                                                                                                                                                                                                                            |
+| **Land report** tile                                                                  | First asks **what to fetch** (eservices / OTP checks start unticked). Then runs: EC (captcha) → Patta + FMB from TNGIS (no OTP) → guideline value → A-Register (OTP, optional) → Waqf (captcha) → report, with **Open in new window** and **Download PDF**. Everything fetched is saved in the browser for 30 days, so the same plot never costs another OTP. |
+| **Patta + FMB (TNGIS)** tile                                                          | Owners, land details, sub-division, ULPIN, Patta PDF and FMB PDF from your GI Viewer login.                                                                                                                                                                                                                                                                   |
+| **Land type** (A-Register), **TSLR (town)**, **Waqf land**, **Guideline value** tiles | One check each. A-Register / TSLR: OTP. Waqf: captcha. Guideline value: nothing to type.                                                                                                                                                                                                                                                                      |
+| Road widening, Water body, Groundwater, HT power line, Burial ground                  | Shown as soon as you click a plot (map data, nothing to type).                                                                                                                                                                                                                                                                                                |
+| **Upload EC / Patta** (top bar)                                                       | Upload a PDF you already have. PlotChoice reads it, finds the plot on the map, checks loans and owners, and makes the report. A **Patta** upload starts the EC fetch by itself. If the plot isn't on the map: **Make the report from the document only**.                                                                                                     |
+=======
 | Do this                                                                            | What happens                                                                                                                                                                                                                                              |
 | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Go to district…** or search a **village** (or taluk) + **survey no.** → **Find** | Zooms to the plot. Survey numbers show when you zoom in close.                                                                                                                                                                                            |
@@ -274,12 +329,34 @@ python tools/extract_gazette.py ~/Downloads/notice.pdf "https://source-of-the-no
 | **Patta / FMB** tiles                                                              | Fetches from eservices with an **OTP to your mobile**. eservices limits how often you can do this.                                                                                                                                                        |
 | **Land report** tile                                                               | Runs the whole flow: EC (one captcha) → loans → report. It opens in a preview with **Open in new window** and **Download PDF**.                                                                                                                           |
 | **Upload EC / Patta** (top bar)                                                    | Upload a PDF you already have. PlotChoice reads it, finds the plot on the map, checks loans and owners, and makes the report. A **Patta** upload starts the EC fetch by itself. If the plot isn't on the map: **Make the report from the document only**. |
+>>>>>>> f0c3deb719364452b4295dc2df01226e6fd09b10
 
 **Download PDF:** in Chrome's print window choose **Save as PDF**, and tick **Background graphics** so the colours print.
 
 ---
 
-## 10. Add more districts
+## 10. All of Tamil Nadu (statewide map)
+
+```powershell
+python tools\build_statewide.py
+```
+
+Builds every district into its own folder (`data\districts\`), first run about 30–60 minutes and ~3 GB of disk.
+The map server then works statewide on a normal laptop: a district loads the first time you look at it
+(a few seconds), and only the last 3 stay in memory (`MAX_DISTRICTS=3`; raise it if you have lots of RAM).
+Village outlines are sent only for the area on screen; zoomed far out you see district outlines.
+About 770,000 plots in the source have no LGD district code – the build puts them back in their district
+using the TN revenue district code.
+
+To go back to the old single-file mode, delete `data\districts\index.json`.
+
+After building statewide, rebuild the OpenStreetMap layers for the whole state too:
+
+```powershell
+python tools\build_osm_from_pbf.py C:\path\to\southern-zone-latest.osm.pbf --all
+```
+
+## 10b. Add more districts (old single-file mode)
 
 The map only shows the districts you've loaded (shown in the top-bar label).
 
@@ -372,7 +449,7 @@ On a Mac use `.venv/bin/python tools/build_tasmac.py`. Then restart `python serv
 
 ## 14. Before you zip and share
 
-- **Delete or empty `fetcher\.env`.** It holds your API keys. Send `fetcher\.env.example` instead.
+- **Delete or empty `fetcher\.env`.** It holds your API keys **and your GI Viewer login** (`GIS_MOBILE`, `GIS_PASSWORD`). Send `fetcher\.env.example` instead – the other person adds their own.
 - You can leave out `downloads\` (about 840 MB of source files; only needed to add districts), `fetcher\downloads\`, `fetcher\debug\`, `logs\`, `.venv\` (a Mac's private Python, which can't be copied to another computer) and every `__pycache__` folder.
 - **Keep `data\`.** Without it the other person must run `add_district.py`, which downloads ~840 MB.
 - `data\tasmac_shops.json` is TASMAC content: read the terms section of `docs\tasmac_findings.md` before you share it outside your team.

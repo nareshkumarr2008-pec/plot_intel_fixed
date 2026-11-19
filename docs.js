@@ -999,6 +999,7 @@ const Docs = (() => {
       guideline: r.guideline_text || "",
       land: r.land || {},
       land_details: r.land_details_rows || [],
+      facilities: r.facilities || null,
     };
     rememberSub(p, info.subdiv);
     persist(p);
@@ -1035,6 +1036,16 @@ const Docs = (() => {
       h += `<div class="dhint">Guideline value: ${esc(r.guideline_error)} <a href="#" onclick="event.preventDefault();Docs.openGuideline()">Get it from tnreginet instead</a></div>`;
     if (r.guideline_file)
       h += `<a class="dbtn link" href="${esc(fileUrl(r.guideline_file))}" target="_blank">Guideline value (file)</a>`;
+    const fac = Object.entries(r.facilities || {}).filter(([, v]) => v.length);
+    if (fac.length)
+      h += `<details open><summary>Nearby government facilities (${fac.length} categories, ${fac.reduce((n, [, v]) => n + v.length, 0)} places)</summary><table class="dtab">${fac
+        .map(
+          ([k, v]) =>
+            `<tr><th>${esc(k)}</th><td>${v.map((x, i) => `${i + 1}. ${esc(x.name)} · <b>${x.km} km</b>`).join("<br>")}</td></tr>`,
+        )
+        .join("")}</table></details>`;
+    else if (r.facilities_error)
+      h += `<div class="dhint">${esc(r.facilities_error)}</div>`;
     h += `<div class="ecbtns">${r.patta_view ? `<a class="dbtn link" href="${esc(fileUrl(r.patta_view))}" target="_blank">Patta view</a>` : ""}
       ${r.fmb ? `<a class="dbtn link" href="${esc(fileUrl(r.fmb))}" target="_blank">FMB sketch</a>` : ""}</div>`;
     return (
