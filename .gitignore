@@ -37,6 +37,6 @@ Thumbs.db
 # Mock fetcher output
 .mock_downloads/
 
-# Too large for GitHub (>100 MB). Build on each machine after deployment:
-#   python tools/build_water.py   (or tools/build_osm_from_pbf.py)
-data/water_bodies.geojson
+# Server-side runtime folders (deploy/deploy.sh)
+runtime_data/
+runtime_cache/

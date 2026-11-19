@@ -1,0 +1,47 @@
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.venv/
+venv/
+.git/
+.gitattributes
+.pytest_cache/
+.ruff_cache/
+
+# Secrets — never baked into the image (server.py would even serve them as static files)
+.env
+**/.env
+*.env.local
+
+# Runtime output / caches / local downloads (add_district.py re-downloads inside the build)
+downloads/
+debug/
+logs/
+fetcher/downloads/
+fetcher/debug/
+fetcher/data/*_cache/
+.mock_downloads/
+runtime_data/
+runtime_cache/
+data/parcels.parquet
+data/tasmac_shops.json
+*.zip
+
+# Dev-only
+tests/
+docs/
+fetcher/scripts/
+*.bat
+*.sh
+README.md
+WINDOWS_STEPS.md
+pyproject.toml
+.vscode/
+.idea/
+*.log
+
+# Deployment/CI files (not needed inside the image)
+deploy/
+.github/
+docker-compose*.yml
+Dockerfile*
