@@ -49,3 +49,30 @@ describe("extra pure helpers (derived from legacy open())", () => {
     expect(L.summaryErrorMessage(500, {})).toBe("HTTP 500");
   });
 });
+
+import { score as score2 } from "./score.js";
+import { contradictsLevel } from "./aiConsistency.js";
+
+describe("score: completeness, hard stops, AI consistency", () => {
+  const plot = { road_widening: { status: "clear" } };
+  it("reports incomplete when checks are missing", () => {
+    const s = score2(plot, {});
+    expect(s.incomplete).toBe(true);
+    expect(s.checksDone).toBe(1);
+    expect(s.checksTotal).toBe(5);
+  });
+  it("Waqf listing forces HIGH even when points are low", () => {
+    const s = score2(plot, { waqf: { status: "waqf" }, patta: { rows: [] }, fmb: {} });
+    expect(s.baseLevel).not.toBe("HIGH");
+    expect(s.level).toBe("HIGH");
+    expect(s.hardStops.length).toBeGreaterThan(0);
+  });
+  it("notified acquisition forces HIGH", () => {
+    expect(score2({ road_widening: { status: "notified" } }, {}).level).toBe("HIGH");
+  });
+  it("flags AI text that contradicts the level", () => {
+    expect(contradictsLevel("HIGH", "Low risk, all clear")).toBe(true);
+    expect(contradictsLevel("LOW", "High risk, avoid")).toBe(true);
+    expect(contradictsLevel("HIGH", "Open loans need checking")).toBe(false);
+  });
+});

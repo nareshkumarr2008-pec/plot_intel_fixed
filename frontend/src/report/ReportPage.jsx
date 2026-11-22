@@ -14,6 +14,8 @@ import { Verdict } from "./page/Verdict.jsx";
 import { LandAnalysis } from "./page/LandAnalysis.jsx";
 import { Checklists } from "./page/Checklists.jsx";
 import { NextSteps } from "./page/NextSteps.jsx";
+import { ScoreRules } from "./page/ScoreRules.jsx";
+import { ScoreNotes } from "./page/ScoreNotes.jsx";
 import { Disclaimer } from "./page/Disclaimer.jsx";
 import { PropertyCard } from "./page/cards/PropertyCard.jsx";
 import { EcCard } from "./page/cards/EcCard.jsx";
@@ -45,7 +47,7 @@ export default function ReportPage({ parcel: p, facts, now, ai = null, onPrint }
   const onMap = !!p.geometry;
   const sc = score(p, f);
   const { clear, open } = checklists(p, f);
-  const txt = reportText(ruleText(p, f, sc), ai);
+  const txt = reportText(ruleText(p, f, sc), ai, sc.level);
 
   return (
     <div id="landReport" data-theme={theme}>
@@ -60,6 +62,7 @@ export default function ReportPage({ parcel: p, facts, now, ai = null, onPrint }
       <div className="paper">
         <Hero p={p} onMap={onMap} now={now} rid={reportId(p, now)} sc={sc} />
         <ScoreBars cats={sc.cats} />
+        <ScoreNotes sc={sc} />
         <Verdict level={sc.level} headline={txt.headline} summary={txt.summary} />
         <LandAnalysis level={sc.level} clearCount={clear.length} openCount={open.length} toConfirm={txt.toConfirm} />
         <Checklists clear={clear} open={open} />
@@ -81,6 +84,7 @@ export default function ReportPage({ parcel: p, facts, now, ai = null, onPrint }
         <GwCard p={p} />
         <FmbCard f={f} />
         <NextSteps steps={txt.nextSteps} />
+        <ScoreRules />
         <Disclaimer by={txt.by} />
       </div>
     </div>

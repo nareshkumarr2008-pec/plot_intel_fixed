@@ -1,0 +1,16 @@
+// One place for the score's cut-offs and for the plain-English explanation shown in the report.
+// The per-category points live in score.js; this file documents them and holds the level cut-offs.
+export const THRESHOLDS = { high: 50, medium: 25 };
+
+export const LEVEL_RANK = { LOW: 0, MEDIUM: 1, HIGH: 2 };
+
+// Human-readable rules, printed in the report's "How this score is calculated" section.
+export const SCORE_RULES = [
+  { name: "Encumbrance (max 30)", text: "0 if the EC shows no open loan. 3 for a nil EC or receipts that match no loan. 20 for one open loan, +5 for each further open loan (cap 30). 10 if the EC was fetched but loans were not checked. 15 if no EC." },
+  { name: "Road widening / HT line (max 30)", text: "0 if clear. 30 if notified for acquisition. In a national-highway corridor: 12 + 16% of the share inside the corridor (cap 28). 10 if not checked. An HT line over the plot is at least 25; inside an HT corridor at least 18." },
+  { name: "Title / Patta (max 20)", text: "0 if the patta is read and the owner matches the EC. 10 if no patta. 15 if the owner differs from the EC. 20 for an A-Register restricted flag, a Waqf listing, or a map overlap of 10% or more with a water body or burial ground. 8 for smaller overlaps, nearby water or a possible Waqf match." },
+  { name: "Boundary / FMB (max 10)", text: "0 if the FMB sketch was fetched, 5 if not." },
+  { name: "EC coverage (max 10)", text: "0 for 30+ years searched, 3 for 13-29 years, 6 for under 13 years, 10 if no EC." },
+  { name: "Level", text: `Total ${THRESHOLDS.high}+ is HIGH, ${THRESHOLDS.medium}-${THRESHOLDS.high - 1} is MEDIUM, below ${THRESHOLDS.medium} is LOW. Points for checks that were not done count as risk, so a missing check never looks clean.` },
+  { name: "Hard-stop rules", text: "The level can never be lower than: HIGH for a plot notified for acquisition, listed as Waqf land, or flagged restricted in the A-Register; MEDIUM for an open loan, an owner that differs from the EC, a map overlap of 10% or more, or an HT line over the plot. A hard stop raises the level; it does not change the points." },
+];

@@ -1,6 +1,8 @@
 import { ownership } from "./ownership.js";
 import { restrictedLabels } from "./restrictedLabels.js";
 import { years } from "./years.js";
+import { hardStops } from "./hardStops.js";
+import { THRESHOLDS, LEVEL_RANK } from "./scoreConfig.js";
 
 export function score(p, f) {
   const cats = [];
@@ -126,7 +128,31 @@ export function score(p, f) {
   }
   cats.push({ name: "EC coverage", pts: cov, max: 10, note: covNote });
 
+  // Which record each line comes from, and whether its check was actually done.
+  const META = {
+    Encumbrance: ["Encumbrance certificate", !!(ec && L)],
+    "Road widening / HT line": ["TNGIS map + NH / HT line layers", !!rw],
+    "Title / Patta": ["Patta / A-Register / Waqf list / map layers", !!f.patta],
+    "Boundary / FMB": ["FMB sketch", !!f.fmb],
+    "EC coverage": ["Encumbrance certificate", !!ec],
+  };
+  cats.forEach((c) => {
+    [c.src, c.done] = META[c.name];
+  });
+
   const total = cats.reduce((a, c) => a + c.pts, 0);
-  const level = total >= 50 ? "HIGH" : total >= 25 ? "MEDIUM" : "LOW";
-  return { cats, total, level };
+  const baseLevel = total >= THRESHOLDS.high ? "HIGH" : total >= THRESHOLDS.medium ? "MEDIUM" : "LOW";
+  const stops = hardStops(p, f);
+  const level = stops.reduce((lv, s) => (LEVEL_RANK[s.floor] > LEVEL_RANK[lv] ? s.floor : lv), baseLevel);
+  const checksDone = cats.filter((c) => c.done).length;
+  return {
+    cats,
+    total,
+    level,
+    baseLevel,
+    hardStops: stops,
+    checksDone,
+    checksTotal: cats.length,
+    incomplete: checksDone < cats.length,
+  };
 }

@@ -6,7 +6,10 @@ export function ScoreBars({ cats }) {
         <div className="bar" key={i}>
           <div className="bt">
             <span>{c.name}</span>
-            <i>{c.note}</i>
+            <i>
+              {c.note}
+              {c.src ? ` · ${c.done ? "from" : "needs"}: ${c.src}` : ""}
+            </i>
             <b>
               {c.pts}
               <small>/{c.max}</small>
