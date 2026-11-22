@@ -43,3 +43,7 @@ backend/data/*
 !backend/data/road_notifications.json
 
 deploy/htpasswd
+
+# Server-side runtime folders (deploy/deploy.sh)
+runtime_data/
+runtime_cache/
