@@ -6,6 +6,20 @@ PlotChoice shows Tamil Nadu survey plots on a map. For any plot it can fetch or 
 
 > **Demo / prototype.** Boundaries come from a 2023–24 TNGIS snapshot and highway lines from public map data, so treat them as a guide, not legal proof. EC, Patta and FMB are fetched live from the government websites.
 
+> **New layout: frontend + backend.** The app is now two parts:
+>
+> - **`backend\`**: Python. The map API (`server.py`, port 8000), the document fetcher (`backend\fetcher`, port 8001), the map data (`backend\data`), the build tools and the tests. **Every Python command, `.bat` and `.sh` file in sections 2-12 below now lives in `backend\`** (so `cd backend` first, or use the shortcuts below).
+> - **`frontend\`**: the React web app (Vite + React + MapLibre). It talks to the backend only through `/api/...`.
+> - `legacy\`: the old single-page version, kept only until the React app is signed off. It can be deleted.
+>
+> **Run for development** (three windows: fetcher, API, React): double-click **`dev.bat`** (macOS: `./dev.sh`), then open **http://localhost:5173**. First time only: `cd frontend` then `npm install` (Node 20+).
+>
+> **Run on one port** (no Node needed at run time): `cd frontend && npm run build` once, then start the backend as before (`backend\start_all.bat`); the API server also serves the built app at **http://localhost:8000**.
+>
+> Tests: `cd backend && python -m pytest` (Python) and `cd frontend && npm test` (React).
+>
+> **Map data is not in git.** On a new machine or server (for example a fresh EC2 instance) run `cd backend && python tools/build_all.py` once. It builds whatever is missing and skips the rest (`--list` shows the state). Details, sources and timings: `backend/data/README.md`. It replaces the separate data commands in sections 5, 10 and 10b for a full setup; those commands still work for single steps.
+
 ---
 
 ## 1. What you need
@@ -308,11 +322,10 @@ python tools/extract_gazette.py ~/Downloads/notice.pdf "https://source-of-the-no
 
 ## 9. Using it
 
-<<<<<<< HEAD
 | Do this                                                                               | What happens                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Go to district…** or search a **village** (or taluk) + **survey no.** → **Find**    | Zooms to the plot. Survey numbers show when you zoom in close.                                                                                                                                                                                                                                                                                                |
-| **Click a plot**                                                                      | The panel shows district, taluk, village, survey, area, neighbours and **road widening**.                                                                                                                                                                                                                                                                     |
+| **Click a plot**                                                                      | The panel shows district, taluk, village, survey, area, neighbours, **road widening** and the **distance to the nearest TASMAC shops**.                                                                                                                                                                                                                                                                     |
 | **EC** tile                                                                           | Fetches the EC from TNREGINET: it picks the SRO and village, and **you type the captcha**. Loans are checked automatically.                                                                                                                                                                                                                                   |
 | **Patta / FMB** tiles                                                                 | Fetches from eservices with an **OTP to your mobile**. eservices limits how often you can do this.                                                                                                                                                                                                                                                            |
 | **Land report** tile                                                                  | First asks **what to fetch** (eservices / OTP checks start unticked). Then runs: EC (captcha) → Patta + FMB from TNGIS (no OTP) → guideline value → A-Register (OTP, optional) → Waqf (captcha) → report, with **Open in new window** and **Download PDF**. Everything fetched is saved in the browser for 30 days, so the same plot never costs another OTP. |
@@ -320,16 +333,6 @@ python tools/extract_gazette.py ~/Downloads/notice.pdf "https://source-of-the-no
 | **Land type** (A-Register), **TSLR (town)**, **Waqf land**, **Guideline value** tiles | One check each. A-Register / TSLR: OTP. Waqf: captcha. Guideline value: nothing to type.                                                                                                                                                                                                                                                                      |
 | Road widening, Water body, Groundwater, HT power line, Burial ground                  | Shown as soon as you click a plot (map data, nothing to type).                                                                                                                                                                                                                                                                                                |
 | **Upload EC / Patta** (top bar)                                                       | Upload a PDF you already have. PlotChoice reads it, finds the plot on the map, checks loans and owners, and makes the report. A **Patta** upload starts the EC fetch by itself. If the plot isn't on the map: **Make the report from the document only**.                                                                                                     |
-=======
-| Do this                                                                            | What happens                                                                                                                                                                                                                                              |
-| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Go to district…** or search a **village** (or taluk) + **survey no.** → **Find** | Zooms to the plot. Survey numbers show when you zoom in close.                                                                                                                                                                                            |
-| **Click a plot**                                                                   | The panel shows district, taluk, village, survey, area, neighbours, **road widening** and the **distance to the nearest TASMAC shops**.                                                                                                                   |
-| **EC** tile                                                                        | Fetches the EC from TNREGINET: it picks the SRO and village, and **you type the captcha**. Loans are checked automatically.                                                                                                                               |
-| **Patta / FMB** tiles                                                              | Fetches from eservices with an **OTP to your mobile**. eservices limits how often you can do this.                                                                                                                                                        |
-| **Land report** tile                                                               | Runs the whole flow: EC (one captcha) → loans → report. It opens in a preview with **Open in new window** and **Download PDF**.                                                                                                                           |
-| **Upload EC / Patta** (top bar)                                                    | Upload a PDF you already have. PlotChoice reads it, finds the plot on the map, checks loans and owners, and makes the report. A **Patta** upload starts the EC fetch by itself. If the plot isn't on the map: **Make the report from the document only**. |
->>>>>>> f0c3deb719364452b4295dc2df01226e6fd09b10
 
 **Download PDF:** in Chrome's print window choose **Save as PDF**, and tick **Background graphics** so the colours print.
 
@@ -408,18 +411,23 @@ Add `--dry-run` to preview without saving. Notices are saved in `data\road_notif
 
 ```
 gl-viewer\
-├─ index.html, docs.js, report.js, report.css, data-source.js   ← the web app (map, dialogs, report)
-├─ server.py, roads.py, fetcher_bridge.py                        ← map server (port 8000)
-├─ data\                                                         ← map data (plots, villages, highways, notices)
-├─ fetcher\                                                      ← document fetcher (port 8001)
-│  ├─ main.py, requirements.txt, .env.example
-│  ├─ routes\    (EC, Patta, FMB, upload, report summary)
-│  ├─ services\  (TNREGINET EC, eservices, loan reader, uploads, Tamil handling)
-│  └─ data\      (saved SRO / village lists)
-├─ tools\        (add_district, build data, build_tasmac, gazette reader, mock fetcher, check_setup)
-├─ docs\         (tasmac_findings.md: how the TASMAC shop distance works, its sources and limits)
-├─ *.bat         (Windows: setup, check_setup, start_all, start_map, start_fetcher, start_mock_fetcher, add_district)
-└─ *.sh          (macOS / Linux: the same scripts)
+├─ frontend\                      ← React web app (npm run dev / npm run build)
+│  ├─ src\map\                    MapLibre map, layers, data loaders
+│  ├─ src\panel\                  plot panel and map checks
+│  ├─ src\docs\                   EC, Patta, FMB, TNGIS, Waqf, Upload ... dialogs, land-report chain
+│  ├─ src\report\                 land report page, preview modal, scoring logic
+│  ├─ src\store\, src\lib\        shared state, API client, helpers
+│  └─ src\styles\                 the original CSS
+├─ backend\                       ← Python
+│  ├─ server.py, roads.py, parcel_store.py, environment.py, fetcher_bridge.py   map API (port 8000)
+│  ├─ data\                       map data (plots, villages, highways, notices)
+│  ├─ fetcher\                    document fetcher (port 8001): routes\, services\, data\, .env
+│  ├─ tools\                      add_district, build data, build_tasmac, gazette reader, mock fetcher, check_setup
+│  ├─ tests\
+│  └─ *.bat / *.sh                setup, check_setup, start_all, start_map, start_fetcher, add_district
+├─ docs\                          tasmac_findings.md: how the TASMAC shop distance works, its sources and limits
+├─ legacy\                        the old vanilla-JS page (delete after sign-off)
+└─ dev.bat, dev.sh                start fetcher + API + React dev server
 ```
 
 ### Where the data comes from

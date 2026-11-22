@@ -1,0 +1,157 @@
+"""Build every generated data file for PlotChoice, in the right order, skipping what already exists.
+
+For developers / servers (e.g. a fresh EC2 machine). The data is NOT in git; this creates it.
+
+  python tools/build_all.py                  # build whatever is missing, then run check_setup
+  python tools/build_all.py --list           # what exists / what is missing, no changes
+  python tools/build_all.py --dry-run        # show the commands that would run
+  python tools/build_all.py --only osm       # just one step (statewide | osm | groundwater | tasmac)
+  python tools/build_all.py --skip osm       # everything except these
+  python tools/build_all.py --force          # rebuild even if the output is already there
+  python tools/build_all.py --tasmac         # also build the TASMAC shop list (off by default: read the terms
+                                             #   in docs/tasmac_findings.md first)
+  python tools/build_all.py --overpass       # OpenStreetMap layers from the public Overpass servers instead of the
+                                             #   ~530 MB Geofabrik download (slower, can be rate-limited)
+  python tools/build_all.py --low-memory     # OSM step keeps node positions on disk (for machines under 8 GB)
+
+Steps (in order) and what they need:
+  statewide    all 38 districts: parcels, villages, names, highways     1-2 hours, ~3 GB disk, downloads ~850 MB
+  osm          water, burial grounds, power lines, amenities            10-30 minutes, downloads ~530 MB, needs `pip install osmium`
+  groundwater  CGWB observation wells                                   a minute, downloads two PDFs
+  tasmac       TASMAC shops (opt-in)                                    ~2 minutes
+
+NOT built here (kept in git because it is curated by hand): data/road_notifications.json
+(made one gazette at a time with tools/extract_gazette.py, needs an AI key).
+"""
+import argparse
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)                       # backend/
+DATA = os.path.join(ROOT, "data")
+DL = os.path.join(ROOT, "downloads")
+PBF_URL = "https://download.geofabrik.de/asia/india/southern-zone-latest.osm.pbf"
+PBF = os.path.join(DL, "southern-zone-latest.osm.pbf")
+ENV = {**os.environ, "PYTHONUTF8": "1"}
+
+STEPS = {
+    "statewide": ["districts/index.json", "villages_index.json", "names.json", "highways.geojson"],
+    "osm": ["water_bodies.geojson", "burial_grounds.geojson", "power_lines.geojson", "amenities.geojson"],
+    "groundwater": ["groundwater.json"],
+    "tasmac": ["tasmac_shops.json"],
+}
+
+
+def missing(step):
+    return [f for f in STEPS[step] if not os.path.exists(os.path.join(DATA, f))]
+
+
+def run(*cmd):
+    print("  $", " ".join(os.path.relpath(c, ROOT) if os.path.isabs(c) and c.startswith(ROOT) else c for c in cmd), flush=True)
+    subprocess.run([sys.executable, *cmd], cwd=ROOT, env=ENV, check=True)
+
+
+def download_pbf():
+    if os.path.exists(PBF):
+        print(f"  using the existing download {os.path.relpath(PBF, ROOT)}")
+        return
+    os.makedirs(DL, exist_ok=True)
+    part, last = PBF + ".part", [-1]
+
+    def hook(blocks, size, total):
+        pct = int(blocks * size * 100 / total) if total > 0 else 0
+        if pct // 10 != last[0]:
+            last[0] = pct // 10
+            print(f"  downloading southern-zone-latest.osm.pbf ... {pct}%", flush=True)
+    print(f"  downloading {PBF_URL}")
+    urllib.request.urlretrieve(PBF_URL, part, hook)
+    os.replace(part, PBF)                          # only a complete file ever gets the real name
+
+
+def ensure_osmium():
+    try:
+        import osmium  # noqa: F401
+    except ImportError:
+        print("  installing osmium (pip install osmium) ...", flush=True)
+        subprocess.run([sys.executable, "-m", "pip", "install", "osmium"], check=True)
+
+
+def do_statewide(a):
+    run("tools/build_statewide.py", *(["--rebuild"] if a.force else []))
+
+
+def do_osm(a):
+    if a.overpass:                                 # slower; public servers may rate-limit
+        run("tools/build_water.py")
+        run("tools/build_osm_layers.py")
+        return
+    download_pbf()
+    ensure_osmium()
+    run("tools/build_osm_from_pbf.py", PBF, "--all", *(["--low-memory"] if a.low_memory else []))
+
+
+def do_groundwater(a):
+    run("tools/build_groundwater.py", "--download")
+
+
+def do_tasmac(a):
+    run("tools/build_tasmac.py", *(["--refresh"] if a.force else []))
+
+
+DO = {"statewide": do_statewide, "osm": do_osm, "groundwater": do_groundwater, "tasmac": do_tasmac}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--list", action="store_true", help="show what exists and what is missing, change nothing")
+    ap.add_argument("--dry-run", action="store_true", help="show which steps would run, change nothing")
+    ap.add_argument("--only", nargs="+", choices=list(STEPS), help="run only these steps")
+    ap.add_argument("--skip", nargs="+", choices=list(STEPS), default=[], help="leave these steps out")
+    ap.add_argument("--force", action="store_true", help="rebuild even when the output already exists")
+    ap.add_argument("--tasmac", action="store_true", help="also build the TASMAC shop list (opt-in)")
+    ap.add_argument("--overpass", action="store_true", help="OSM layers from Overpass instead of the Geofabrik file")
+    ap.add_argument("--low-memory", action="store_true", help="OSM step: keep node positions on disk")
+    ap.add_argument("--no-check", action="store_true", help="do not run check_setup.py at the end")
+    a = ap.parse_args()
+
+    wanted = a.only or [s for s in STEPS if s != "tasmac" or a.tasmac]
+    wanted = [s for s in wanted if s not in a.skip]
+
+    print(f"data folder: {DATA}")
+    for s in STEPS:
+        gap = missing(s)
+        note = "complete" if not gap else "missing: " + ", ".join(gap)
+        tag = "" if s in wanted else "   (not selected)"
+        print(f"  {s:12} {note}{tag}")
+    print("  road_notifications.json is curated by hand and lives in git: "
+          + ("present" if os.path.exists(os.path.join(DATA, "road_notifications.json")) else "MISSING (restore it from git)"))
+    if a.list:
+        return 0
+
+    plan = [s for s in wanted if a.force or missing(s)]
+    if not plan:
+        print("\nNothing to build.")
+    for s in plan:
+        print(f"\n== {s}{'  [dry run]' if a.dry_run else ''}")
+        if a.dry_run:
+            continue
+        t0 = time.time()
+        try:
+            DO[s](a)
+        except (subprocess.CalledProcessError, OSError) as e:
+            print(f"!! step '{s}' failed: {e}\n   fix the cause and run the same command again: finished steps are skipped.")
+            return 1
+        left = missing(s)
+        print(f"== {s} done in {(time.time() - t0) / 60:.1f} min" + (f"  (still missing: {', '.join(left)})" if left else ""))
+    if not a.dry_run and not a.no_check:
+        print("\n== check_setup")
+        subprocess.run([sys.executable, "tools/check_setup.py"], cwd=ROOT, env=ENV)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

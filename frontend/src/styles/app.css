@@ -1,0 +1,7 @@
+/* The map page styles, split by part in ./app/ (imported in this order; the order is the cascade). */
+@import "./app/01-base.css";
+@import "./app/02-header.css";
+@import "./app/03-tools.css";
+@import "./app/04-plot-panel.css";
+@import "./app/05-dialogs.css";
+@import "./app/06-dialog-parts.css";

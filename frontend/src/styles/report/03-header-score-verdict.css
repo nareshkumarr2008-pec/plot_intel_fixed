@@ -1,0 +1,201 @@
+/* editorial header */
+#landReport .hero {
+  display: grid;
+  grid-template-columns: 1.6fr 0.62fr;
+  gap: 55px;
+  align-items: end;
+  padding-bottom: 35px;
+  border-bottom: 1px solid var(--line);
+}
+#landReport .hero h1 {
+  font-size: clamp(44px, 4.8vw, 72px);
+  line-height: 1.04;
+  letter-spacing: -0.06em;
+  margin: 14px 0 18px;
+}
+#landReport .intro {
+  font-size: 14px;
+  line-height: 1.8;
+  max-width: 560px;
+  margin: 0 0 30px;
+}
+#landReport .facts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 15px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+#landReport .facts span {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+#landReport .facts b {
+  display: block;
+  font-size: 20px;
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  line-height: 1.3;
+  margin-top: 4px;
+}
+#landReport .facts i {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--muted);
+}
+#landReport .score {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 24px;
+}
+#landReport .score .sn {
+  font-size: 72px;
+  line-height: 1;
+  letter-spacing: -0.07em;
+  margin: 10px 0 4px;
+}
+#landReport .score .sn small {
+  font-size: 15px;
+  letter-spacing: 0;
+  color: var(--muted);
+  margin-left: 4px;
+}
+#landReport .score .sl {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+#landReport .score.medium .sl,
+#landReport .score.medium .sn {
+  color: var(--blue-text);
+}
+#landReport .score.high .sl,
+#landReport .score.high .sn {
+  color: var(--err);
+}
+#landReport .sbar {
+  height: 2px;
+  background: var(--line);
+  margin-top: 16px;
+}
+#landReport .sbar span {
+  display: block;
+  height: 2px;
+  background: currentColor;
+}
+#landReport .score.low .sbar span {
+  background: var(--ink);
+}
+#landReport .score.medium .sbar span {
+  background: var(--blue-text);
+}
+#landReport .score.high .sbar span {
+  background: var(--err);
+}
+
+/* score breakdown */
+#landReport .bars {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0;
+  border-bottom: 1px solid var(--line);
+}
+#landReport .bar {
+  padding: 20px 18px 22px 0;
+}
+#landReport .bar + .bar {
+  padding-left: 18px;
+  border-left: 1px solid var(--line);
+}
+#landReport .bt {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 2px;
+  font-size: 12px;
+}
+#landReport .bt span {
+  font-weight: 600;
+}
+#landReport .bt i {
+  grid-row: 2;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--muted);
+}
+#landReport .bt b {
+  grid-row: 1/3;
+  grid-column: 2;
+  font-size: 23px;
+  font-weight: 400;
+  letter-spacing: -0.05em;
+  align-self: center;
+}
+#landReport .bt b small {
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0;
+}
+#landReport .bk {
+  height: 2px;
+  background: var(--line);
+  margin-top: 12px;
+}
+#landReport .bk div {
+  height: 2px;
+  background: var(--blue-text);
+  min-width: 2px;
+}
+#landReport .bk div.h {
+  background: var(--err);
+}
+#landReport .bk div.z {
+  background: var(--ink);
+}
+
+/* verdict: quiet tint panel with the 2px accent rule */
+#landReport .verdict {
+  display: flex;
+  gap: 22px;
+  margin-top: 42px;
+  padding: 30px 34px;
+  background: var(--tint);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--blue-text);
+}
+#landReport .verdict.bad {
+  border-left-color: var(--err);
+}
+#landReport .verdict.good {
+  background: var(--surface);
+  border-left-color: var(--ink);
+}
+#landReport .verdict .vi {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  display: grid;
+  place-items: center;
+  color: var(--blue-text);
+}
+#landReport .verdict.bad .vi {
+  color: var(--err);
+}
+#landReport .verdict.good .vi {
+  color: var(--ink);
+}
+#landReport .verdict h2 {
+  font-size: clamp(28px, 3vw, 40px);
+  margin: 8px 0 14px;
+}
+#landReport .verdict p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.8;
+  max-width: 760px;
+}

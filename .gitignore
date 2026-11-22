@@ -7,8 +7,9 @@ venv/
 .ruff_cache/
 *.egg-info/
 
-# Node
+# Node / frontend
 node_modules/
+frontend/dist/
 
 # Secrets and local config
 .env
@@ -17,13 +18,10 @@ node_modules/
 # Runtime output and caches
 downloads/
 debug/
-fetcher/downloads/
-fetcher/debug/
-fetcher/data/*_cache/
+backend/fetcher/downloads/
+backend/fetcher/debug/
+backend/fetcher/data/*_cache/
 *.parquet
-
-# TASMAC's terms ask for written permission before commercial reproduction of its content, so the shop list is built on each machine (python tools/build_tasmac.py) and not committed until that is settled. See docs/tasmac_findings.md.
-data/tasmac_shops.json
 
 # Build artefacts / archives
 *.zip
@@ -37,6 +35,11 @@ Thumbs.db
 # Mock fetcher output
 .mock_downloads/
 
-# Too large for GitHub (>100 MB). Build on each machine after deployment:
-#   python tools/build_water.py   (or tools/build_osm_from_pbf.py)
-data/water_bodies.geojson
+# Generated map data is NOT in git. Build it on each machine / server with:  python backend/tools/build_all.py
+# (see backend/data/README.md). Only the README and the hand-curated gazette notices are tracked.
+# (TASMAC's terms ask for written permission before commercial reproduction of its shop list - docs/tasmac_findings.md.)
+backend/data/*
+!backend/data/README.md
+!backend/data/road_notifications.json
+
+deploy/htpasswd
