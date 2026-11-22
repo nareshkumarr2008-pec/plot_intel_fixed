@@ -47,3 +47,6 @@ deploy/htpasswd
 # Server-side runtime folders (deploy/deploy.sh)
 runtime_data/
 runtime_cache/
+
+# Stray map data from the old root layout (new layout uses backend/data/)
+/data/
