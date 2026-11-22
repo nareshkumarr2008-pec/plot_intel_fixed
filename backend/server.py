@@ -193,6 +193,9 @@ def villages_geo(bbox, zoom):
     return {"type": "FeatureCollection", "features": feats}
 
 
+_CACHE = {}
+
+
 class H(SimpleHTTPRequestHandler):
     def __init__(self, *a, **k):
         super().__init__(*a, directory=DIST, **k)
@@ -215,10 +218,13 @@ class H(SimpleHTTPRequestHandler):
         if "/api/" in str(args[0] if args else ""):
             super().log_message(fmt, *args)
 
-    def send_json(self, obj, code=200):
-        body = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode()
+    def send_json(self, obj, code=200, cache=None, body=None):
+        if body is None:
+            body = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        if cache:
+            self.send_header("Cache-Control", cache)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -255,8 +261,12 @@ class H(SimpleHTTPRequestHandler):
                                        "bbox": TOTAL_BOUNDS, "parcels": REG.total_parcels, "villages": len(VILLAGE_PROPS),
                                        "mode": REG.mode, "loaded": REG.loaded_codes()})
             if u.path == "/api/roads":
-                return self.send_json({"highways": {"type": "FeatureCollection", "features": ROADS.highways},
-                                       "corridors": ROADS.corridor_fc, "stats": ROADS.stats()})
+                # Static for the life of the process (about 4 MB): encode once, let browsers keep it for an hour.
+                if "roads" not in _CACHE:
+                    _CACHE["roads"] = json.dumps({"highways": {"type": "FeatureCollection", "features": ROADS.highways},
+                                                  "corridors": ROADS.corridor_fc, "stats": ROADS.stats()},
+                                                 ensure_ascii=False, separators=(",", ":")).encode()
+                return self.send_json(None, cache="public, max-age=3600", body=_CACHE["roads"])
             if u.path == "/api/villagegeo":
                 b = [float(x) for x in q["bbox"].split(",")]
                 return self.send_json(villages_geo(b, float(q.get("z", 12))))
