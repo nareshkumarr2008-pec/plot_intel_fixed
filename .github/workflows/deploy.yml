@@ -2,7 +2,7 @@ name: Build & Deploy
 
 on:
   push:
-    branches: [main]
+    branches: [legacy-main]   # legacy EC2 deploy follows legacy-main; main is the React/backend rewrite
   workflow_dispatch: {}
 
 # Never run two deploys to the same box at once
