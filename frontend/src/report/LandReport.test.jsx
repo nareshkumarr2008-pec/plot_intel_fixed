@@ -96,6 +96,15 @@ describe("ReportPage", () => {
     expect(container.querySelector("#rBy").textContent).toBe("Summary wording: rules (AI unavailable: HTTP 500).");
   });
 
+  it("is light-only for now: no theme toggle, a saved dark choice is ignored", () => {
+    localStorage.setItem("ff-atlas-theme", "dark");
+    const { container } = render(<ReportPage parcel={onMap()} facts={{}} now={NOW} />);
+    expect(container.querySelector("#landReport").dataset.theme).toBe("light");
+    expect(container.querySelector("#rTheme")).toBeNull();
+    localStorage.removeItem("ff-atlas-theme");
+  });
+
+  /* Dark theme switched off (see page/initialTheme.js). Restore this test when the toggle comes back:
   it("toggles and stores the theme", () => {
     localStorage.setItem("ff-atlas-theme", "light");
     const { container } = render(<ReportPage parcel={onMap()} facts={{}} now={NOW} />);
@@ -106,6 +115,7 @@ describe("ReportPage", () => {
     expect(localStorage.getItem("ff-atlas-theme")).toBe("dark");
     expect(container.querySelector("#rTheme").getAttribute("aria-label")).toBe("Switch to light theme");
   });
+  */
 
   it("title helper", () => {
     expect(reportTitle(onMap())).toBe("Survey 12/3, Kovur");

@@ -10,6 +10,7 @@ export function ReportBar({ aiCls, aiText, aiTitle, theme, onToggleTheme, onPrin
       <span id="rAi" className={aiCls} title={aiTitle}>
         <Icon n="spark" /> {aiText}
       </span>
+      {/* Theme toggle hidden: the report is light-only for now (see page/initialTheme.js). To bring it back:
       <button
         type="button"
         className="circle"
@@ -20,6 +21,7 @@ export function ReportBar({ aiCls, aiText, aiTitle, theme, onToggleTheme, onPrin
       >
         <Icon n="sun" />
       </button>
+      */}
       <button type="button" className="btn btn-blue" onClick={onPrint || ((e) => e.currentTarget.ownerDocument.defaultView.print())}>
         <Icon n="down" />
         Download PDF

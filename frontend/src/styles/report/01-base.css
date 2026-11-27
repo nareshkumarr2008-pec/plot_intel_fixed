@@ -1,20 +1,27 @@
-/* PlotChoice land report – Form / Field design system (DESIGN.md v1.0)
-   Warm ivory, cobalt, editorial type (Helvetica Neue + Georgia italic), fine rules, square cards.
+/* PlotChoice land report – Form / Field design system (DESIGN.md v1.0), readability pass.
+   Warm ivory, cobalt, fine rules, square cards. Type: Inter (Latin) + Noto Sans Tamil (Tamil glyphs), both
+   bundled from @fontsource (see ../reportFonts.js), with system fallbacks.
+   Type scale: 13px is the floor (meta, sources), 15–16px body, labels in sentence case, near-zero tracking.
    Everything is scoped to #landReport so the map's own styles are untouched. */
 #landReport {
   --paper: #f5f3ee;
   --surface: #fffefa;
   --soft: #eae8e1;
-  --ink: #20221f;
-  --muted: #64655f;
+  --ink: #1c1e1b; /* headings, values */
+  --text: #353732; /* paragraphs: readable, a step below ink */
+  --muted: #5a5b55; /* labels, sources, meta (about 6:1 on paper) */
   --line: #d6d5cd;
   --blue: #304be0;
-  --blue-text: #304be0;
+  --blue-text: #2b44cc;
   --tint: #e8ecff;
-  --err: #b1342b;
+  --err: #a8302a;
   --shadow: 0 18px 55px #20212012;
-  --sans: "Helvetica Neue", Arial, sans-serif;
-  --serif: Georgia, "Times New Roman", serif;
+  --sans: "Inter Variable", "Noto Sans Tamil Variable", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  --serif: var(--sans); /* the Georgia accent is retired; kept as an alias so nothing breaks */
+  --fs-meta: 13px; /* smallest text on the page */
+  --fs-label: 13px;
+  --fs-body: 15px;
+  --lh-body: 1.6;
   color-scheme: light;
   display: none;
   position: fixed;
@@ -23,14 +30,19 @@
   overflow: auto;
   background: var(--paper);
   color: var(--ink);
-  font: 400 15px/1.65 var(--sans);
+  font: 400 16px/1.6 var(--sans);
+  font-feature-settings: "cv11", "ss01"; /* Inter: single-storey a, open digits – easier to tell 1/l and 6/8 apart */
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
+/* Dark theme – switched off for now (light only). Kept here so it can be turned back on:
+   uncomment this block, the theme button in page/ReportBar.jsx and the OS check in page/initialTheme.js.
 #landReport[data-theme="dark"] {
   --paper: #171a20;
   --surface: #20252e;
   --soft: #272d37;
   --ink: #f4f2ea;
+  --text: #e2e1da;
   --muted: #b4b8c1;
   --line: #3c424e;
   --blue-text: #afbdff;
@@ -39,6 +51,7 @@
   --shadow: 0 18px 55px #0003;
   color-scheme: dark;
 }
+*/
 #landReport * {
   box-sizing: border-box;
 }
@@ -49,26 +62,41 @@
 #landReport h1,
 #landReport h2,
 #landReport h3 {
-  font-weight: 400;
-  letter-spacing: -0.055em;
-  line-height: 1.09;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
   margin: 0;
+  color: var(--ink);
+  text-wrap: balance;
 }
+/* accent word in headings: same font, cobalt colour (no italics, no squeeze) */
 #landReport em {
-  font-family: var(--serif);
-  font-weight: 400;
-  letter-spacing: -0.065em;
+  font-style: normal;
+  font-weight: inherit;
   color: var(--blue-text);
 }
 #landReport p {
-  color: var(--muted);
+  color: var(--text);
+  text-wrap: pretty;
+}
+#landReport b,
+#landReport strong {
+  font-weight: 600;
 }
 #landReport .eyebrow {
-  font-size: 10px;
-  line-height: 1.6;
-  letter-spacing: 0.14em;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
+}
+/* big figures: equal-width digits so the score/stat cards line up (not on tables: Inter's tnum widens the
+   hyphens in dates like 2020-01-01) */
+#landReport .score .sn,
+#landReport .stats b,
+#landReport .bt b {
+  font-variant-numeric: tabular-nums;
 }
 #landReport .ic {
   width: 20px;
