@@ -17,7 +17,7 @@ ARG PYTHON_VERSION=3.12
 # snapshot with the same tool developers use locally (tools/add_district.py). This layer
 # only rebuilds when tools/, data/ or DISTRICTS change, so normal code pushes reuse it.
 # ---------------------------------------------------------------------------------------
-FROM python:${PYTHON_VERSION}-slim AS data
+FROM python:${PYTHON_VERSION}-slim-bookworm AS data
 
 # Must match the districts listed in the committed data/names.json, or the committed data
 # files and the rebuilt parcels will disagree.
@@ -42,7 +42,7 @@ RUN rm -f data/names.json && \
 # ---------------------------------------------------------------------------------------
 # Stage 2: runtime (map server + fetcher + Playwright Chromium)
 # ---------------------------------------------------------------------------------------
-FROM python:${PYTHON_VERSION}-slim AS runtime
+FROM python:${PYTHON_VERSION}-slim-bookworm AS runtime
 
 # Match the EC2 host's ec2-user (uid 1000) so the bind-mounted cache dirs are writable.
 ARG APP_UID=1000
@@ -63,11 +63,14 @@ RUN apt-get update && \
 
 COPY requirements.txt /tmp/req-map.txt
 COPY fetcher/requirements.txt /tmp/req-fetcher.txt
-# --with-deps apt-installs Chromium's system libraries (fonts, nss, gtk, ...)
-RUN pip install --upgrade pip && \
-    pip install -r /tmp/req-map.txt -r /tmp/req-fetcher.txt && \
-    playwright install --with-deps chromium && \
-    rm -rf /var/lib/apt/lists/* /tmp/req-*.txt && \
+RUN python -m pip install --upgrade pip && \
+    python -m pip install -r /tmp/req-map.txt -r /tmp/req-fetcher.txt && \
+    rm -f /tmp/req-*.txt
+# --with-deps apt-installs Chromium's system libraries (fonts, nss, gtk, ...). Playwright's
+# dependency lists only cover supported distros, hence the -bookworm base (the plain -slim
+# tag now tracks Debian 13 "trixie"). Kept as its own RUN so a failure is easy to pinpoint.
+RUN python -m playwright install --with-deps chromium && \
+    rm -rf /var/lib/apt/lists/* && \
     chmod -R a+rX /ms-playwright
 
 RUN groupadd --gid "$APP_GID" appuser && \
