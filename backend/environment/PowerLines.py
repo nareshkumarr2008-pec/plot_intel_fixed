@@ -1,8 +1,14 @@
 import os
 
 from .corridor_m import _corridor_m
-from .deg import _deg
+from .deg import _deg, _deg_box
 from .load_fc import _load_fc
+
+TOWER_TOLERANCE_M = 5
+
+
+def _by_kv_then_distance(x):
+    return -x["kv"], x["distance_m"]
 
 
 class PowerLines:
@@ -20,26 +26,29 @@ class PowerLines:
         if not self.tree:
             return {"status": "not_loaded", "note": "Power line data is not loaded on this server (tools/build_osm_layers.py)."}
         lat = g.centroid.y
+        one_m = _deg(1, lat)
+        tower_zone = None
         crosses, corridor, near, towers = [], [], [], 0
-        for j in self.tree.query(g.buffer(_deg(self.LOOK_M, lat))):
+        for j in self.tree.query(_deg_box(g, self.LOOK_M, lat)):
             ln, pr = self.geoms[j], self.props[j]
             if pr.get("kind") == "tower":
-                if g.buffer(_deg(5, lat)).contains(ln):
+                if tower_zone is None:
+                    tower_zone = g.buffer(TOWER_TOLERANCE_M * one_m)
+                if tower_zone.contains(ln):
                     towers += 1
                 continue
             kv, kind = int(pr.get("kv") or 0), pr.get("kind", "line")
             half = _corridor_m(kind, kv)
-            d = round(g.distance(ln) / _deg(1, lat), 1)
+            d = round(g.distance(ln) / one_m, 1)
             item = {"kind": kind, "kv": kv, "name": pr.get("name", ""), "distance_m": d, "corridor_m": half}
             if g.intersects(ln):
-                inside_len = g.intersection(ln).length / _deg(1, lat)
-                crosses.append({**item, "length_m": round(inside_len)})
+                crosses.append({**item, "length_m": round(g.intersection(ln).length / one_m)})
             elif d <= half:
                 corridor.append(item)
-            elif d <= self.LOOK_M:                 # the index returns candidates by bounding box: keep the real distance only
+            elif d <= self.LOOK_M:
                 near.append(item)
         status = "crosses" if crosses or towers else "corridor" if corridor else "near" if near else "clear"
-        key = lambda x: (-x["kv"], x["distance_m"])
-        return {"status": status, "crosses": sorted(crosses, key=key)[:3], "corridor": sorted(corridor, key=key)[:3],
+        return {"status": status, "crosses": sorted(crosses, key=_by_kv_then_distance)[:3],
+                "corridor": sorted(corridor, key=_by_kv_then_distance)[:3],
                 "near": sorted(near, key=lambda x: x["distance_m"])[:3], "towers_on_plot": towers,
                 "look_m": self.LOOK_M, "source": self.source}

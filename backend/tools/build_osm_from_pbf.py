@@ -15,6 +15,7 @@ Writes the same files the Overpass tools write, so nothing else changes:
   data/water_bodies.geojson   lakes, tanks, ponds, reservoirs, wetlands, rivers, canals
   data/burial_grounds.geojson cemeteries, burial grounds, crematoria
   data/power_lines.geojson    power lines and towers
+  data/osm_zones.geojson      railway tracks and railway land, aerodromes, quarries, defence land
 Re-run monthly with a fresh download to stay current. Takes about 10–30 minutes.
 """
 import argparse
@@ -25,6 +26,7 @@ import time
 
 import shapely
 from shapely import wkb as shp_wkb
+from shapely.errors import ShapelyError
 from shapely.geometry import mapping
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -37,7 +39,11 @@ except ImportError:
     raise SystemExit("Install the OpenStreetMap reader first:  python -m pip install osmium")
 
 TN_BOX = (76.0, 7.9, 80.6, 13.7)
+GEOMETRY_ERRORS = (RuntimeError, ValueError, ShapelyError)       # osmium InvalidLocationError is a RuntimeError
 LINE_CATS = {"rail_line", "metro_line"}
+RAIL_LABELS = {"rail": "railway line", "light_rail": "light rail line", "subway": "metro line",
+               "narrow_gauge": "narrow-gauge line", "monorail": "monorail line"}
+MILITARY_AREAS = {"airfield", "barracks", "base", "naval_base", "training_area", "range"}
 
 
 def _water_kind(t):
@@ -52,16 +58,45 @@ def _is_burial(t):
     return t.get("landuse") == "cemetery" or t.get("amenity") in ("grave_yard", "crematorium")
 
 
+def _rail_label(t):
+    """What a railway way is for the railway check, or None when it is no track (platform, abandoned line ...)."""
+    r = t.get("railway")
+    building = r == "construction"
+    if building:
+        r = t.get("construction")
+    if r not in RAIL_LABELS:
+        return None
+    siding = r == "rail" and t.get("service") in ("siding", "yard", "spur", "crossover")
+    label = "siding / yard track" if siding else RAIL_LABELS[r]
+    return label + (" under construction" if building else "") + (" (in tunnel)" if t.get("tunnel", "no") != "no" else "")
+
+
+def _zone_areas(t):
+    """(kind, label) pairs for an area used by the zone checks; a military airfield is both kinds."""
+    out = []
+    military = t.get("landuse") == "military" or t.get("military") in MILITARY_AREAS
+    if t.get("landuse") == "railway":
+        out.append(("railway_land", "railway land"))
+    if t.get("aeroway") == "aerodrome":
+        civil = t.get("iata") or "airport" in (t.get("name") or "").lower()
+        out.append(("aerodrome", "military airfield" if military or t.get("aerodrome:type") == "military"
+                    else "airport" if civil else "airstrip"))
+    if t.get("landuse") == "quarry":
+        out.append(("quarry", "quarry"))
+    if military:
+        out.append(("military", "defence land"))
+    return out
+
+
 class Collector(osmium.SimpleHandler):
     def __init__(self, boxes):
         super().__init__()
-        self.boxes = boxes                    # list of (w, s, e, n)
+        self.boxes = boxes                    # [(w, s, e, n)]
         self.wkb = osmium.geom.WKBFactory()
-        self.out = {"amenities": [], "water": [], "burial": [], "power": []}
+        self.out = {"amenities": [], "water": [], "burial": [], "power": [], "zones": []}
         self.n = 0
         self.t0 = time.time()
 
-    # ---------------- helpers
     def _inside(self, g):
         b = g.bounds
         return any(b[2] >= w and b[0] <= e and b[3] >= s and b[1] <= n for w, s, e, n in self.boxes)
@@ -78,7 +113,6 @@ class Collector(osmium.SimpleHandler):
             print(f"  … {self.n / 1e6:.0f} M objects read ({time.time() - self.t0:.0f} s); kept "
                   + ", ".join(f"{k} {len(v):,}" for k, v in self.out.items()), flush=True)
 
-    # ---------------- nodes: points (schools, stations, towers, …)
     def node(self, n):
         self._tick()
         if not n.tags:
@@ -97,42 +131,44 @@ class Collector(osmium.SimpleHandler):
             self._add("burial", g, {"kind": "crematorium" if t.get("amenity") == "crematorium" else "burial ground",
                                     "name": t.get("name:en") or t.get("name", ""), "osm": f"node/{n.id}"})
 
-    # ---------------- ways: lines only (rivers, canals, power lines, railways); areas come via area()
     def way(self, w):
+        """Lines only; closed ways and multipolygons arrive through area()."""
         self._tick()
         t = dict(w.tags)
+        rail = _rail_label(t)
+        nearby_rail = (t.get("railway") == "rail" and t.get("usage") in ("main", "branch")) or t.get("railway") == "subway"
         wanted = (t.get("waterway") in ("river", "canal", "stream", "drain")
                   or t.get("power") in ("line", "minor_line")
                   or (t.get("power") == "cable" and t.get("location") != "underground")
-                  or (t.get("railway") == "rail" and t.get("usage") in ("main", "branch"))
-                  or t.get("railway") == "subway")
+                  or rail)
         if not wanted:
             return
         try:
             g = shp_wkb.loads(self.wkb.create_linestring(w), hex=True)
-        except Exception:
+        except GEOMETRY_ERRORS:
             return
         name = t.get("name:en") or t.get("name", "")
+        if rail:
+            self._add("zones", g, {"kind": "rail", "label": rail, "name": name, "osm": f"way/{w.id}"})
         if t.get("waterway"):
             self._add("water", g, {"name": name, "kind": _water_kind(t), "osm": f"way/{w.id}"})
         elif t.get("power"):
             kv = _kv(t.get("voltage"))
             self._add("power", g, {"kind": "line" if t.get("power") == "line" else "minor line", "kv": kv,
                                    "name": t.get("name") or t.get("operator") or "", "osm": f"way/{w.id}"})
-        else:
+        elif nearby_rail:
             self._add("amenities", g, {"cat": "metro_line" if t.get("railway") == "subway" else "rail_line",
                                        "name": name, "osm": f"way/{w.id}"})
 
-    # ---------------- areas: closed ways and multipolygon relations
     def area(self, a):
         t = dict(a.tags)
         cat = _category(t)
-        water, burial = _is_water_area(t), _is_burial(t)
-        if not (cat or water or burial):
+        water, burial, zones = _is_water_area(t), _is_burial(t), _zone_areas(t)
+        if not (cat or water or burial or zones):
             return
         try:
             g = shp_wkb.loads(self.wkb.create_multipolygon(a), hex=True)
-        except Exception:
+        except GEOMETRY_ERRORS:
             return
         oid = f"{'way' if a.from_way() else 'relation'}/{a.orig_id()}"
         name = t.get("name:en") or t.get("name", "")
@@ -143,6 +179,8 @@ class Collector(osmium.SimpleHandler):
         if burial:
             self._add("burial", g, {"kind": "crematorium" if t.get("amenity") == "crematorium" else "burial ground",
                                     "name": name, "osm": oid})
+        for kind, label in zones:
+            self._add("zones", g, {"kind": kind, "label": label, "name": name, "osm": oid})
 
 
 def main():
@@ -155,10 +193,11 @@ def main():
         raise SystemExit(f"File not found: {a.pbf}")
 
     boxes = [TN_BOX] if a.all else [tuple(b) for b in district_boxes().values()]
-    # airports are few and often outside a district box: keep them for all of Tamil Nadu
     print(f"Reading {a.pbf} ({os.path.getsize(a.pbf) / 1e6:.0f} MB) for "
           f"{'all of Tamil Nadu' if a.all else f'{len(boxes)} loaded district(s)'} – this takes 10–30 minutes…", flush=True)
-    h = Collector(boxes + ([] if a.all else [TN_BOX]))       # TN box too, so airports anywhere in TN are kept…
+    # Airports and aerodromes are few and often outside a district box, so they are kept for all of Tamil Nadu:
+    # read the whole state, then drop everything else outside the loaded districts.
+    h = Collector(boxes + ([] if a.all else [TN_BOX]))
     idx = f"sparse_file_array,{os.path.join(DATA, '_osm_nodes.idx')}" if a.low_memory else "flex_mem"
     t0 = time.time()
     h.apply_file(a.pbf, locations=True, idx=idx)
@@ -169,21 +208,26 @@ def main():
             pass
     print(f"Read in {time.time() - t0:.0f} s.", flush=True)
 
-    if not a.all:   # …but everything except airports only inside the loaded districts
+    if not a.all:
         def in_districts(ft):
             b = shapely.geometry.shape(ft["geometry"]).bounds
             return any(b[2] >= w and b[0] <= e and b[3] >= s and b[1] <= n for w, s, e, n in boxes)
-        h.out = {k: [ft for ft in v if (k == "amenities" and ft["properties"].get("cat") == "airport") or in_districts(ft)]
-                 for k, v in h.out.items()}
 
-    src = f"OpenStreetMap contributors (ODbL) – {os.path.basename(a.pbf)} ({time.strftime('%Y-%m-%d', time.localtime(os.path.getmtime(a.pbf)))})"
+        def statewide(k, p):
+            return (k == "amenities" and p.get("cat") == "airport") or (k == "zones" and p.get("kind") == "aerodrome")
+        h.out = {k: [ft for ft in v if statewide(k, ft["properties"]) or in_districts(ft)] for k, v in h.out.items()}
+
+    date = time.strftime("%Y-%m-%d", time.localtime(os.path.getmtime(a.pbf)))
+    src = f"OpenStreetMap contributors (ODbL) – {os.path.basename(a.pbf)} ({date})"
     files = {"amenities": ("amenities.geojson", h.out["amenities"] + nh_intersections()),
              "water": ("water_bodies.geojson", h.out["water"]),
              "burial": ("burial_grounds.geojson", h.out["burial"]),
-             "power": ("power_lines.geojson", h.out["power"])}
+             "power": ("power_lines.geojson", h.out["power"]),
+             "zones": ("osm_zones.geojson", h.out["zones"])}
     for key, (name, feats) in files.items():
         with open(os.path.join(DATA, name), "w", encoding="utf-8") as f:
-            json.dump({"type": "FeatureCollection", "features": feats, "source": src}, f, ensure_ascii=False)
+            json.dump({"type": "FeatureCollection", "features": feats, "source": src, "date": date}, f,
+                      ensure_ascii=False)
         extra = ""
         if key == "amenities":
             counts = {}

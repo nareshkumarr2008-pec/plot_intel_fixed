@@ -8,19 +8,16 @@ from .m_per_deg_geodetic import _m_per_deg_geodetic
 
 
 class TasmacShops:
-    """TASMAC retail shops from data/tasmac_shops.json (built by tools/build_tasmac.py): how far a plot is from them.
-
-    The distance runs from the plot boundary (not its centre) to the shop's mapped point, measured in a local metric projection, so it is a straight line and not a road distance. Only shops flagged 'trading' count as operating; closed, not trading and unknown shops are reported separately. Shop positions are as published by TASMAC, not surveyed.
-
-    The trading flag comes from the TASMAC Ledger (see tools/build_tasmac.py). A list built with --no-mirror has no such flag, and then every shop that is not marked closed counts as operating, so a plot is never told that nothing is near.
-    """
+    """Straight-line distance from the plot boundary to TASMAC shops in data/tasmac_shops.json (tools/build_tasmac.py)."""
     RADII_M = (500, 1000, 2000, 5000)   # counts of operating shops within these distances
     LIST_N = 5                          # operating shops listed, nearest first
     LOOK_M = 50000                      # nothing farther than this is reported
     UNCERTAIN_M = 2000                  # a shop with a location warning inside this distance is flagged as uncertain
     ROUND_M = 10                        # distances are rounded to this many metres: the positions are not that exact
     MAP_LIMIT = 3000                    # most shops sent for the map layer in one request
-    status_known = True                 # False for a list built without the TASMAC Ledger: it has no trading flags
+    # A list built without the TASMAC Ledger (--no-mirror) has no trading flags. Every shop not marked closed then
+    # counts as operating, so a plot is never told that nothing is near.
+    status_known = True
 
     def __init__(self, data_dir):
         self.path = os.path.join(data_dir, "tasmac_shops.json")
@@ -70,7 +67,7 @@ class TasmacShops:
 
     @staticmethod
     def _link(poly, x, y, lat0, lon0, kx, ky):
-        """Line from the closest point of the plot boundary to a shop, as [lon, lat] pairs, for drawing on the map."""
+        """[lon, lat] pairs of the line from the closest point of the plot boundary to a shop."""
         line = shapely.shortest_line(poly, shapely.Point(x, y))
         (ax, ay), (bx, by) = line.coords[0], line.coords[-1]
         return [[round(lon0 + ax / kx, 6), round(lat0 + ay / ky, 6)], [round(lon0 + bx / kx, 6), round(lat0 + by / ky, 6)]]

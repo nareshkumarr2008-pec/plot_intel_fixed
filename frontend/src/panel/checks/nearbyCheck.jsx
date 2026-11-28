@@ -1,7 +1,7 @@
+import { TONE } from "../../lib/status.js";
 import Note from "../parts/Note.jsx";
 import NotLoaded from "../parts/NotLoaded.jsx";
 
-// ---------------- nearby: school / hospital / transport / IT park, landfill / industry warnings ----------------
 const NEAR_ORDER = [
   "school",
   "college",
@@ -19,20 +19,20 @@ const NEAR_ORDER = [
 export function nearbyCheck(n) {
   if (!n) return null;
   const warned = (n.warnings || []).length > 0;
-  const cls = "rw small" + (warned ? " near" : "");
+  const cls = "rw small";
   if (n.status === "not_loaded")
-    return { act: "", cls, body: <NotLoaded what="Nearby places" cmd="python backend/tools/build_osm_layers.py nearby" /> };
+    return { tone: TONE.none, cls, body: <NotLoaded what="Nearby places" cmd="python backend/tools/build_osm_layers.py nearby" /> };
   const km = (k) => (k < 1 ? `${Math.round(k * 1000)} m` : `${k.toFixed(1)} km`);
   const rows = NEAR_ORDER.filter((c) => n.places[c]);
   return {
-    act: "on " + (warned ? "warn" : ""),
+    tone: warned ? TONE.confirm : TONE.clear,
     cls,
     body: (
       <>
         <b className="t">Nearby</b>
         {(n.warnings || []).map((w, i) => (
-          <div key={"w" + i} style={{ color: "var(--err)" }}>
-            ⚠ {w.label} {w.inside ? "touches the plot" : km(w.m / 1000) + " away"}
+          <div key={"w" + i} style={{ color: "var(--st-confirm)" }}>
+            {w.label} {w.inside ? "touches the plot" : km(w.m / 1000) + " away"}
             {w.name ? " · " + w.name : ""}
           </div>
         ))}

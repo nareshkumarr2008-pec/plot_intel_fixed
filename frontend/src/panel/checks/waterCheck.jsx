@@ -1,29 +1,30 @@
+import { TONE } from "../../lib/status.js";
+import { fmtIN } from "../../lib/format.js";
 import Title from "../parts/Title.jsx";
 import Note from "../parts/Note.jsx";
 import NotLoaded from "../parts/NotLoaded.jsx";
 import ItemName from "../parts/ItemName.jsx";
 
-// ---------------- water bodies ----------------
 export function waterCheck(w) {
   if (!w) return null;
-  const cls = "rw small " + w.status;
+  const cls = "rw small";
   if (w.status === "not_loaded")
-    return { act: "", cls, body: <NotLoaded what="Water body check" cmd="python backend/tools/build_water.py" /> };
+    return { tone: TONE.none, cls, body: <NotLoaded what="Water body check" cmd="python backend/tools/build_water.py" /> };
   if (w.status === "inside")
     return {
-      act: "on bad",
+      tone: TONE.adverse,
       cls,
       body: (
         <>
           <Title>Overlaps a water body</Title>
           {w.inside.map((x, i) => (
             <div key={i}>
-              <ItemName x={x} />: {Math.round(x.overlap_m2).toLocaleString()} m² ({x.pct}%) of the plot
+              <ItemName x={x} />: {fmtIN(x.overlap_m2)} m² ({x.pct}%) of the plot
             </div>
           ))}
           <Note>
             Map check against {w.source}.
-            {w.inside.every((x) => x.pct < 10) ? " A small overlap can just be the two maps not lining up." : ""} Confirm
+            {w.inside.every((x) => x.pct < 10) ? " A small overlap can be the two maps not lining up." : ""} Confirm
             with the A-Register / FMB.
           </Note>
         </>
@@ -31,7 +32,7 @@ export function waterCheck(w) {
     };
   if (w.status === "near")
     return {
-      act: "on warn",
+      tone: TONE.confirm,
       cls,
       body: (
         <>
@@ -46,7 +47,7 @@ export function waterCheck(w) {
       ),
     };
   return {
-    act: "on",
+    tone: TONE.clear,
     cls,
     body: (
       <>
@@ -57,7 +58,7 @@ export function waterCheck(w) {
           </div>
         ) : null}
         <Note>
-          {w.source}. Small, dry or filled-in tanks can be missing from this map – the A-Register (Land type) is the
+          {w.source}. Small, dry or filled-in tanks can be missing from this map. The A-Register (land type) is the
           official check.
         </Note>
       </>

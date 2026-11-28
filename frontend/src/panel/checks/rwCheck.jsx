@@ -1,14 +1,14 @@
-import { fmt } from "../../lib/format.js";
+import { TONE } from "../../lib/status.js";
+import { fmtIN } from "../../lib/format.js";
 import Title from "../parts/Title.jsx";
 import Note from "../parts/Note.jsx";
 
-// ---------------- road widening ----------------
 export function rwCheck(rw) {
   if (!rw) return null;
-  const cls = "rw " + rw.status;
+  const cls = "rw";
   if (rw.status === "notified")
     return {
-      act: "on bad",
+      tone: TONE.adverse,
       cls,
       body: (
         <>
@@ -20,7 +20,7 @@ export function rwCheck(rw) {
               {n.area_to_acquire_m2 ? (
                 <>
                   {" · "}
-                  <b>{fmt(n.area_to_acquire_m2)} m²</b> to acquire
+                  <b>{fmtIN(n.area_to_acquire_m2)} m²</b> to acquire
                 </>
               ) : null}
               {n.source_url ? (
@@ -38,15 +38,15 @@ export function rwCheck(rw) {
     };
   if (rw.status === "corridor")
     return {
-      act: "on warn",
+      tone: TONE.confirm,
       cls,
       body: (
         <>
           <Title>Inside {rw.corridor.map((h) => h.road).join(", ")} widening corridor</Title>
           {rw.corridor.map((h, i) => (
             <div key={i}>
-              {h.road}: {h.distance_m} m from centre line · <b>{fmt(h.area_60_m2)} m²</b> ({h.pct_60}%) inside 60 m ROW ·{" "}
-              {fmt(h.area_45_m2)} m² inside 45 m ROW
+              {h.road}: {h.distance_m} m from centre line · <b>{fmtIN(h.area_60_m2)} m²</b> ({h.pct_60}%) inside 60 m ROW ·{" "}
+              {fmtIN(h.area_45_m2)} m² inside 45 m ROW
             </div>
           ))}
           <Note>{rw.method} Check official 3A/3D or Sec 15 notices before buying.</Note>
@@ -54,7 +54,7 @@ export function rwCheck(rw) {
       ),
     };
   return {
-    act: "on",
+    tone: TONE.clear,
     cls,
     body: (
       <>

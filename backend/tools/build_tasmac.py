@@ -52,7 +52,6 @@ def hav_m(lat1, lon1, lat2, lon2):
     return 2 * 6371008.8 * math.asin(math.sqrt(a))
 
 
-# ------------------------------------------------------------------ download
 
 def _call(url, payload=None, post=False, retries=3):
     """One polite HTTP call with retries. payload -> JSON body; post=True with no payload sends an empty body."""
@@ -141,7 +140,6 @@ def harvest_mirror(refresh, offline):
                    lambda: parse_mirror(_call(MIRROR_URL).decode("utf-8", errors="replace")))
 
 
-# ------------------------------------------------------------------ build
 
 def valid_fix(lat, lon):
     return (lat is not None and lon is not None and math.isfinite(lat) and math.isfinite(lon)
@@ -258,7 +256,7 @@ def cadastral_check(shops):
     for f in villages:
         try:
             g = shapely.make_valid(shape(f["geometry"]))
-        except Exception:
+        except shapely.errors.ShapelyError:
             g = shape(f["geometry"]).buffer(0)
         key = _name_key((f["properties"].get("name") or "").split(" · ")[0])    # Chennai names read "Perambur · village 148"
         if len(key) >= 5:

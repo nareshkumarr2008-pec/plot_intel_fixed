@@ -2,13 +2,12 @@ import os
 
 import shapely
 
-from .deg import _deg
+from .deg import _deg, _deg_box
 from .load_fc import _load_fc
 
 
 class Nearby:
-    """Nearest school / hospital / transport / IT park etc. from data/amenities.geojson (OpenStreetMap).
-    Straight-line distances ("as the crow flies"), not road distances."""
+    """Nearest schools, hospitals, transport and other places from data/amenities.geojson, as straight-line distances."""
     # category: (label, search radius km, how many to list)
     CATS = {
         "school": ("School", 5, 5), "college": ("College / university", 15, 5), "hospital": ("Hospital", 15, 5),
@@ -23,9 +22,9 @@ class Nearby:
         geoms, props, _tree, self.source = _load_fc(os.path.join(data_dir, "amenities.geojson"))
         self.by = {}
         for g, p in zip(geoms, props):
-            self.by.setdefault(p.get("cat"), ([], []))
-            self.by[p.get("cat")][0].append(g)
-            self.by[p.get("cat")][1].append(p)
+            gs, ps = self.by.setdefault(p.get("cat"), ([], []))
+            gs.append(g)
+            ps.append(p)
         self.trees = {c: shapely.STRtree(gs) for c, (gs, _) in self.by.items() if gs}
 
     def stats(self):
@@ -45,9 +44,9 @@ class Nearby:
                 continue
             gs, ps = self.by[cat]
             hits = []
-            for j in tree.query(g.buffer(km * 1000 * one_m)):
+            for j in tree.query(_deg_box(g, km * 1000, lat)):
                 d = g.distance(gs[j]) / one_m
-                if d <= km * 1000:                       # the index returns a square; keep only the real radius
+                if d <= km * 1000:                       # the index window is a square; keep the real radius only
                     hits.append((d, j))
             hits.sort()
             items = [{"name": ps[j].get("name") or "", "km": round(d / 1000, 2), "inside": d < 1} for d, j in hits[:n]]

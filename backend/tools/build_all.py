@@ -5,7 +5,7 @@ For developers / servers (e.g. a fresh EC2 machine). The data is NOT in git; thi
   python tools/build_all.py                  # build whatever is missing, then run check_setup
   python tools/build_all.py --list           # what exists / what is missing, no changes
   python tools/build_all.py --dry-run        # show the commands that would run
-  python tools/build_all.py --only osm       # just one step (statewide | osm | groundwater | tasmac)
+  python tools/build_all.py --only osm       # just one step (statewide | osm | groundwater | flood | tasmac)
   python tools/build_all.py --skip osm       # everything except these
   python tools/build_all.py --force          # rebuild even if the output is already there
   python tools/build_all.py --tasmac         # also build the TASMAC shop list (off by default: read the terms
@@ -16,8 +16,12 @@ For developers / servers (e.g. a fresh EC2 machine). The data is NOT in git; thi
 
 Steps (in order) and what they need:
   statewide    all 38 districts: parcels, villages, names, highways     1-2 hours, ~3 GB disk, downloads ~850 MB
-  osm          water, burial grounds, power lines, amenities            10-30 minutes, downloads ~530 MB, needs `pip install osmium`
+  osm          water, burial grounds, power lines, amenities,           10-30 minutes, downloads ~530 MB, needs `pip install osmium`
+               railways, aerodromes, quarries, defence land
   groundwater  CGWB observation wells                                   a minute, downloads two PDFs
+  flood        Chennai flood hazard zones (OpenCity)                    a minute, downloads ~40 MB; when the portal's
+                                                                        browser check refuses it, the step says how to
+                                                                        download it by hand and the build goes on
   tasmac       TASMAC shops (opt-in)                                    ~2 minutes
 
 NOT built here (kept in git because it is curated by hand): data/road_notifications.json
@@ -40,8 +44,10 @@ ENV = {**os.environ, "PYTHONUTF8": "1"}
 
 STEPS = {
     "statewide": ["districts/index.json", "villages_index.json", "names.json", "highways.geojson"],
-    "osm": ["water_bodies.geojson", "burial_grounds.geojson", "power_lines.geojson", "amenities.geojson"],
+    "osm": ["water_bodies.geojson", "burial_grounds.geojson", "power_lines.geojson", "amenities.geojson",
+            "osm_zones.geojson"],
     "groundwater": ["groundwater.json"],
+    "flood": ["flood/chennai_flood_hazard.geojson"],
     "tasmac": ["tasmac_shops.json"],
 }
 
@@ -98,11 +104,19 @@ def do_groundwater(a):
     run("tools/build_groundwater.py", "--download")
 
 
+def do_flood(a):
+    try:
+        run("tools/build_flood_hazard.py")
+    except subprocess.CalledProcessError as e:
+        if e.returncode != 2:                      # 2: the portal refused a script; the tool printed the manual step
+            raise
+
+
 def do_tasmac(a):
     run("tools/build_tasmac.py", *(["--refresh"] if a.force else []))
 
 
-DO = {"statewide": do_statewide, "osm": do_osm, "groundwater": do_groundwater, "tasmac": do_tasmac}
+DO = {"statewide": do_statewide, "osm": do_osm, "groundwater": do_groundwater, "flood": do_flood, "tasmac": do_tasmac}
 
 
 def main():

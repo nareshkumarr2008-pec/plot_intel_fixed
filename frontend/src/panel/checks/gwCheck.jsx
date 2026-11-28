@@ -1,31 +1,28 @@
+import { TONE } from "../../lib/status.js";
 import Title from "../parts/Title.jsx";
 import Note from "../parts/Note.jsx";
+import NotLoaded from "../parts/NotLoaded.jsx";
 
-// ---------------- groundwater ----------------
 export function gwCheck(g) {
   if (!g) return null;
   const cls = "rw small";
   if (g.status === "not_loaded")
     return {
-      act: "",
+      tone: TONE.none,
       cls,
       body: (
-        <>
-          <b className="t">Groundwater check: data not loaded</b>
-          <div className="m">
-            Download the CGWB well data, run <code>python backend/tools/build_groundwater.py &lt;file&gt;</code>, then restart
-            the map server.
-          </div>
-        </>
+        <NotLoaded what="Groundwater check" cmd="python backend/tools/build_groundwater.py <file>">
+          Download the CGWB well data first.
+        </NotLoaded>
       ),
     };
   if (g.status !== "ok")
     return {
-      act: "",
+      tone: TONE.none,
       cls,
       body: (
         <>
-          <b className="t">Groundwater</b>
+          <Title>Groundwater: not checked</Title>
           <div>{g.note}</div>
         </>
       ),
@@ -33,7 +30,7 @@ export function gwCheck(g) {
   const ch = (w) =>
     w.change_m == null ? "" : ` · ${w.change_m > 0 ? "fell" : "rose"} ${Math.abs(w.change_m)} m ${w.change_note}`;
   return {
-    act: "on " + (g.band === "deep" || g.band === "very deep" ? "warn" : "good"),
+    tone: g.band === "deep" || g.band === "very deep" ? TONE.confirm : TONE.clear,
     cls,
     body: (
       <>

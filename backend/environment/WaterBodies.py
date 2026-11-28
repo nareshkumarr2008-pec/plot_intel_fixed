@@ -1,33 +1,22 @@
-import json, os
+import os
 
 import shapely
-from shapely.geometry import shape
 
 from .constants import LOOK_M, NEAR_M
-from .deg import _deg
+from .deg import _deg, _deg_box
+from .load_fc import _read_fc
 from .m_per_deg import _m_per_deg
+
+MIN_SHARE = 0.02          # an outline covering less of the plot than this is a boundary mismatch, not an overlap
 
 
 class WaterBodies:
+    """Lakes, tanks, ponds, reservoirs, rivers and canals from data/water_bodies.geojson."""
+
     def __init__(self, data_dir):
-        self.path = os.path.join(data_dir, "water_bodies.geojson")
-        self.geoms, self.props, self.tree, self.source = [], [], None, ""
-        if not os.path.exists(self.path):
-            return
-        with open(self.path, encoding="utf-8") as f:
-            fc = json.load(f)
-        self.source = fc.get("source") or "OpenStreetMap water features"
-        for ft in fc.get("features", []):
-            try:
-                g = shapely.make_valid(shape(ft["geometry"]))
-            except Exception:
-                continue
-            if g.is_empty:
-                continue
-            self.geoms.append(g)
-            self.props.append(ft.get("properties") or {})
-        if self.geoms:
-            self.tree = shapely.STRtree(self.geoms)
+        self.geoms, self.props, meta = _read_fc(os.path.join(data_dir, "water_bodies.geojson"))
+        self.tree = shapely.STRtree(self.geoms) if self.geoms else None
+        self.source = meta.get("source") or "OpenStreetMap water features"
 
     def stats(self):
         return f"{len(self.geoms):,} water features" if self.tree else "not loaded (run tools/build_water.py)"
@@ -39,21 +28,23 @@ class WaterBodies:
         a_lat, a_lon = _m_per_deg(lat)
         to_m2 = a_lat * a_lon
         plot_m2 = g.area * to_m2 or 1
+        one_m = _deg(1, lat)
         inside, near, nearest = [], [], None
-        for j in self.tree.query(g.buffer(_deg(LOOK_M, lat))):
+        for j in self.tree.query(_deg_box(g, LOOK_M, lat)):
             w, pr = self.geoms[j], self.props[j]
-            name = pr.get("name") or ""
-            kind = pr.get("kind") or "water body"
-            d_m = round(g.distance(w) / _deg(1, lat))
+            item = {"name": pr.get("name") or "", "kind": pr.get("kind") or "water body"}
             if w.geom_type in ("Polygon", "MultiPolygon") and g.intersects(w):
                 ov = g.intersection(w).area * to_m2
-                if ov / plot_m2 >= 0.02:                      # ignore slivers from boundary mismatch
-                    inside.append({"name": name, "kind": kind, "overlap_m2": round(ov), "pct": round(100 * ov / plot_m2, 1)})
+                if ov / plot_m2 >= MIN_SHARE:
+                    inside.append({**item, "overlap_m2": round(ov), "pct": round(100 * ov / plot_m2, 1)})
                     continue
+            d_m = round(g.distance(w) / one_m)
+            if d_m > LOOK_M:              # the index window is a square; keep the real radius only
+                continue
             if d_m <= NEAR_M:
-                near.append({"name": name, "kind": kind, "distance_m": d_m})
+                near.append({**item, "distance_m": d_m})
             if nearest is None or d_m < nearest["distance_m"]:
-                nearest = {"name": name, "kind": kind, "distance_m": d_m}
+                nearest = {**item, "distance_m": d_m}
         status = "inside" if inside else "near" if near else "clear"
         return {"status": status, "inside": inside[:5], "near": sorted(near, key=lambda x: x["distance_m"])[:5],
                 "nearest": nearest, "near_m": NEAR_M, "source": self.source}

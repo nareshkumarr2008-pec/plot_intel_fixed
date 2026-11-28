@@ -23,20 +23,20 @@ def call(method, kind, rest, body=None):
 @pytest.mark.parametrize(
     "method,kind,rest,code,detail",
     [
-        ("GET", "ec", "loans/not-a-sid!", 400, "bad id"),
-        ("GET", "ec", "loans/short", 400, "bad id"),
-        ("GET", "patta", "loans/12345678", 400, "bad id"),
-        ("POST", "ec", "loans/12345678", 400, "bad id"),
-        ("GET", "ec", "download/xx", 400, "bad download id"),
-        ("POST", "ec", "download/12345678", 400, "bad download id"),
-        ("GET", "fmb", "results/..%2Fsecret.pdf", 400, "bad file name"),
-        ("GET", "fmb", "results/../x.pdf", 400, "bad file name"),
-        ("GET", "fmb", "results/a.txt", 400, "bad file name"),
-        ("GET", "ec", "results/a.pdf", 400, "bad file name"),
-        ("POST", "fmb", "results/a.pdf", 400, "bad file name"),
-        ("GET", "ec", "nope", 404, "not allowed: GET ec/nope"),
-        ("POST", "ec", "hierarchy", 404, "not allowed: POST ec/hierarchy"),
-        ("GET", "report", "summary", 404, "not allowed: GET report/summary"),
+        ("GET", "ec", "loans/not-a-sid!", 400, "Invalid search id."),
+        ("GET", "ec", "loans/short", 400, "Invalid search id."),
+        ("GET", "patta", "loans/12345678", 400, "Invalid search id."),
+        ("POST", "ec", "loans/12345678", 400, "Invalid search id."),
+        ("GET", "ec", "download/xx", 400, "Invalid download id."),
+        ("POST", "ec", "download/12345678", 400, "Invalid download id."),
+        ("GET", "fmb", "results/..%2Fsecret.pdf", 400, "Invalid file name."),
+        ("GET", "fmb", "results/../x.pdf", 400, "Invalid file name."),
+        ("GET", "fmb", "results/a.txt", 400, "Invalid file name."),
+        ("GET", "ec", "results/a.pdf", 400, "Invalid file name."),
+        ("POST", "fmb", "results/a.pdf", 400, "Invalid file name."),
+        ("GET", "ec", "nope", 404, "Unknown document endpoint: GET ec/nope."),
+        ("POST", "ec", "hierarchy", 404, "Unknown document endpoint: POST ec/hierarchy."),
+        ("GET", "report", "summary", 404, "Unknown document endpoint: GET report/summary."),
     ],
 )
 def test_rejected(method, kind, rest, code, detail):
@@ -53,13 +53,15 @@ def test_unknown_kind_not_handled():
 def test_whitelist_is_unchanged():
     assert bridge.PREFIX == {"ec": "/api/ec", "patta": "/api/view-patta", "fmb": "/api/fmb", "report": "/api/report",
                              "upload": "/api/upload", "areg": "/api/a-register", "tslr": "/api/tslr", "waqf": "/api/waqf",
-                             "tngis": "/api/tngis", "guideline": "/api/guideline"}
+                             "tngis": "/api/tngis", "guideline": "/api/guideline", "ecourts": "/api/ecourts"}
+    assert bridge.ALLOWED["ecourts"] == {("POST", "start"), ("POST", "captcha"), ("POST", "search"), ("POST", "close")}
     assert bridge.ALLOWED["report"] == {("POST", "summary")}
     assert bridge.ALLOWED["ec"] == {("GET", "hierarchy"), ("GET", "villages"), ("GET", "document-sros"),
                                     ("GET", "find-village"), ("POST", "start-search"), ("POST", "submit-captcha")}
-    for kind in ("fmb", "patta"):
-        assert bridge.ALLOWED[kind] == {("GET", "hierarchy"), ("GET", "villages"), ("POST", "start-search"),
-                                        ("POST", "send-otp"), ("POST", "submit-otp")}
+    otp_flow = {("GET", "hierarchy"), ("GET", "villages"), ("POST", "start-search"),
+                ("POST", "send-otp"), ("POST", "submit-otp")}
+    assert bridge.ALLOWED["fmb"] == otp_flow
+    assert bridge.ALLOWED["patta"] == otp_flow | {("GET", "subdivisions")}
 
 
 def test_id_patterns():
