@@ -50,3 +50,6 @@ runtime_cache/
 
 # Stray map data from the old root layout (new layout uses backend/data/)
 /data/
+
+# Claude Code personal overrides
+.claude/settings.local.json
