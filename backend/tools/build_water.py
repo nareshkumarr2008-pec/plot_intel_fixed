@@ -12,6 +12,7 @@ import argparse, json, os, re, ssl, sys, time, urllib.parse, urllib.request
 
 import pyarrow.parquet as pq
 import shapely
+from shapely.errors import ShapelyError
 from shapely.geometry import LineString, Polygon, mapping, shape
 from shapely.ops import unary_union
 
@@ -22,6 +23,14 @@ OUT = os.path.join(DATA, "water_bodies.geojson")
 KINDS = {"reservoir": "reservoir", "lake": "lake", "pond": "pond / kulam", "basin": "tank / basin",
          "river": "river", "canal": "canal", "stream": "stream / odai", "drain": "drain / channel",
          "oxbow": "lake", "lagoon": "lagoon", "wetland": "wetland"}
+GEOMETRY_ERRORS = (KeyError, TypeError, ValueError, ShapelyError)       # a malformed Overpass element is skipped
+
+
+def relation_outline(el):
+    """Union of the closed outer rings of an Overpass multipolygon relation, or None."""
+    outers = [Polygon([(p["lon"], p["lat"]) for p in m["geometry"]]) for m in el.get("members", [])
+              if m.get("role") == "outer" and len(m.get("geometry", [])) >= 4 and m["geometry"][0] == m["geometry"][-1]]
+    return unary_union(outers) if outers else None
 
 
 def district_boxes():
@@ -129,11 +138,8 @@ def to_features(elements):
                 elif len(pts) >= 4 and pts[0] == pts[-1]:
                     g = Polygon(pts)
             elif el["type"] == "relation":
-                outers = [Polygon([(p["lon"], p["lat"]) for p in m["geometry"]]) for m in el.get("members", [])
-                          if m.get("role") == "outer" and len(m.get("geometry", [])) >= 4
-                          and m["geometry"][0] == m["geometry"][-1]]
-                g = unary_union(outers) if outers else None
-        except Exception:
+                g = relation_outline(el)
+        except GEOMETRY_ERRORS:
             g = None
         if g is None or g.is_empty:
             continue

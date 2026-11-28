@@ -18,7 +18,18 @@ describe("PattaResult", () => {
     expect(tabs[0].querySelector("b")).toBeNull(); // escaped
     expect(tabs[1].textContent).toBe("cde"); // 2-cell row dropped
     expect(container.querySelector("a.dbtn").getAttribute("href")).toBe("/api/docs/patta/download/a%20b");
-    expect(container.querySelector(".dhint").textContent).toMatch(/^Owner details shown/);
+    expect(container.querySelector(".dhint").textContent).toMatch(/^Owner details are shown/);
+  });
+  it("download buttons: portal PDF with a file name, and 'save these details' for the record", () => {
+    const { container } = render(
+      <PattaResult sid="7" label="Patta, survey 12/3, Kovur" r={{ fields: { Owner: "X" }, pdf_available: true }} />,
+    );
+    expect(container.querySelector("a.dbtn").getAttribute("download")).toBe("Patta_survey-12-3_Kovur.pdf");
+    expect(container.querySelector(".ecbtns button").textContent).toBe("Save these details as PDF");
+  });
+  it("no record and no PDF -> no download buttons", () => {
+    const { container } = render(<PattaResult sid="7" r={{}} />);
+    expect(container.querySelector(".ecbtns")).toBeNull();
   });
   it("object rows and sandboxed portal table", () => {
     const { container } = render(<PattaResult sid="1" r={{ rows: [{ A: 1, B: 2 }], table_html: "<tr><td>q</td></tr>" }} />);
@@ -44,7 +55,8 @@ describe("AregResult", () => {
     expect(container.querySelector(".loanbox.good .m").textContent).toContain("Also noted: Wet.");
     expect(container.textContent).toContain("Words found: k: v");
     const a = [...container.querySelectorAll("a.dbtn")].map((x) => [x.textContent, x.getAttribute("href")]);
-    expect(a).toEqual([["Open A-Register extract (PDF)", "/api/docs/areg/download/1"]]);
+    expect(a).toEqual([["Download A-Register extract (PDF)", "/api/docs/areg/download/1"]]);
+    expect(container.querySelector("a.dbtn").getAttribute("download")).toBe("A-Register.pdf");
   });
   it("unclear, tslr pdf", () => {
     const { container } = render(<AregResult tslr sid="9" r={{ pdf_available: true, land: {} }} />);

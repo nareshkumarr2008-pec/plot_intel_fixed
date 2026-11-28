@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, act, waitFor, cleanup, fireEvent } from "@testing-library/react";
+import { render, act, waitFor, cleanup, fireEvent } from "@testing-library/react";
 import { useStore } from "../store/useStore.js";
-import ReportPage, { reportTitle } from "./ReportPage.jsx";
+import ReportPage from "./ReportPage.jsx";
 import LandReportHost, { snapshot } from "./LandReport.jsx";
-import { reportId } from "./logic.js";
+import { reportId, reportTitle, SUMMARY_RULES_FOOTER } from "./logic.js";
 
 const sq = [
   [
@@ -56,11 +56,16 @@ describe("ReportPage", () => {
     expect(reportId(p, NOW)).toBe("LV-20260305-4242");
     expect(container.querySelector(".score .sn")).toBeTruthy();
     expect(container.textContent).toContain("Open loan");
-    for (const h of ["Property", "Checked and clear", "Still open", "Recommended", "Not checked"]) expect(container.textContent).toContain(h);
+    for (const h of ["Property", "Quick summary", "Red flags", "Coverage of this report", "Not covered by this report", "Recommended", "Not checked", "Records checked on"])
+      expect(container.textContent).toContain(h);
+    expect(container.querySelector("#rHead").textContent).toBe("Resolve before paying an advance");
     expect(container.querySelector("#rSketch")).toBeTruthy();
     expect(container.querySelector("#rSteps li")).toBeTruthy();
-    expect(container.querySelector("#rBy").textContent).toBe("Summary wording: rules (no AI).");
-    expect(container.querySelector("#rAi").textContent).toContain("AI is writing the summary…");
+    expect(container.querySelector("#rBy").textContent).toBe(SUMMARY_RULES_FOOTER);
+    expect(container.querySelector("#rAi")).toBeNull(); // no "AI" chip in the report
+    expect(container.textContent).toContain(
+      "Prepared automatically from the public records listed in this report. It has not been reviewed by an advocate and is not a legal opinion.",
+    );
     expect(container.querySelectorAll("table.tb tr").length).toBeGreaterThan(1); // mortgage table
   });
 
@@ -73,7 +78,7 @@ describe("ReportPage", () => {
     expect(reportId(offMap(), NOW)).toMatch(/^LV-20260305-DOC\d{5}$/);
   });
 
-  it("replaces the rule wording when the AI summary arrives, and shows the failure otherwise", () => {
+  it("replaces the rule wording when the drafted summary arrives, and shows the failure otherwise", () => {
     const p = onMap();
     const { container, rerender } = render(
       <ReportPage
@@ -83,28 +88,28 @@ describe("ReportPage", () => {
         ai={{ j: { headline: "AI head", summary: "AI sum", to_confirm: [{ title: "T1", detail: "D1", source: "S1" }], next_steps: ["Step A"], written_by: "TestAI" } }}
       />,
     );
-    expect(container.querySelector("#rHead").textContent).toBe("AI head");
+    expect(container.querySelector("#rHead").textContent).toBe("Not conclusive"); // the verdict, never the drafted headline
     expect(container.querySelector("#rSum").textContent).toBe("AI sum");
     expect(container.querySelector("#rToc .toc b").textContent).toBe("T1");
     expect(container.querySelector("#rTocN").textContent).toBe("1");
     expect(container.querySelector("#rSteps li").textContent).toBe("Step A");
-    expect(container.querySelector("#rAi").className).toBe("ai done");
-    expect(container.querySelector("#rBy").textContent).toContain("written by TestAI");
+    expect(container.querySelector("#rBy").textContent).toContain("drafted by TestAI");
     rerender(<ReportPage parcel={p} facts={{}} now={NOW} ai={{ error: "HTTP 500" }} />);
-    expect(container.querySelector("#rAi").className).toBe("ai off");
-    expect(container.querySelector("#rAi").title).toBe("HTTP 500");
-    expect(container.querySelector("#rBy").textContent).toBe("Summary wording: rules (AI unavailable: HTTP 500).");
+    expect(container.querySelector("#rBy").textContent).toContain("the drafting service was unavailable: HTTP 500");
   });
 
-  it("toggles and stores the theme", () => {
-    localStorage.setItem("ff-atlas-theme", "light");
+  it("keeps the rule wording when the drafted text contradicts the verdict", () => {
+    const { container } = render(
+      <ReportPage parcel={onMap()} facts={ecFacts()} now={NOW} ai={{ j: { headline: "Clear title", summary: "No issues found. Good to buy.", written_by: "TestAI" } }} />,
+    );
+    expect(container.querySelector("#rSum").textContent).not.toContain("Good to buy");
+    expect(container.querySelector("#rBy").textContent).toContain("disagreed with the verdict");
+  });
+
+  it("has one light theme and no theme toggle", () => {
     const { container } = render(<ReportPage parcel={onMap()} facts={{}} now={NOW} />);
-    const root = container.querySelector("#landReport");
-    expect(root.dataset.theme).toBe("light");
-    fireEvent.click(container.querySelector("#rTheme"));
-    expect(root.dataset.theme).toBe("dark");
-    expect(localStorage.getItem("ff-atlas-theme")).toBe("dark");
-    expect(container.querySelector("#rTheme").getAttribute("aria-label")).toBe("Switch to light theme");
+    expect(container.querySelector("#rTheme")).toBeNull();
+    expect(container.querySelector("#landReport").dataset.theme).toBeUndefined();
   });
 
   it("title helper", () => {
@@ -171,8 +176,31 @@ describe("LandReportHost", () => {
     await act(async () => {
       calls[1].res({ ok: true, status: 200, json: async () => ({ headline: "H", summary: "S", written_by: "Bot" }) });
     });
-    await waitFor(() => expect(document.querySelector("#rmAi").textContent).toContain("Summary written by Bot"));
+    await waitFor(() => expect(document.querySelector("#rmAi").textContent).toBe("Summary ready"));
     expect(document.querySelector("#rmAi").className).toBe("rm-ai done");
+  });
+
+  it("'Download separately' lists the portal PDFs and every report section, and prints one section", async () => {
+    render(<LandReportHost />);
+    act(() =>
+      useStore.getState().setReport({ parcel: onMap(), facts: { ...ecFacts(), fmb: { when: "T", pdf_url: "/api/docs/fmb/results/x.pdf" } } }),
+    );
+    const frame = document.querySelector("#rmFrame");
+    await waitFor(() => expect(frame.contentDocument.querySelector('[data-sec="patta"]')).toBeTruthy());
+    fireEvent.click(document.querySelector("#rmSep"));
+    const pop = document.querySelector(".rm-pop");
+    const fmb = [...pop.querySelectorAll("a.rm-pi")].find((a) => a.textContent === "FMB sketch (PDF)");
+    expect(fmb.getAttribute("href")).toBe("/api/docs/fmb/results/x.pdf");
+    expect(fmb.getAttribute("download")).toBe("FMB-sketch_survey-12-3_Kovur.pdf");
+    const items = [...pop.querySelectorAll("button.rm-pi")].map((b) => b.textContent);
+    expect(items).toContain("Patta and chitta");
+    expect(items).toContain("Encumbrance certificate");
+    const print = vi.fn();
+    frame.contentWindow.print = print;
+    fireEvent.click([...pop.querySelectorAll("button.rm-pi")].find((b) => b.textContent === "Patta and chitta"));
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(frame.contentDocument.head.textContent).toContain('[data-sec="patta"]');
+    expect(document.querySelector(".rm-pop")).toBeNull();
   });
 
   it("shows an unavailable state when the summary request fails", async () => {

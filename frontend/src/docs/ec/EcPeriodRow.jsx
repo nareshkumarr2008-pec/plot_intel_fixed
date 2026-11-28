@@ -11,12 +11,12 @@ export default function EcPeriodRow({ from, setFrom, to, setTo, sv, setSv, sd, s
         <input type="date" id="eT" value={to} onChange={(e) => setTo(e.target.value)} />
       </label>
       <label>
-        Survey no
+        Survey number
         <input id="eSv" value={sv} onChange={(e) => setSv(e.target.value)} />
       </label>
       <label>
-        Sub-div
-        <input id="eSd" ref={sdRef} value={sd} placeholder="if any" onChange={(e) => setSd(e.target.value)} />
+        Sub-division
+        <input id="eSd" ref={sdRef} value={sd} placeholder="If any" onChange={(e) => setSd(e.target.value)} />
       </label>
     </div>
   );

@@ -5,8 +5,7 @@ from ..result.patterns import _MARK_RESULT_LINK_JS
 
 
 def _dismiss_message(page) -> bool:
-    """Press OK on a portal message box; True if the result link is there after
-    all (the message was just "EC ready")."""
+    """Press OK on a portal message box; True when the result link is there after all."""
     try:
         page.get_by_role("button", name=OK_BUTTON_TEXT).click(timeout=2000)
     except PlaywrightTimeoutError:

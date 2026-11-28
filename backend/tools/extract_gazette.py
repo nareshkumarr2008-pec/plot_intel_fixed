@@ -54,7 +54,6 @@ above the row; convert hectares to m2 (x10000); "0.01.25" (hect.ares.sq.m) -> m2
 names or any other personal details; if this part has no schedule rows return "rows": []."""
 
 
-# ---------------------------------------------------------------- PDF text
 def pdf_pages(path):
     try:
         from pypdf import PdfReader
@@ -85,7 +84,6 @@ def parse_json(text):
     return json.loads(text)
 
 
-# ---------------------------------------------------------------- Groq
 def groq_call(prompt_text, api_key, retries=6):
     body = {"model": GROQ_MODEL, "temperature": 0, "max_tokens": MAX_REPLY_TOKENS,
             "response_format": {"type": "json_object"},
@@ -151,7 +149,6 @@ def extract_with_groq(pdf_path, api_key):
 
 
 
-# ---------------------------------------------------------------- Gemini (reads scanned PDFs too)
 ROW_SCHEMA = {
     "type": "object",
     "properties": {
@@ -260,7 +257,6 @@ def extract_with_gemini(pdf_path, api_key):
     sys.exit(f"Gemini: no model succeeded. Last error: {last}\n"
              "Try again in a few minutes, or use Groq for text PDFs (set GROQ_API_KEY, remove GEMINI_API_KEY).")
 
-# ---------------------------------------------------------------- Claude (optional)
 def extract_with_anthropic(pdf_path):
     try:
         import anthropic
@@ -287,7 +283,6 @@ def extract(pdf_path):
              "(or GROQ_API_KEY the same way – console.groq.com, text PDFs only)")
 
 
-# ---------------------------------------------------------------- matching to the map
 def _k(s):
     s = re.sub(r"\(.*?\)", "", str(s or "").lower())            # drop "(Ct)" etc.
     return re.sub(r"(.)\1+", r"\1", re.sub(r"[^a-z]", "", s))  # Illuppur ~ Iluppur

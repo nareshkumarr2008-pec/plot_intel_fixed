@@ -1,4 +1,4 @@
-// "Other possible matches" links (#eAlt): each one re-selects zone/district/SRO/village.
+// "Other possible matches": each one selects that zone, district, SRO and village instead.
 import { Fragment } from "react";
 
 export default function EcAlts({ alts, onPick }) {
@@ -10,16 +10,9 @@ export default function EcAlts({ alts, onPick }) {
           {alts.map((m, i) => (
             <Fragment key={i}>
               {i > 0 && " · "}
-              <a
-                href="#"
-                className="ealt"
-                onClick={(ev) => {
-                  ev.preventDefault();
-                  onPick(m);
-                }}
-              >
+              <button type="button" className="linkbtn ealt" onClick={() => onPick(m)}>
                 {m.village} · {m.sro} SRO
-              </a>
+              </button>
             </Fragment>
           ))}
         </div>

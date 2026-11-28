@@ -1,20 +1,10 @@
 import { Card } from "../../bodies/ui/Card.jsx";
 import { OwnershipBody } from "../../bodies/OwnershipBody.jsx";
-import { ownership } from "../../logic.js";
-import { T } from "../T.jsx";
+import { StatusTag } from "../StatusTag.jsx";
 
-export function OwnershipCard({ f }) {
-  const own = ownership(f);
-  const badge =
-    own.match === false
-      ? T("Mismatch", "bad")
-      : own.match
-        ? T("Agrees", "ok")
-        : f.patta || f.ec
-          ? T("Partial", "warn")
-          : T("Not checked", "grey");
+export function OwnershipCard({ f, c }) {
   return (
-    <Card ic="doc" title="Ownership check" sub="Patta owner and EC transfers" badge={badge}>
+    <Card ic="doc" title="Ownership check" sub="Patta owner and the EC title chain" badge={<StatusTag c={c} />}>
       <OwnershipBody f={f} />
     </Card>
   );

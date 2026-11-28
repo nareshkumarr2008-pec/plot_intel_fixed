@@ -1,11 +1,8 @@
-import os
-
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import APIRouter
 from pydantic import BaseModel
 
 from core import session_store
-from core.errors import FetchError, to_http_exception
+from core.http import file_response, run_step, start_flow
 from services import tslr_service
 
 router = APIRouter(prefix="/api/tslr", tags=["tslr"])
@@ -42,53 +39,27 @@ class SubmitOtpRequest(BaseModel):
 
 @router.post("/start-search")
 async def start_search(payload: StartSearchRequest):
-    session_store.cleanup_stale_sessions()
-    sid = session_store.create_session()
-    state = session_store.get_state(sid)
-    try:
-        result = await session_store.run_in_session(sid, tslr_service.start_search, state, payload.model_dump())
-    except FetchError as e:
-        session_store.close_session(sid)
-        raise to_http_exception(e)
-    return {"session_id": sid, **result}
+    return await start_flow(tslr_service.start_search, payload.model_dump())
 
 
 @router.post("/choose")
 async def choose(payload: ChooseRequest):
-    try:
-        state = session_store.get_state(payload.session_id)
-        return await session_store.run_in_session(
-            payload.session_id, tslr_service.choose, state, payload.field, payload.value.strip())
-    except FetchError as e:
-        raise to_http_exception(e)
+    return await run_step(payload.session_id, tslr_service.choose, payload.field, payload.value.strip())
 
 
 @router.post("/send-otp")
 async def send_otp(payload: SendOtpRequest):
-    try:
-        state = session_store.get_state(payload.session_id)
-        return await session_store.run_in_session(
-            payload.session_id, tslr_service.send_otp, state, payload.mobile_no.strip())
-    except FetchError as e:
-        raise to_http_exception(e)
+    return await run_step(payload.session_id, tslr_service.send_otp, payload.mobile_no.strip())
 
 
 @router.post("/submit-otp")
 async def submit_otp(payload: SubmitOtpRequest):
-    try:
-        state = session_store.get_state(payload.session_id)
-        result = await session_store.run_in_session(
-            payload.session_id, tslr_service.submit_otp, state, payload.session_id, payload.otp_text.strip())
-    except FetchError as e:
-        raise to_http_exception(e)
+    result = await run_step(payload.session_id, tslr_service.submit_otp, payload.session_id,
+                            payload.otp_text.strip())
     session_store.close_session(payload.session_id)
     return result
 
 
 @router.get("/download/{sid}")
 async def download(sid: str):
-    path = tslr_service.download_path(sid)
-    if not os.path.exists(path):
-        raise HTTPException(status_code=404, detail="File not found or already downloaded.")
-    return FileResponse(path, filename="TSLR_Extract.pdf", media_type="application/pdf",
-                        content_disposition_type="inline")
+    return file_response(tslr_service.download_path(sid), filename="TSLR_Extract.pdf")

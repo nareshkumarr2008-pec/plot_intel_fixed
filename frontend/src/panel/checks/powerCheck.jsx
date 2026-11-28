@@ -1,17 +1,18 @@
+import { TONE } from "../../lib/status.js";
+import { plural } from "../../lib/format.js";
 import Title from "../parts/Title.jsx";
 import Note from "../parts/Note.jsx";
 import NotLoaded from "../parts/NotLoaded.jsx";
 
-// ---------------- HT power lines ----------------
 export function powerCheck(w) {
   if (!w) return null;
-  const cls = "rw small " + ({ crosses: "inside", corridor: "inside", near: "near" }[w.status] || "");
+  const cls = "rw small";
   if (w.status === "not_loaded")
-    return { act: "", cls, body: <NotLoaded what="HT power line check" cmd="python backend/tools/build_osm_layers.py" /> };
+    return { tone: TONE.none, cls, body: <NotLoaded what="HT power line check" cmd="python backend/tools/build_osm_layers.py" /> };
   const name = (x) => `${x.kv ? x.kv + " kV " : ""}${x.kind}${x.name ? " (" + x.name + ")" : ""}`;
   if (w.status === "crosses")
     return {
-      act: "on bad",
+      tone: TONE.adverse,
       cls,
       body: (
         <>
@@ -21,14 +22,18 @@ export function powerCheck(w) {
               {name(x)}: about {x.length_m} m of line over the plot
             </div>
           ))}
-          {w.towers_on_plot ? <div>{w.towers_on_plot} tower(s) on the plot</div> : null}
+          {w.towers_on_plot ? (
+            <div>
+              {w.towers_on_plot} {plural(w.towers_on_plot, "tower", "towers")} on the plot
+            </div>
+          ) : null}
           <Note>No building is allowed under the line or inside its safety corridor. {w.source}.</Note>
         </>
       ),
     };
   if (w.status === "corridor")
     return {
-      act: "on bad",
+      tone: TONE.adverse,
       cls,
       body: (
         <>
@@ -47,7 +52,7 @@ export function powerCheck(w) {
     };
   if (w.status === "near")
     return {
-      act: "on warn",
+      tone: TONE.confirm,
       cls,
       body: (
         <>
@@ -62,12 +67,12 @@ export function powerCheck(w) {
       ),
     };
   return {
-    act: "on",
+    tone: TONE.clear,
     cls,
     body: (
       <>
         <Title>No mapped HT power line within {w.look_m} m</Title>
-        <Note>{w.source}. Smaller 11 kV lines are often not mapped – look on site.</Note>
+        <Note>{w.source}. Smaller 11 kV lines are often not mapped; check on site.</Note>
       </>
     ),
   };

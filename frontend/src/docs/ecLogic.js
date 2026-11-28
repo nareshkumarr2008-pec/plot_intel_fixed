@@ -1,5 +1,5 @@
-// Pure logic of the EC dialog (was inside openEC / checkLoans in legacy/docs.js): period maths,
-// SRO match ranking, hierarchy auto-pick, the fact objects it saves and the loan table rows.
+// Pure logic of the EC dialog: period maths, SRO match ranking, hierarchy auto-pick, the facts it saves and the
+// loan table rows.
 import { aiLabel, bestByName, sim } from "../lib/names.js";
 
 /** how far back the default EC period starts (1 Jan of this year minus N) */
@@ -7,7 +7,7 @@ export const EC_YEARS_BACK = 30;
 
 const s = (x) => String(x ?? "");
 
-/** local-date "YYYY-MM-DD" (legacy iso()) */
+/** local-date "YYYY-MM-DD" */
 export const isoDate = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
@@ -117,7 +117,7 @@ export const ecFileName = (villageText, survey) =>
 /** the loan check URL belonging to an EC download URL */
 export const loansUrl = (downloadUrl) => downloadUrl.replace("/download/", "/loans/");
 
-/** one row of the loan table (throws like the legacy when a closed loan has no closed_by list) */
+/** one row of the loan table */
 export function loanRow(e) {
   return {
     docNo: s(e.doc_no),
@@ -126,9 +126,11 @@ export function loanRow(e) {
     claimant: s(e.claimant),
     amount: e.amount ? "₹" + s(e.amount) : "",
     cls: s(e.status),
-    status: e.status === "open" ? "OPEN" : e.status === "closed" ? "closed by " + e.closed_by.join(", ") : "",
+    status: e.status === "open" ? "OPEN" : e.status === "closed" ? closedText(e.closed_by) : "",
   };
 }
+
+const closedText = (by) => (by?.length ? "closed by " + by.join(", ") : "closed");
 
 /** everything the loan box shows, from the /loans/ response */
 export function loanView(r) {

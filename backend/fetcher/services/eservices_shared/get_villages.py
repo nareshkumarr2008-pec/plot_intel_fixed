@@ -3,6 +3,7 @@ import json
 import os
 
 from core.errors import FetchError
+from services import eservices_ajax
 
 from .constants import DIRECT_AJAX
 from .get_villages_browser import _get_villages_browser
@@ -15,9 +16,7 @@ def get_villages(link_text: str, district_value: str, taluk_value: str) -> list[
         with open(cache_path, "r", encoding="utf-8") as f:
             return json.load(f)
 
-    # 1) Direct: the same small ajax call the page itself makes (3 requests, no browser).
     if DIRECT_AJAX:
-        from services import eservices_ajax
         try:
             villages = eservices_ajax.get_villages(district_value, taluk_value)
             print(f"[eservices] villages {district_value}/{taluk_value}: {len(villages)} (direct)")
@@ -25,9 +24,7 @@ def get_villages(link_text: str, district_value: str, taluk_value: str) -> list[
                 json.dump(villages, f, ensure_ascii=False)
             return villages
         except FetchError as e:
-            if e.status_code == 503:                 # rate-limited: a browser would only make it worse
+            if e.status_code == 503:                 # rate-limited: a browser would add more requests
                 raise
             print(f"[eservices] direct village load failed ({e}); trying the browser")
-
-    # 2) Fallback: drive the form in a browser.
     return _get_villages_browser(link_text, district_value, taluk_value, cache_path)

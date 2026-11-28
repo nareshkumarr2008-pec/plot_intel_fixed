@@ -1,32 +1,40 @@
 """be_gentle: per-context 429 counter, diagnostics log and optional resource blocking."""
-from .rate_state import BLOCK_TYPES, _diag, _rate_hits
+from .rate_state import BLOCK_TYPES, DIAG_LIMIT, _diag, _rate_hits
 
 
 def be_gentle(context, block=None) -> None:
-    """Call once per browser context. Counts 429 responses and keeps a short log of
-    console errors / failed requests for error messages.
-    Nothing is blocked by default any more: Playwright's request interception made the
-    page behave differently from your normal Chrome (set ESERVICES_BLOCK=image,font to re-enable)."""
+    """Count HTTP 429 replies and keep a short log of browser errors for this context until it closes."""
     key = id(context)
     _rate_hits[key] = 0
-    log = _diag.setdefault(key, [])
+    log = _diag[key] = []
 
-    def _on_response(r):
+    def note(line: str) -> None:
+        if len(log) < DIAG_LIMIT:
+            log.append(line)
+
+    def on_response(r) -> None:
         if r.status == 429:
             _rate_hits[key] = _rate_hits.get(key, 0) + 1
-        if r.status >= 400 and len(log) < 40:
-            log.append(f"HTTP {r.status} {r.url.split('?')[0][-70:]}")
-    context.on("response", _on_response)
-    context.on("requestfailed", lambda rq: len(log) < 40 and log.append(
-        f"failed {rq.url.split('?')[0][-70:]} ({rq.failure})"))
+        if r.status >= 400:
+            note(f"HTTP {r.status} {r.url.split('?')[0][-70:]}")
 
-    def _watch(page):
-        page.on("console", lambda m: m.type == "error" and len(log) < 40 and log.append(f"console: {m.text[:150]}"))
-        page.on("pageerror", lambda e: len(log) < 40 and log.append(f"js error: {str(e)[:150]}"))
+    def on_close(_ctx=None) -> None:
+        # id() values are reused after a context is freed, so stale entries must not outlive it.
+        _rate_hits.pop(key, None)
+        _diag.pop(key, None)
+
+    def watch(page) -> None:
+        page.on("console", lambda m: m.type == "error" and note(f"console: {m.text[:150]}"))
+        page.on("pageerror", lambda e: note(f"js error: {str(e)[:150]}"))
+
+    context.on("response", on_response)
+    context.on("requestfailed", lambda rq: note(f"failed {rq.url.split('?')[0][-70:]} ({rq.failure})"))
+    context.on("close", on_close)
     for pg in context.pages:
-        _watch(pg)
-    context.on("page", _watch)
+        watch(pg)
+    context.on("page", watch)
 
+    # Request interception changes how the portal behaves, so nothing is blocked unless ESERVICES_BLOCK is set.
     if BLOCK_TYPES:
         context.route("**/*", lambda route: route.abort()
                       if route.request.resource_type in BLOCK_TYPES else route.continue_())

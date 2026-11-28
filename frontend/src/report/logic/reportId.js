@@ -1,3 +1,5 @@
-/** Report reference, e.g. "LV-20260101-123" (legacy `rid`; the page shows rid.slice(3)). `now` is a Date. */
+const pad = (n) => String(n).padStart(2, "0");
+
+/** Report reference, e.g. "LV-20260101-123", dated by the local calendar day like the rest of the page. */
 export const reportId = (p, now = new Date()) =>
-  `LV-${now.toISOString().slice(0, 10).replace(/-/g, "")}-${p.geometry ? p.id : "DOC" + String(now.getTime()).slice(-5)}`;
+  `LV-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${p.geometry ? p.id : "DOC" + String(now.getTime()).slice(-5)}`;

@@ -79,7 +79,6 @@ def vincenty_m(lat1, lon1, lat2, lon2):
     return b * big_a * (sigma - d_sigma)
 
 
-# ── the metric ────────────────────────────────────────────────────────────────
 
 def test_not_loaded_without_a_data_file(tmp_path):
     t = TasmacShops(str(tmp_path))
@@ -135,7 +134,6 @@ def test_line_runs_from_the_plot_boundary_to_the_shop(tmp_path):
     assert (lat_a - LAT0) * ky == pytest.approx(0, abs=0.5)
 
 
-# ── which shops count ─────────────────────────────────────────────────────────
 
 def test_only_trading_shops_count_as_operating(tmp_path):
     t = build(tmp_path, [shop("closed", 150, 0, status="closed"), shop("stopped", 160, 0, status="not_trading"),
@@ -189,7 +187,6 @@ def test_trading_shops_without_a_position_are_counted_per_district(tmp_path):
     assert len(t.shops) == 1                         # a shop without a position can never be measured
 
 
-# ── doubtful positions ────────────────────────────────────────────────────────
 
 def test_doubtful_position_is_flagged_in_plain_words(tmp_path):
     t = build(tmp_path, [shop("1", 400, 0, conf="check", why=["far_from_its_taluk"])])
@@ -214,7 +211,6 @@ def test_every_warning_code_the_build_tool_writes_has_plain_words():
     assert codes <= set(environment.TASMAC_WHY), sorted(codes - set(environment.TASMAC_WHY))
 
 
-# ── the map layer ─────────────────────────────────────────────────────────────
 
 def test_map_layer_points_and_truncation(tmp_path, monkeypatch):
     t = build(tmp_path, [shop(str(i), 100 * i, 0) for i in range(5)])
@@ -239,7 +235,6 @@ def test_map_layer_status_follows_what_counts_as_operating(tmp_path):
     assert without == {"a": "trading", "b": "trading", "c": "closed"}
 
 
-# ── the harvested data and the running server (skip when not built) ────────────
 
 DATA = _targets.REPO / "data" / "tasmac_shops.json"
 TN_BBOX = (8.0, 13.7, 76.1, 80.5)                    # south, north, west, east
@@ -283,10 +278,10 @@ def app():
 
 @pytest.mark.usefixtures("real")
 def test_parcel_info_carries_the_tasmac_check(app):
-    ids = app.BY_VILLAGE_SURVEY.get(("639259", "369"))
-    if not ids:
+    plot = app.find("639259", "369")
+    if not plot:
         pytest.skip("the demo plot (Vilathuppatti survey 369) is not in the loaded parcels")
-    t = app.info(ids[0])["tasmac"]
+    t = plot["tasmac"]
     assert t["status"] in ("ok", "none_near")
     assert t["look_m"] == 50000 and t["round_m"] == 10 and "tasmac.tn.gov.in" in t["source"]
     if t["status"] == "ok":

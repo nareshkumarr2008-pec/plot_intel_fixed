@@ -1,23 +1,11 @@
-// The fixed bottom-right "TNGIS GI Viewer" button (legacy setTngisBadge) plus the once-per-load login check
-// (legacy tngisOnLoad, 800 ms after start). Shown only when the fetcher has a GI Viewer login configured.
+// The bottom-right TNGIS GI Viewer login button, and the login check made once shortly after the app loads.
+// Shown only when the document service has a GI Viewer login configured.
 import { useEffect } from "react";
 import { api } from "../lib/api.js";
 import { useStore } from "../store/useStore.js";
 import { tngisOnLoad } from "./tngisLogic.js";
 
-const style = {
-  position: "fixed",
-  right: 16,
-  bottom: 16,
-  zIndex: 50,
-  padding: "8px 14px",
-  border: "1px solid var(--line,#ccc)",
-  background: "var(--surface,#fff)",
-  color: "var(--ink,#111)",
-  font: "13px/1.3 Helvetica,Arial,sans-serif",
-  cursor: "pointer",
-  boxShadow: "0 2px 8px rgba(0,0,0,.12)",
-};
+const CHECK_DELAY_MS = 800; // after the map's own first requests
 
 export default function TngisBadge() {
   const configured = useStore((s) => s.tngis.configured);
@@ -32,7 +20,7 @@ export default function TngisBadge() {
         openLogin: () => live && useStore.getState().openDialog("tngis", { loginOnly: true }),
         storage: window.sessionStorage,
       });
-    }, 800);
+    }, CHECK_DELAY_MS);
     return () => {
       live = false;
       clearTimeout(t);
@@ -45,12 +33,12 @@ export default function TngisBadge() {
       type="button"
       id="tngisBadge"
       data-on={loggedIn ? "1" : "0"}
-      style={{ ...style, borderColor: loggedIn ? "var(--line,#ccc)" : "var(--blue,#2b4cdb)" }}
+      aria-disabled={loggedIn}
       onClick={() => {
         if (!loggedIn) useStore.getState().openDialog("tngis", { loginOnly: true });
       }}
     >
-      {loggedIn ? "TNGIS GI Viewer: logged in ✓" : "Log in to TNGIS GI Viewer (Patta without OTP)"}
+      {loggedIn ? "TNGIS GI Viewer: logged in" : "Log in to the TNGIS GI Viewer (Patta without OTP)"}
     </button>
   );
 }

@@ -1,26 +1,28 @@
 import { Card } from "../../bodies/ui/Card.jsx";
 import { NotChecked } from "../../bodies/ui/NotChecked.jsx";
-import { dmy } from "../../logic.js";
-import { T } from "../T.jsx";
+import { dateTime } from "../../logic/dates.js";
+import { StatusTag } from "../StatusTag.jsx";
 
-export function FmbCard({ f }) {
+export function FmbCard({ f, c }) {
   const body = f.fmb ? (
     <>
       <div className="src">
-        Source: Survey &amp; Settlement Department{f.fmb.source === "tngis" ? " (via TNGIS GI Viewer)" : ""} · fetched{" "}
-        {dmy(f.fmb.when)}
+        Source: Survey and Settlement Department{f.fmb.source === "tngis" ? " (via TNGIS GI Viewer)" : ""} · checked{" "}
+        {dateTime(f.fmb.when)}
       </div>
-      <div className="noprint">
-        <a className="text-link" href={f.fmb.pdf_url} target="_blank" rel="noreferrer">
-          Open the FMB sketch
-        </a>
-      </div>
+      {f.fmb.pdf_url ? (
+        <div className="noprint">
+          <a className="text-link" href={f.fmb.pdf_url} target="_blank" rel="noreferrer">
+            Open the FMB sketch
+          </a>
+        </div>
+      ) : null}
     </>
   ) : (
-    <NotChecked what="FMB sketch" />
+    <NotChecked what="the FMB sketch was not fetched" />
   );
   return (
-    <Card ic="ruler" title="Field measurement sketch" sub="FMB" badge={f.fmb ? T("Fetched", "ok") : T("Not checked", "grey")}>
+    <Card ic="ruler" title="Field measurement sketch" sub="FMB" badge={<StatusTag c={c} />}>
       {body}
     </Card>
   );

@@ -1,24 +1,25 @@
+import { TONE } from "../../lib/status.js";
+import { fmtIN } from "../../lib/format.js";
 import Title from "../parts/Title.jsx";
 import Note from "../parts/Note.jsx";
 import NotLoaded from "../parts/NotLoaded.jsx";
 import ItemName from "../parts/ItemName.jsx";
 
-// ---------------- burial grounds ----------------
 export function burialCheck(b) {
   if (!b) return null;
-  const cls = "rw small " + (b.status === "clear" ? "" : b.status);
+  const cls = "rw small";
   if (b.status === "not_loaded")
-    return { act: "", cls, body: <NotLoaded what="Burial ground check" cmd="python backend/tools/build_osm_layers.py" /> };
+    return { tone: TONE.none, cls, body: <NotLoaded what="Burial ground check" cmd="python backend/tools/build_osm_layers.py" /> };
   if (b.status === "inside")
     return {
-      act: "on bad",
+      tone: TONE.adverse,
       cls,
       body: (
         <>
           <Title>Overlaps a burial ground</Title>
           {b.inside.map((x, i) => (
             <div key={i}>
-              <ItemName x={x} />: {x.overlap_m2.toLocaleString()} m² ({x.pct}%) of the plot
+              <ItemName x={x} />: {fmtIN(x.overlap_m2)} m² ({x.pct}%) of the plot
             </div>
           ))}
           <Note>Map check ({b.source}). The A-Register (Land type) is the official record.</Note>
@@ -27,7 +28,7 @@ export function burialCheck(b) {
     };
   if (b.status === "near")
     return {
-      act: "on warn",
+      tone: TONE.confirm,
       cls,
       body: (
         <>
@@ -44,12 +45,12 @@ export function burialCheck(b) {
       ),
     };
   return {
-    act: "on",
+    tone: TONE.clear,
     cls,
     body: (
       <>
         <Title>No mapped burial ground within {b.near_m} m</Title>
-        <Note>{b.source}. Small village burial grounds can be missing – the A-Register is the official check.</Note>
+        <Note>{b.source}. Small village burial grounds can be missing; the A-Register is the official check.</Note>
       </>
     ),
   };

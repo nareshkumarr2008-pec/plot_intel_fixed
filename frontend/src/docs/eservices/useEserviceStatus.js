@@ -7,7 +7,6 @@ export function useEserviceStatus() {
   const [rich, setRich] = useState(null); // description of a status line with markup (see RichStatus)
   const alive = useRef(false);
 
-  // the legacy busy()/err()/ok()
   const S = {
     busy: (m) => alive.current && (setRich(null), st.busy(m)),
     clear: () => alive.current && (setRich(null), st.clear()),

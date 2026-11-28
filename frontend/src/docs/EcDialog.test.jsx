@@ -72,7 +72,7 @@ describe("EcDialog", () => {
     render(<EcDialog forReport />);
     expect(screen.getByText("Land report · step 1 of 2 · EC")).toBeTruthy();
 
-    await waitFor(() => expect(screen.getByAltText("captcha")).toBeTruthy());
+    await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
     expect(screen.getByLabelText("Zone").className).toBe("auto");
     expect(screen.getByLabelText("Village").value).toBe("0");
     const start = calls.find(([u]) => u === "/api/docs/ec/start-search")[1];
@@ -99,7 +99,7 @@ describe("EcDialog", () => {
     };
     useStore.setState({ chain: { steps: ["ec", "tngis"], i: 0 } });
     const { unmount } = render(<EcDialog forReport />);
-    await waitFor(() => expect(screen.getByAltText("captcha")).toBeTruthy());
+    await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
     fireEvent.change(screen.getByLabelText("Captcha"), { target: { value: "abc" } });
     fireEvent.click(screen.getByText("Submit"));
     await waitFor(() => expect(screen.getByText("Nil EC")).toBeTruthy());
@@ -107,6 +107,20 @@ describe("EcDialog", () => {
     await new Promise((r) => setTimeout(r, 2800));
     expect(advance).not.toHaveBeenCalled();
     expect(openReport).not.toHaveBeenCalled();
+  }, 10000);
+
+  it("shows and stores the parent surveys the portal added to the search", async () => {
+    responses = {
+      ...base(),
+      "/api/docs/ec/start-search": { session_id: "S", captcha_image_base64: "AAA", parent_surveys: ["12/1", "12"] },
+      "/api/docs/ec/submit-captcha": { status: "success", nil: true, message: "No docs" },
+    };
+    render(<EcDialog />);
+    await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Captcha"), { target: { value: "abc" } });
+    fireEvent.click(screen.getByText("Submit"));
+    await waitFor(() => expect(screen.getByText("Searched with parent surveys 12/1, 12")).toBeTruthy());
+    expect(useStore.getState().getFacts(parcel).ec.parent_surveys).toEqual(["12/1", "12"]);
   }, 10000);
 
   it("PDF result: loan check goes to the store; no chain opens the report", async () => {
@@ -121,7 +135,7 @@ describe("EcDialog", () => {
       },
     };
     render(<EcDialog forReport />);
-    await waitFor(() => expect(screen.getByAltText("captcha")).toBeTruthy());
+    await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
     fireEvent.change(screen.getByLabelText("Captcha"), { target: { value: "abc" } });
     fireEvent.keyDown(screen.getByLabelText("Captcha"), { key: "Enter" });
     await waitFor(() => expect(screen.getByText("1 open loan")).toBeTruthy());
@@ -141,7 +155,7 @@ describe("EcDialog", () => {
     const off = { ...parcel, id: null, geometry: null };
     render(<EcDialog forReport parcel={off} facts={{ patta: { x: 1 } }} onFacts={onFacts} />);
     expect(screen.getByText("Land report")).toBeTruthy();
-    await waitFor(() => expect(screen.getByAltText("captcha")).toBeTruthy());
+    await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
     fireEvent.change(screen.getByLabelText("Captcha"), { target: { value: "abc" } });
     fireEvent.click(screen.getByText("Submit"));
     await waitFor(() => expect(screen.getByText("Nil EC")).toBeTruthy());
@@ -160,16 +174,18 @@ describe("EcDialog", () => {
       "/api/docs/ec/submit-captcha": { status: "too_many", message: "over 200" },
     };
     render(<EcDialog />);
-    await waitFor(() => expect(screen.getByAltText("captcha")).toBeTruthy());
+    await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
     fireEvent.change(screen.getByLabelText("Captcha"), { target: { value: "abc" } });
     fireEvent.click(screen.getByText("Submit"));
     await waitFor(() => expect(screen.getByText("This EC is too big to show on screen")).toBeTruthy());
     expect(screen.getByText("Add the sub-division")).toBeTruthy();
     fireEvent.click(screen.getByText("Set the last 13 years"));
     expect(screen.getByText(/Period set to the last 13 years/)).toBeTruthy();
-    expect(screen.getByLabelText("From").value).toBe(
-      String(new Date().getFullYear() - 13) + new Date().toISOString().slice(4, 10).replace(/^(.{0})/, ""),
-    );
+    const d = new Date();
+    d.setFullYear(d.getFullYear() - 13);
+    const pad = (n) => String(n).padStart(2, "0");
+    // local date, as the date input shows it (toISOString would give the UTC day around midnight)
+    expect(screen.getByLabelText("From").value).toBe(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`);
   }, 10000);
 
   it("no exact SRO match: guesses by name, offers alternatives, does not auto-start", async () => {
@@ -180,7 +196,7 @@ describe("EcDialog", () => {
     render(<EcDialog />);
     await waitFor(() => expect(screen.getByText(/Couldn't find this village/)).toBeTruthy());
     expect(screen.getByText(/Ilupur Pudur · Ilupur SRO/)).toBeTruthy();
-    expect(screen.getByLabelText("Reg. district").className).toBe("auto");
+    expect(screen.getByLabelText("Registration district").className).toBe("auto");
     expect(calls.some(([u]) => u === "/api/docs/ec/start-search")).toBe(false);
   }, 10000);
 });

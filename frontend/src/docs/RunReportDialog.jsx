@@ -1,6 +1,7 @@
-// "Land report - what to fetch" (legacy runReport()): tick the online checks, Start -> the chain runs them one
-// dialog after another (docs/chain.js), then the report. The choice is remembered in localStorage (RUN_KEY).
+// "Land report: what to fetch". The ticked online checks run one dialog after another (docs/chain.js), then the
+// report opens. The choice is remembered in this browser (RUN_KEY).
 import { useEffect, useState } from "react";
+import { fmtDay, fmtWhen } from "../lib/format.js";
 import { useStore, useFacts } from "../store/useStore.js";
 import { openReport } from "../report/openReport.js";
 import { Modal, DocStatus, useDocStatus } from "./Modal.jsx";
@@ -11,7 +12,7 @@ const readSaved = () => {
   try {
     return JSON.parse(localStorage.getItem(RUN_KEY) || "{}");
   } catch {
-    return {}; // storage off
+    return {}; // storage is off
   }
 };
 
@@ -46,13 +47,12 @@ export default function RunReportDialog() {
   const on = (k) => (k in picks ? picks[k] : k in saved ? saved[k] : STEP_INFO[k][3]);
 
   const runNow = () => {
-    useStore.getState().closeDialog({ byUser: true }); // chain = null
+    useStore.getState().closeDialog({ byUser: true });
     openReport({ force: true });
   };
-  const forget = (e) => {
-    e.preventDefault();
+  const forget = () => {
     useStore.getState().forgetFacts(p);
-    setPicks({}); // the legacy re-opened the dialog: ticks go back to the saved choice
+    setPicks({}); // the ticks go back to the saved choice
   };
   const go = () => {
     const pick = {};
@@ -62,20 +62,20 @@ export default function RunReportDialog() {
     try {
       localStorage.setItem(RUN_KEY, JSON.stringify({ ...saved, ...pick }));
     } catch {
-      /* storage off */
+      /* storage is off */
     }
     startChain(offered.filter((k) => !done[k] && pick[k]));
   };
 
   return (
-    <Modal title="Land report – what to fetch" busy={st.isBusy}>
+    <Modal title="Land report: what to fetch" busy={st.isBusy}>
       <ParcelLine p={p} />
       <div className="dhint">
-        Instant, from the map (always included): survey details, road widening, water body, groundwater, HT power
-        line, burial ground.
+        Always included, from the map: the survey details and the map checks (road widening, water bodies,
+        groundwater, power lines, burial grounds, flood hazard, TASMAC shops and others).
       </div>
       <div className="rprun">
-        <b>Online checks</b> Untick anything you don't want now. Each one asks you for a captcha or an OTP.
+        <b>Online checks</b> Untick any you do not need now. Each one asks you for a captcha or an OTP.
         <div style={{ marginTop: 8 }}>
           {offered.map((k) => {
             const [name, site, step] = STEP_INFO[k];
@@ -95,7 +95,7 @@ export default function RunReportDialog() {
                     <>
                       {" "}
                       <span className="dok">
-                        {F._saved ? "saved " + new Date(F._saved).toLocaleDateString() : "already fetched"}
+                        {F._saved ? "Saved " + fmtDay(F._saved) : "Already fetched"}
                       </span>
                     </>
                   )}
@@ -106,15 +106,15 @@ export default function RunReportDialog() {
         </div>
         {F._saved ? (
           <div className="dhint">
-            Records for this survey were saved on {new Date(F._saved).toLocaleString()} and are reused (no new OTP).{" "}
-            <a href="#" id="runForget" onClick={forget}>
-              Forget them and fetch fresh
-            </a>
+            Records for this survey were saved on {fmtWhen(F._saved)} and are reused, so no new OTP is needed.{" "}
+            <button type="button" className="linkbtn" id="runForget" onClick={forget}>
+              Forget them and fetch again
+            </button>
           </div>
         ) : null}
         <div className="dhint">
           eservices (Patta, A-Register, TSLR) allows only a few OTPs per mobile number a day. You can also upload a
-          Patta you already have with “Upload EC / Patta”.
+          Patta you already have with Upload EC / Patta.
         </div>
       </div>
       <div className="ecbtns">
@@ -122,7 +122,7 @@ export default function RunReportDialog() {
           Start
         </button>
         <button type="button" className="dbtn link" id="runNow" onClick={runNow}>
-          Make the report now with what we have
+          Prepare the report with the records already fetched
         </button>
       </div>
       <DocStatus status={st} />

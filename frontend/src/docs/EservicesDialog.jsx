@@ -1,7 +1,5 @@
-// Patta / Chitta, FMB sketch and A-Register dialogs (eservices.tn.gov.in, OTP). Was openEservices() in docs.js.
-// Flow: the form is filled on eservices in the background as soon as the dialog opens; the person types the
-// mobile number -> Get OTP -> OTP -> the record is read and saved to the plot's facts (patta / fmb / areg).
-// The flow is in ./eservices/useEservicesFlow.js.
+// Patta / Chitta, FMB sketch and A-Register (eservices.tn.gov.in, OTP). The form is filled on eservices as soon as
+// the dialog opens; the person types the mobile number, then the OTP, and the record is saved to the plot's facts.
 import { useState } from "react";
 import { useStore } from "../store/useStore.js";
 import { Modal, DocStatus } from "./Modal.jsx";
@@ -24,7 +22,7 @@ export default function EservicesDialog({ kind = "patta", forReport = false }) {
   const { isFmb, isAreg, surveyOnly, st, vals } = f;
 
   if (!p) return null;
-  const title = isFmb ? "FMB sketch" : isAreg ? "A-Register – land type" : "Patta / Chitta";
+  const title = isFmb ? "FMB sketch" : isAreg ? "A-Register: land type" : "Patta / Chitta";
   const bySurvey = vals.by === "survey" || surveyOnly;
   return (
     <Modal title={title} busy={st.isBusy}>
@@ -33,8 +31,8 @@ export default function EservicesDialog({ kind = "patta", forReport = false }) {
       {forReport && <EservicesRunBanner chain={chain} isAreg={isAreg} />}
       {isAreg && (
         <div className="dhint">
-          The A-Register says whether this survey is private (ryotwari) or government / temple / water-body / poramboke
-          land.
+          The A-Register shows whether this survey is private (ryotwari) land or government, temple, water-body or
+          poramboke land.
         </div>
       )}
       {!surveyOnly && <SearchByRadios by={vals.by} setV={f.setV} startFill={f.startFill} />}
@@ -52,7 +50,7 @@ export default function EservicesDialog({ kind = "patta", forReport = false }) {
         onSubmit={f.onOtpGo}
       />
       {f.rich ? <RichStatus rich={f.rich} onPickSub={f.onPickSub} /> : <DocStatus status={st} />}
-      <EservicesResult result={f.result} isFmb={isFmb} isAreg={isAreg} />
+      <EservicesResult result={f.result} isFmb={isFmb} isAreg={isAreg} p={p} />
     </Modal>
   );
 }

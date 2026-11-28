@@ -16,53 +16,48 @@ from .save_debug import save_debug
 from .wait_for_options import wait_for_options
 
 
+def _read_villages(context, link_text: str, district: tuple[str, str], taluk: tuple[str, str]) -> list[dict]:
+    page = context.new_page()
+    page.goto(ESERVICES_URL, timeout=60000)
+    form = open_form(context, page, link_text, allow_frame=True)
+    district_select, taluk_select, village_select = (form.locator(s) for s in
+                                                     (DISTRICT_SELECT, TALUK_SELECT, VILLAGE_SELECT))
+    wait_for_options(form, district_select, "district")
+    choose_option(district_select, *district, "District")
+    wait_for_options(form, taluk_select, "taluk")
+    choose_option(taluk_select, *taluk, "Taluk")
+    wait_for_options(form, village_select, "village")
+    form.wait_for_timeout(800)
+    return [{"value": v, "label": t} for v, t in _options(village_select) if v and "select" not in t.lower()]
+
+
 def _get_villages_browser(link_text: str, district_value: str, taluk_value: str, cache_path: str) -> list[dict]:
-
     h = get_hierarchy().get(district_value, {})
-    district_label = h.get("label", "")
-    taluk_label = h.get("taluks", {}).get(taluk_value, {}).get("label", "")
-
+    district = (district_value, h.get("label", ""))
+    taluk = (taluk_value, h.get("taluks", {}).get(taluk_value, {}).get("label", ""))
     try:
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=PLAYWRIGHT_HEADLESS)
-            # eservices.tn.gov.in's TLS certificate is currently outside its
-            # valid date range (ERR_CERT_DATE_INVALID) - confirmed live.
-            context = browser.new_context(ignore_https_errors=ESERVICES_IGNORE_TLS)
-            be_gentle(context)
-            page = context.new_page()
             try:
-                page.goto(ESERVICES_URL, timeout=60000)
-                page = open_form(context, page, link_text, allow_frame=True)   # page, new tab or frame
-
-                district_select = page.locator(DISTRICT_SELECT)
-                taluk_select = page.locator(TALUK_SELECT)
-                village_select = page.locator(VILLAGE_SELECT)
-
-                wait_for_options(page, district_select, "district")
-                choose_option(district_select, district_value, district_label, "District")
-                wait_for_options(page, taluk_select, "taluk")
-                choose_option(taluk_select, taluk_value, taluk_label, "Taluk")
-                wait_for_options(page, village_select, "village")
-                page.wait_for_timeout(800)          # let the list finish filling
-
-                villages = [
-                    {"value": v, "label": t} for v, t in _options(village_select)
-                    if v and "select" not in t.lower()
-                ]
-            except (FetchError, PlaywrightTimeoutError) as e:
-                shot = save_debug(context.pages, "eservices_villages")
-                if isinstance(e, FetchError):
-                    raise FetchError(f"{e} · Debug: {shot}", e.status_code)
-                raise FetchError(f"Failed to fetch villages (portal too slow?): {str(e).splitlines()[0]} · Debug: {shot}", 504)
+                context = browser.new_context(ignore_https_errors=ESERVICES_IGNORE_TLS)
+                be_gentle(context)
+                try:
+                    villages = _read_villages(context, link_text, district, taluk)
+                except FetchError as e:
+                    raise FetchError(f"{e} · Debug: {save_debug(context.pages, 'eservices_villages')}", e.status_code)
+                except PlaywrightTimeoutError as e:
+                    shot = save_debug(context.pages, "eservices_villages")
+                    raise FetchError(f"eservices.tn.gov.in was too slow to list the villages: "
+                                     f"{str(e).splitlines()[0]} · Debug: {shot}", 504)
             finally:
                 browser.close()
     except FetchError:
         raise
     except Exception as e:
-        raise FetchError(f"Failed to fetch villages: {e}", 502)
+        raise FetchError(f"Could not load the village list from eservices.tn.gov.in: {e}", 502)
 
     if not villages:
-        raise FetchError("The portal returned an empty village list. Try again.", 502)
+        raise FetchError("eservices.tn.gov.in returned an empty village list. Try again.", 502)
     with open(cache_path, "w", encoding="utf-8") as f:
         json.dump(villages, f, ensure_ascii=False)
     return villages

@@ -1,10 +1,10 @@
-// Small pieces every document dialog uses (were helpers inside docs.js).
+// Pieces every document dialog uses.
 import { api } from "../lib/api.js";
 import { toList } from "../lib/names.js";
 import { useStore } from "../store/useStore.js";
 import { openReport } from "../report/openReport.js";
 
-/** "Prepare land report" button (legacy reportBtn / Docs.openReport): closes the dialog (stopping any chain), opens the report. */
+/** "Prepare land report": closes the dialog (stopping any run) and opens the report */
 export function ReportButton() {
   return (
     <button
@@ -20,7 +20,7 @@ export function ReportButton() {
   );
 }
 
-/** "From map: Village, Taluk taluk, District · Survey 12/3" (legacy parcelLine) */
+/** "From map: Village, Taluk taluk, District · Survey 12/3" */
 export function ParcelLine({ p }) {
   return (
     <div className="dparcel">
@@ -31,13 +31,36 @@ export function ParcelLine({ p }) {
 }
 
 /**
- * <select> over a toList() list. `value` is the INDEX into `list` as a string ("" = none), like the legacy
- * <option value="i">. `auto` marks a value that was filled in automatically (class "auto").
+ * Banner of a dialog opened by the land-report run: the step, what the person has to do, and a skip link.
+ * The skip link stays a link so it works while the dialog is busy (a busy dialog disables its buttons).
+ */
+export function RunBanner({ label, id = "xSkip", skipText = "Skip this step", onSkip, children }) {
+  return (
+    <div className="rprun">
+      <b>{label}</b> {children}{" "}
+      <a
+        href="#"
+        id={id}
+        role="button"
+        onClick={(ev) => {
+          ev.preventDefault();
+          onSkip(ev);
+        }}
+      >
+        {skipText}
+      </a>
+    </div>
+  );
+}
+
+/**
+ * <select> over a toList() list. `value` is the index into `list` as a string ("" = none); `auto` marks a value
+ * that was filled in automatically.
  */
 export function ListSelect({ list, value, onChange, auto = false, ...rest }) {
   return (
     <select {...rest} className={auto ? "auto" : undefined} value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">— select —</option>
+      <option value="">Select</option>
       {(list || []).map((o, i) => (
         <option key={o.value + ":" + i} value={String(i)}>
           {o.label}
@@ -46,27 +69,20 @@ export function ListSelect({ list, value, onChange, auto = false, ...rest }) {
     </select>
   );
 }
-/** the list item a ListSelect value points at (legacy picked(sel)) */
+/** the list item a ListSelect value points at */
 export const picked = (list, value) => (list || [])[value] || null;
 
-// ---- fetcher hierarchy lists (district -> taluk -> village, zone -> district -> SRO), cached per kind
 const hierCache = {};
-export const hierarchy = async (kind) =>
-  (hierCache[kind] ??= toList(await api(`/api/docs/${kind}/hierarchy`)));
+/** fetcher hierarchy lists (district > taluk > village, zone > district > SRO), fetched once per kind */
+export const hierarchy = async (kind) => (hierCache[kind] ??= toList(await api(`/api/docs/${kind}/hierarchy`)));
 
-/** throws a readable error when the document fetcher (port 8001) is not running */
+/** throws a readable error when the document service is not running */
 export async function checkFetcher() {
   const s = await api("/api/docs/status").catch(() => ({ reachable: false }));
   if (!s.reachable)
     throw new Error(
-      `Document fetcher not reachable (${s.fetcher_url || "FETCHER_URL"}). Start it — or run backend/tools/mock_fetcher.py for a test.`,
+      `The document service is not running${s.fetcher_url ? ` (${s.fetcher_url})` : ""}. Start it and try again.`,
     );
 }
 
-// The map often has no sub-division; once a step finds it (picked from eservices' list or typed), reuse it.
-/** sub-division to use for this plot: the one remembered from an earlier step, else the map's */
-export const subFor = (p) => (p && useStore.getState().getFacts(p).subdiv_used) || p?.subdiv || "";
-export const rememberSub = (p, v) => {
-  v = String(v || "").trim();
-  if (p && v && v !== "-") useStore.getState().setFact(p, "subdiv_used", v);
-};
+export { subFor, rememberSub } from "../lib/subdiv.js";

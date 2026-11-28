@@ -7,6 +7,7 @@ from .without_query import _without_query
 
 
 def _watch_bypass(page) -> None:
+    """Log (up to 10) requests that skip the configured TNREGINET proxy."""
     if not TNREGINET_PROXY_ORIGIN:
         return
     reported: set[str] = set()

@@ -27,7 +27,7 @@
 #info .hd b {
   font-size: 23px;
   font-weight: 400;
-  letter-spacing: -0.055em;
+  letter-spacing: -0.02em;
   line-height: 1.09;
   white-space: nowrap;
 }
@@ -41,6 +41,9 @@
 }
 #info .hd .x {
   margin-left: auto;
+  padding: 0;
+  background: none;
+  font: inherit;
   align-self: center;
   width: 36px;
   height: 36px;
@@ -99,7 +102,7 @@
 .big {
   font-size: 44px;
   line-height: 1;
-  letter-spacing: -0.06em;
+  letter-spacing: -0.03em;
   color: var(--blue-text);
 }
 .row {
@@ -115,7 +118,9 @@
   color: var(--muted);
   margin-right: 6px;
 }
-.nb span[data-s] {
+.nb button[data-s] {
+  font: inherit;
+  color: var(--ink);
   display: inline-flex;
   align-items: center;
   min-height: 26px;
@@ -127,10 +132,105 @@
   cursor: pointer;
   background: var(--surface);
 }
-.nb span[data-s]:hover {
+.nb button[data-s]:hover {
   background: var(--tint);
   border-color: var(--blue-text);
   color: var(--blue-text);
+}
+.nb .sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 14px;
+  margin: 6px 0 0;
+}
+.nb .sides div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+.nb .sides dt {
+  min-width: 40px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.nb .sides dd {
+  margin: 0;
+}
+.nb .sides-note,
+.sd .sd-help,
+.sd .sd-note {
+  display: block;
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.sd .sd-now {
+  font-size: 15px;
+  color: var(--blue-text);
+}
+.sd .sd-note.ok {
+  color: var(--st-clear);
+}
+.sd .sd-note.confirm {
+  color: var(--st-confirm);
+}
+.sd button {
+  font: inherit;
+  font-size: 12px;
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 30px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+.sd button:hover:not(:disabled) {
+  border-color: var(--blue-text);
+  color: var(--blue-text);
+}
+.sd button:disabled {
+  cursor: default;
+  color: var(--muted);
+}
+.sd .sd-reset {
+  margin-left: 8px;
+}
+.sd .sd-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+.sd .sd-list button.on {
+  background: var(--tint);
+  border-color: var(--blue-text);
+  color: var(--blue-text);
+}
+.sd .sd-enter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.sd .sd-enter label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.sd .sd-enter input {
+  width: 96px;
+  height: 28px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 13px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+.sd .sd-enter input[aria-invalid="true"] {
+  border-color: var(--st-confirm);
 }
 .rw {
   margin-top: 16px;
@@ -141,13 +241,6 @@
   border-left: 2px solid var(--ink);
   background: var(--surface);
 }
-.rw.corridor {
-  background: var(--tint);
-  border-left-color: var(--blue-text);
-}
-.rw.notified {
-  border-left-color: var(--err);
-}
 .rw b.t {
   display: block;
   font-weight: 400;
@@ -156,32 +249,72 @@
   line-height: 1.35;
   margin-bottom: 4px;
 }
-.rw.corridor b.t {
-  color: var(--blue-text);
-}
-.rw.notified b.t {
-  color: var(--err);
-}
 .rw .m {
   color: var(--muted);
   font-size: 11px;
   margin-top: 6px;
 }
-.rw.inside {
-  border-left-color: var(--err);
+/* status of a check box and its tile: good = clear, warn = confirm, bad = adverse, na = not checked / not mapped */
+.rw.good {
+  border-left-color: var(--st-clear);
 }
-.rw.inside b.t {
-  color: var(--err);
+.rw.good b.t {
+  color: var(--st-clear);
 }
-.rw.near {
-  background: var(--tint);
-  border-left-color: var(--blue-text);
+.rw.warn {
+  background: var(--st-confirm-bg);
+  border-left-color: var(--st-confirm);
 }
-.rw.near b.t {
-  color: var(--blue-text);
+.rw.warn b.t {
+  color: var(--st-confirm);
+}
+.rw.bad {
+  background: var(--st-adverse-bg);
+  border-left-color: var(--st-adverse);
+}
+.rw.bad b.t {
+  color: var(--st-adverse);
+}
+.rw.na {
+  border-left-color: var(--st-none);
+}
+.rw.na b.t {
+  color: var(--st-none);
 }
 .rw.small b.t {
   font-size: 15px;
+}
+.dl-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dl-btn {
+  font: inherit;
+  font-size: 12px;
+  min-height: 30px;
+  padding: 0 12px 0 30px;
+  border: 1px solid var(--line);
+  border-radius: 30px;
+  background: var(--surface) no-repeat 11px 50% / 13px 13px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v12M6 11l6 6 6-6M5 20h14'/%3E%3C/svg%3E");
+  color: var(--ink);
+  cursor: pointer;
+}
+.dl-btn:hover:not(:disabled) {
+  border-color: var(--blue-text);
+  color: var(--blue-text);
+}
+.dl-btn:disabled {
+  cursor: progress;
+  color: var(--muted);
+}
+.save-err {
+  display: block;
+  flex-basis: 100%;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--st-adverse);
 }
 .actions-title {
   margin: 22px 0 12px;
@@ -203,14 +336,42 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
+  width: 100%;
   min-height: 96px;
   padding: 14px 6px;
+  border: 0;
   border-right: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
+  background: none;
+  font: inherit;
   font-size: 12px;
   color: var(--muted);
   text-align: center;
   opacity: 0.55;
+}
+.act:disabled {
+  cursor: default;
+}
+.act .tone {
+  margin-top: -4px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.act.on.good .tone {
+  color: var(--st-clear);
+}
+.act.on.bad .tone {
+  color: var(--st-adverse);
+}
+.act.on.warn .tone {
+  color: var(--st-confirm);
+}
+.act.on.na .tone {
+  color: var(--st-none);
+}
+.act.on:not(:disabled) {
+  cursor: pointer;
 }
 .act .ic {
   width: 44px;
@@ -239,19 +400,24 @@
   opacity: 1;
   color: var(--ink);
 }
+.act.on.good .ic {
+  background: var(--st-clear-bg);
+  border-color: var(--st-clear);
+  color: var(--st-clear);
+}
 .act.on.warn .ic {
-  background: var(--tint);
-  border-color: var(--blue-text);
-  color: var(--blue-text);
+  background: var(--st-confirm-bg);
+  border-color: var(--st-confirm);
+  color: var(--st-confirm);
 }
 .act.on.bad .ic {
-  border-color: var(--err);
-  color: var(--err);
+  background: var(--st-adverse-bg);
+  border-color: var(--st-adverse);
+  color: var(--st-adverse);
 }
-.act.on.good .ic {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--paper);
+.act.on.na .ic {
+  background: var(--st-none-bg);
+  color: var(--st-none);
 }
 .act#actReport .ic {
   background: var(--blue);

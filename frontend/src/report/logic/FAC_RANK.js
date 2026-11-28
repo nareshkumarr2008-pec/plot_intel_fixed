@@ -1,4 +1,4 @@
-// TNGIS N-Facility: order = schools, colleges, hospitals and health centres first, then the other offices
+// TNGIS N-Facility order: schools, colleges, hospitals and health centres, then the other offices.
 export const FAC_RANK = (k) =>
   /school/i.test(k)
     ? 0

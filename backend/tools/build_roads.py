@@ -4,9 +4,8 @@ Source: github.com/datta07/INDIAN-SHAPEFILES (INDIA/INDIA_NATIONAL_HIGHWAY.geojs
 Output: <data_dir>/highways.geojson  (one MultiLineString per NH number)
 """
 import sys, json, collections
-import pyarrow.parquet as pq
 import shapely
-from shapely.geometry import shape, box, mapping
+from shapely.geometry import shape, mapping
 
 src, data = sys.argv[1], sys.argv[2]
 # clip to the real district outline (union of village outlines), not a bbox:

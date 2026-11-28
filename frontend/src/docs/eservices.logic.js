@@ -1,6 +1,6 @@
 // Pure helpers for the Patta / FMB / A-Register / TSLR dialogs (no React, no DOM).
 
-/** request body for /api/docs/<kind>/start-search (legacy body()). vals = {by, survey, sub, patta} (raw input values) */
+/** request body for /api/docs/<kind>/start-search . vals = {by, survey, sub, patta} (raw input values) */
 export function eservicesBody(kind, p, vals, mob = "") {
   const rc = p.rev_codes || {};
   const common = {
@@ -27,7 +27,7 @@ export function eservicesBody(kind, p, vals, mob = "") {
   };
 }
 
-/** body of /api/docs/tslr/start-search (legacy $("tFill").onclick) */
+/** body of /api/docs/tslr/start-search */
 export function tslrBody(p, v) {
   const rc = p.rev_codes || {};
   return {
@@ -60,17 +60,22 @@ export const isOtp = (s) => /^\d{4,8}$/.test(String(s).trim());
 export const maskMobile = (mob) => `${mob.slice(0, 2)}••••••${mob.slice(-2)}`;
 
 /** the fields the Patta / TSLR record keeps: the form fields plus the summary fields */
-export const mergedFields = (r) => ({ ...(r.fields || {}), ...(r.summary?.fields || {}) });
+const mergedFields = (r) => ({ ...(r.fields || {}), ...(r.summary?.fields || {}) });
 
-// ---- what gets saved to the plot's facts (shape is read by report.js)
-export const aregFact = (r, when) => ({ when, land: r.land || {}, fields: r.fields || {} });
+/** {pdf_url} of the portal PDF kept for this session, so the report can offer it for download ({} when none) */
+const pdfLink = (kind, r, sid) =>
+  r.pdf_available && sid ? { pdf_url: `/api/docs/${kind}/download/${encodeURIComponent(sid)}` } : {};
+
+// What gets saved to the plot's facts (the report reads this shape).
+export const aregFact = (r, when, sid) => ({ when, land: r.land || {}, fields: r.fields || {}, ...pdfLink("areg", r, sid) });
 export const fmbFact = (r, when) => ({ when, pdf_url: r.pdf_url });
-export const pattaFact = (r, when) => ({
+export const pattaFact = (r, when, sid) => ({
   when,
   source: "eservices",
   fields: mergedFields(r),
   rows: r.rows || [],
   surveys: r.summary?.surveys || [],
+  ...pdfLink("patta", r, sid),
 });
 
 /**
@@ -97,7 +102,7 @@ const RESTRICTED_FLAGS = ["temple", "water_body", "poramboke", "government", "bu
 export const restrictedLabels = (L) =>
   (L.labels || []).filter((_, i) => RESTRICTED_FLAGS.includes((L.flags || [])[i]));
 
-/** "temple: a, b · road: c" (legacy "Words found") */
+/** "temple: a, b · road: c" ("Words found") */
 export const wordsText = (L) =>
   Object.entries(L.words || {})
     .map(([k, v]) => `${k}: ${[].concat(v).join(", ")}`)

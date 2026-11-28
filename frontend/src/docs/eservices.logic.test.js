@@ -138,6 +138,12 @@ describe("facts shapes", () => {
     expect(aregFact({}, "T")).toEqual({ when: "T", land: {}, fields: {} });
     expect(fmbFact(r, "T")).toEqual({ when: "T", pdf_url: "/f.pdf" });
   });
+  it("patta / areg keep the portal PDF link when there is one", () => {
+    expect(pattaFact({ pdf_available: true }, "T", "ab-12").pdf_url).toBe("/api/docs/patta/download/ab-12");
+    expect(aregFact({ pdf_available: true }, "T", "ab-12").pdf_url).toBe("/api/docs/areg/download/ab-12");
+    expect(pattaFact({ pdf_available: false }, "T", "ab-12")).not.toHaveProperty("pdf_url");
+    expect(pattaFact({ pdf_available: true }, "T")).not.toHaveProperty("pdf_url");
+  });
   it("tslr fills patta / areg only when missing", () => {
     const r2 = { ...r, picked: { ward_no: "3" } };
     const a = tslrFacts(r2, {}, "T");

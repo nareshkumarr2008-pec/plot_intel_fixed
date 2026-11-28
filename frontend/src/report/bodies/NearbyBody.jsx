@@ -1,4 +1,5 @@
-import { kmTxt, NEAR_ORDER } from "../logic.js";
+import { NEAR_ORDER } from "../logic.js";
+import { distanceText } from "../logic/distanceText.js";
 import { Kv } from "./ui/Kv.jsx";
 import { NotChecked } from "./ui/NotChecked.jsx";
 import { Src } from "./ui/Src.jsx";
@@ -9,11 +10,11 @@ export function NearbyBody({ p }) {
   const N = p.nearby;
   if (!N || N.status === "not_loaded")
     return (
-      <NotChecked what="nearby places – the OpenStreetMap layer is not loaded on this server (tools/build_osm_layers.py nearby)" />
+      <NotChecked what="the OpenStreetMap places layer is not available for this area" />
     );
   const rows = NEAR_ORDER.filter((c) => N.places[c]).map((c) => [
     s(N.places[c].label),
-    br(N.places[c].items.map((i) => `${kmTxt(i.km)}${i.name ? " · " + i.name : ""}`)),
+    br(N.places[c].items.map((i) => `${distanceText(i.km * 1000)}${i.name ? " · " + i.name : ""}`)),
   ]);
   return (
     <>

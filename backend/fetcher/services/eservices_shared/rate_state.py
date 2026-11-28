@@ -1,13 +1,11 @@
-"""Rate-limit / diagnostics state shared by be_gentle, diag_summary and rate_limited."""
+"""Per-browser-context HTTP 429 counts and diagnostics, shared by be_gentle, diag_summary and rate_limited."""
 import os
 
-
-# eservices.tn.gov.in rate-limits by IP (HTTP 429 "Too Many Requests", confirmed live): once
-# limited it serves an error page instead of landform.js, so the dropdowns never fill.
-RATE_LIMIT_MSG = ("eservices.tn.gov.in is refusing requests from this internet connection right now "
-                  "(HTTP 429 – too many requests). Wait 30–60 minutes and try again.")
-_rate_hits: dict[int, int] = {}
-
+from .constants import RATE_LIMIT_MSG
 
 BLOCK_TYPES = tuple(t for t in os.environ.get("ESERVICES_BLOCK", "").replace(" ", "").split(",") if t)
-_diag: dict = {}
+DIAG_LIMIT = 40
+_rate_hits: dict[int, int] = {}
+_diag: dict[int, list[str]] = {}
+
+__all__ = ["BLOCK_TYPES", "DIAG_LIMIT", "RATE_LIMIT_MSG", "_diag", "_rate_hits"]

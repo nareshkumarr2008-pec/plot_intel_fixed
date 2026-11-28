@@ -2,54 +2,24 @@
 // Props: loginOnly (just log in, from the badge), forReport (a step of the land report run).
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api.js";
+import { fmtWhen } from "../lib/format.js";
 import { useStore } from "../store/useStore.js";
 import { Modal, useDocStatus, DocStatus } from "./Modal.jsx";
-import { ParcelLine, ReportButton, checkFetcher, rememberSub, subFor } from "./shared.jsx";
+import { ParcelLine, ReportButton, RunBanner, checkFetcher, rememberSub, subFor } from "./shared.jsx";
 import { advance, stepLabel } from "./chain.js";
+import { useLifetime } from "./useLifetime.js";
 import { tngisFacts } from "./tngisLogic.js";
 import { TngisResult } from "./resultViews.jsx";
+import CaptchaForm from "./parts/CaptchaForm.jsx";
+import StatusBox from "./parts/StatusBox.jsx";
 
 const setBadge = (on) => useStore.getState().setTngis({ configured: true, loggedIn: on });
 
-/** a fact patch -> the plot's facts, then the sub-division the GI Viewer found (legacy saveTngis) */
+/** save what the GI Viewer read, and the sub-division it found */
 function saveTngis(p, r) {
   const { setFact } = useStore.getState();
   setFact(p, tngisFacts(r));
   rememberSub(p, (r.info || {}).subdiv);
-}
-
-function CaptchaForm({ img, onNew, onGo }) {
-  const [txt, setTxt] = useState("");
-  return (
-    <div className="drow">
-      <img src={img} alt="captcha" style={{ height: 44, border: "1px solid var(--line)", background: "#fff" }} />{" "}
-      <a
-        href="#"
-        className="dhint"
-        onClick={(ev) => {
-          ev.preventDefault();
-          onNew();
-        }}
-      >
-        new captcha
-      </a>{" "}
-      <label>
-        GI Viewer captcha
-        <input
-          autoFocus
-          autoComplete="off"
-          maxLength={10}
-          style={{ width: 130 }}
-          value={txt}
-          onChange={(e) => setTxt(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && onGo(txt)}
-        />
-      </label>{" "}
-      <button type="button" className="dbtn" onClick={() => onGo(txt)}>
-        Log in
-      </button>
-    </div>
-  );
 }
 
 export default function TngisDialog({ loginOnly = false, forReport = false }) {
@@ -62,24 +32,14 @@ export default function TngisDialog({ loginOnly = false, forReport = false }) {
   const [failed, setFailed] = useState(false); // lookup threw: offer the eservices / upload fallbacks
   const [nextMsg, setNextMsg] = useState(false);
 
-  const alive = useRef(false);
-  const timers = useRef([]);
+  const { mounted: alive, later } = useLifetime();
   const capN = useRef(0);
   const started = useRef(false);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-      timers.current.forEach(clearTimeout);
-      timers.current = [];
-    };
-  }, []);
-  const later = (fn, ms) => timers.current.push(setTimeout(fn, ms));
   const showCap = (img) => setCap({ img, n: ++capN.current });
   const inChain = () => !!useStore.getState().chain;
 
   const lookup = async () => {
-    st.busy("Opening this plot in the GI Viewer and reading Patta, FMB and guideline value… (about 30 s)");
+    st.busy("Opening this plot in the GI Viewer and reading the Patta, FMB and guideline value. This takes about 30 seconds.");
     try {
       const r = await api("/api/docs/tngis/lookup", {
         survey_no: p.survey_no,
@@ -96,10 +56,10 @@ export default function TngisDialog({ loginOnly = false, forReport = false }) {
         if (r.message) st.err(r.message);
         return login();
       }
-      saveTngis(p, r); // keep what was read even if the dialog was closed meanwhile
+      saveTngis(p, r); // kept even when the dialog was closed meanwhile
       if (!alive.current) return;
       setResult(r);
-      st.ok(`Read from TNGIS GI Viewer · ${new Date().toLocaleString()}`);
+      st.ok(`Read from the TNGIS GI Viewer · ${fmtWhen()}`);
       if (forReport && inChain()) {
         setNextMsg(true);
         later(() => advance(), 1200);
@@ -181,7 +141,9 @@ export default function TngisDialog({ loginOnly = false, forReport = false }) {
         const s = await api("/api/docs/tngis/status");
         if (!alive.current) return;
         if (!s.configured)
-          return st.err("Add GIS_MOBILE and GIS_PASSWORD (your GI Viewer login) to fetcher/.env and restart the fetcher.");
+          return st.err(
+            "The GI Viewer login is not set up. Add GIS_MOBILE and GIS_PASSWORD to fetcher/.env and restart the document service.",
+          );
         if (s.logged_in && !loginOnly) lookup();
         else login();
       } catch (e) {
@@ -193,10 +155,6 @@ export default function TngisDialog({ loginOnly = false, forReport = false }) {
 
   if (!p && !loginOnly) return null;
 
-  const skip = (ev) => {
-    ev.preventDefault();
-    advance();
-  };
   const toEservices = () => {
     const s = useStore.getState();
     s.closeDialog();
@@ -215,29 +173,39 @@ export default function TngisDialog({ loginOnly = false, forReport = false }) {
     >
       {p && <ParcelLine p={p} />}
       {forReport && (
-        <div className="rprun">
-          <b>{label} · TNGIS GI Viewer</b> Log in once (captcha); the Patta, FMB and ULPIN are read without an OTP.{" "}
-          <a href="#" id="xSkip" onClick={skip}>
-            Skip this step
-          </a>
-        </div>
+        <RunBanner label={`${label} · TNGIS GI Viewer`} onSkip={advance}>
+          Log in once with the captcha. The Patta, FMB and ULPIN are then read without an OTP.
+        </RunBanner>
       )}
       <div className="dhint">
-        Uses your Tamil Nilam – GI Viewer account (set GIS_MOBILE and GIS_PASSWORD in fetcher/.env). One login works for
+        Uses your Tamil Nilam GI Viewer account (GIS_MOBILE and GIS_PASSWORD in fetcher/.env). One login works for
         many plots.
       </div>
-      <div id="gCap">{cap && <CaptchaForm key={cap.n} img={cap.img} onNew={onNew} onGo={onGo} />}</div>
+      <div id="gCap">
+        {cap && (
+          <CaptchaForm
+            key={cap.n}
+            img={cap.img}
+            label="GI Viewer captcha"
+            maxLength={10}
+            width={130}
+            submitText="Log in"
+            onNew={onNew}
+            onGo={onGo}
+          />
+        )}
+      </div>
       {nextMsg ? (
-        <div id="docStatus" className="dstatus">
-          <span className="dok">TNGIS done. Next step…</span>
-        </div>
+        <StatusBox>
+          <span className="dok">TNGIS GI Viewer done. Opening the next step…</span>
+        </StatusBox>
       ) : (
         <DocStatus status={st} />
       )}
       <div id="xResult">
         {result && (
           <>
-            <TngisResult r={result} />
+            <TngisResult r={result} p={p} />
             <div className="ecbtns">
               <ReportButton />
             </div>
@@ -245,7 +213,7 @@ export default function TngisDialog({ loginOnly = false, forReport = false }) {
         )}
         {failed && (
           <div className="rprun">
-            <b>GI Viewer didn't work for this plot.</b> Use eservices instead (1 OTP), or upload the Patta.
+            <b>The GI Viewer could not read this plot.</b> Fetch the Patta from eservices instead (one OTP), or upload it.
             <div className="ecbtns">
               <button type="button" className="dbtn" id="gFallback" onClick={toEservices}>
                 Patta from eservices (OTP)

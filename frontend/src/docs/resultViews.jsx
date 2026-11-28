@@ -1,15 +1,17 @@
-// Result blocks of the TNGIS / guideline value / Waqf dialogs (were renderTngis, renderGuideline, renderWaqf).
+// Result blocks of the TNGIS GI Viewer, guideline value and Waqf dialogs.
 import { Fragment } from "react";
+import { TONE } from "../lib/status.js";
 import { useStore } from "../store/useStore.js";
+import { docLabel } from "../lib/download.js";
 import { fileUrl } from "./tngisLogic.js";
+import SaveButton from "./parts/SaveButton.jsx";
 
-const openGuidelineDialog = (ev) => {
-  ev.preventDefault();
-  useStore.getState().openDialog("guideline", {});
-};
+const openGuidelineDialog = () => useStore.getState().openDialog("guideline", {});
 
-export function TngisResult({ r }) {
+/** `p` (the plot) names the downloaded files */
+export function TngisResult({ r, p }) {
   const i = r.info || {};
+  const plot = { ...p, subdiv: i.subdiv && i.subdiv !== "-" ? i.subdiv : p?.subdiv };
   const rows = [
     ["ULPIN", i.ulpin],
     ["Survey / sub-division", (i.survey || "") + (i.subdiv ? " / " + i.subdiv : "")],
@@ -34,7 +36,7 @@ export function TngisResult({ r }) {
       {i.survey_mismatch && (
         <div className="dstatus">
           <span className="derr">
-            The GI Viewer opened survey {i.survey}, not the one on our map. Check you have the right plot.
+            The GI Viewer opened survey {i.survey}, not the one on the map. Check that this is the right plot.
           </span>
         </div>
       )}
@@ -72,9 +74,9 @@ export function TngisResult({ r }) {
         r.guideline_error && (
           <div className="dhint">
             Guideline value: {r.guideline_error}{" "}
-            <a href="#" onClick={openGuidelineDialog}>
+            <button type="button" className="linkbtn" onClick={openGuidelineDialog}>
               Get it from tnreginet instead
-            </a>
+            </button>
           </div>
         )
       )}
@@ -86,7 +88,8 @@ export function TngisResult({ r }) {
       {fac.length ? (
         <details open>
           <summary>
-            Nearby government facilities ({fac.length} categories, {fac.reduce((n, [, v]) => n + v.length, 0)} places)
+            Nearby government facilities ({fac.length} {fac.length === 1 ? "category" : "categories"},{" "}
+            {fac.reduce((n, [, v]) => n + v.length, 0)} places)
           </summary>
           <table className="dtab">
             <tbody>
@@ -111,18 +114,23 @@ export function TngisResult({ r }) {
       )}
       <div className="ecbtns">
         {r.patta_view && (
-          <a className="dbtn link" href={fileUrl(r.patta_view)} target="_blank" rel="noreferrer">
-            Patta view
-          </a>
-        )}{" "}
+          <>
+            <SaveButton url={fileUrl(r.patta_view)} label={docLabel("Patta", plot)}>
+              Download Patta / Chitta
+            </SaveButton>
+            <a className="dbtn link" href={fileUrl(r.patta_view)} target="_blank" rel="noreferrer">
+              Open in new tab
+            </a>
+          </>
+        )}
         {r.fmb && (
-          <a className="dbtn link" href={fileUrl(r.fmb)} target="_blank" rel="noreferrer">
-            FMB sketch
-          </a>
+          <SaveButton url={fileUrl(r.fmb)} label={docLabel("FMB sketch", plot)} className="dbtn link">
+            Download FMB sketch
+          </SaveButton>
         )}
       </div>
       <div className="dhint">
-        Owner details shown for this request only. Confirm against the official extract before acting.
+        Owner details are shown for this request only. Confirm them against the official extract before acting.
       </div>
     </>
   );
@@ -143,7 +151,7 @@ export function GuidelineResult({ r }) {
               {!r.exact_subdiv && (
                 <>
                   {" "}
-                  <small>(closest row – sub-division not listed separately)</small>
+                  <small>(closest row; the sub-division is not listed separately)</small>
                 </>
               )}
             </td>
@@ -227,11 +235,11 @@ function WaqfTable({ list }) {
 }
 
 export function WaqfResult({ r }) {
-  const scope = `${r.institutions_checked} of ${r.institutions_found} Waqf institution(s) in this ${r.scope} checked, ${r.land_rows_read} land entries read`;
+  const scope = `${r.institutions_checked} of ${r.institutions_found} Waqf ${r.institutions_found === 1 ? "institution" : "institutions"} in this ${r.scope} checked, ${r.land_rows_read} land entries read`;
   if (r.status === "waqf")
     return (
       <>
-        <div className="loanbox bad">
+        <div className={`loanbox ${TONE.adverse}`}>
           <b>This survey is listed as Waqf land</b>
           <div className="m">{scope}. Waqf land cannot be sold; confirm with the Waqf Board.</div>
         </div>
@@ -241,19 +249,19 @@ export function WaqfResult({ r }) {
   if (r.status === "check")
     return (
       <>
-        <div className="loanbox">
-          <b>Possible match – check</b>
+        <div className={`loanbox ${TONE.confirm}`}>
+          <b>Possible match: confirm with the Waqf Board</b>
           <div className="m">{scope}.</div>
         </div>
         <WaqfTable list={r.check} />
       </>
     );
   return (
-    <div className="loanbox good">
+    <div className={`loanbox ${TONE.clear}`}>
       <b>Not in the Waqf Lands List</b>
       <div className="m">
         {scope}. No entry for survey {r.searched?.survey_no} in {r.searched?.village}.
-        {r.capped ? " Only the first institutions were checked – the list was long." : ""}
+        {r.capped ? " The list was long, so only the first institutions were checked." : ""}
       </div>
     </div>
   );

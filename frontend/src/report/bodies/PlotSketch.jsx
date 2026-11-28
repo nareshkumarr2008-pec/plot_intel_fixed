@@ -2,8 +2,7 @@ import { useEffect, useState } from "react";
 import { sketchBBox } from "./sketch/sketchBBox.js";
 import { sketchShapes } from "./sketch/sketchShapes.js";
 
-// Renders what the legacy put inside <div id="rSketch">: "Drawing the plot…" until the neighbours are
-// fetched, then the SVG; empty if drawing failed. The page wraps it in the <figure class="sk"> / <div id="rSketch">.
+// "Drawing the plot…" until the neighbouring surveys are fetched, then the SVG; nothing if drawing failed.
 export function PlotSketch({ p }) {
   const [shapes, setShapes] = useState(undefined); // undefined = drawing, null = failed
   useEffect(() => {
@@ -16,13 +15,13 @@ export function PlotSketch({ p }) {
         const { bb } = sketchBBox(p);
         const r = await fetch(`/api/parcels?bbox=${bb.join(",")}`, { signal: ac.signal });
         feats = (await r.json()).features || [];
-      } catch (e) {
-        /* draw the plot alone */
+      } catch {
+        // offline or refused: draw the plot alone
       }
       if (!live) return;
       try {
         setShapes(sketchShapes(p, feats));
-      } catch (e) {
+      } catch {
         setShapes(null);
       }
     })();

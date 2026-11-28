@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 import { useStore } from "../../store/useStore.js";
 import { useDocStatus } from "../Modal.jsx";
-import { useLifetime } from "./useLifetime.js";
+import { useLifetime } from "../useLifetime.js";
 import { useEcFacts } from "./useEcFacts.js";
 import { useEcFinish } from "./useEcFinish.js";
 import { useEcLocation } from "./useEcLocation.js";
@@ -30,8 +30,7 @@ export function useEcFlow({ p, forReport, parcel: parcelProp, facts: factsProp, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const goUpload = (ev) => {
-    ev.preventDefault();
+  const goUpload = () => {
     useStore.getState().closeDialog({ byUser: true });
     useStore.getState().openDialog("upload", {});
   };

@@ -1,15 +1,10 @@
 import { Card } from "../../bodies/ui/Card.jsx";
-import { T } from "../T.jsx";
+import { StatusTag } from "../StatusTag.jsx";
 import { PattaBody } from "./PattaBody.jsx";
 
-export function PattaCard({ p, f }) {
+export function PattaCard({ p, f, c }) {
   return (
-    <Card
-      ic="doc"
-      title="Patta / Chitta"
-      sub="Revenue Department: owner, extent and land type"
-      badge={f.patta ? T("Read", "ok") : T("Not checked", "grey")}
-    >
+    <Card ic="doc" title="Patta and chitta" sub="Revenue Department: owner, extent and land type" badge={<StatusTag c={c} />}>
       <PattaBody p={p} f={f} />
     </Card>
   );

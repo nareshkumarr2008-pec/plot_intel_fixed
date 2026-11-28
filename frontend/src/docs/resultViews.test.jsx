@@ -11,15 +11,19 @@ describe("result views", () => {
           guideline_error: "none",
           facilities: { School: [{ name: "S1", km: 2 }, { name: "S2", km: 3 }], Empty: [] },
           fmb: { file: "f.pdf" },
+          patta_view: { file: "patta_1.png" },
         }}
+        p={{ survey_no: "9", village: "Kovur" }}
       />,
     );
     expect(html).toContain("<th>ULPIN</th><td>U1</td>");
     expect(html).toContain("opened survey 9, not the one");
     expect(html).toContain("&lt;b&gt;x&lt;/b&gt;");
     expect(html).toContain("Get it from tnreginet instead");
-    expect(html).toContain("Nearby government facilities (1 categories, 2 places)");
-    expect(html).toContain("/api/docs/tngis/file/f.pdf");
+    expect(html).toContain("Nearby government facilities (1 category, 2 places)");
+    expect(html).toContain("Download Patta / Chitta");
+    expect(html).toContain('href="/api/docs/tngis/file/patta_1.png"');
+    expect(html).toContain("Download FMB sketch");
   });
   it("GuidelineResult", () => {
     expect(renderToStaticMarkup(<GuidelineResult r={{ status: "x", message: "m" }} />)).toContain("m");

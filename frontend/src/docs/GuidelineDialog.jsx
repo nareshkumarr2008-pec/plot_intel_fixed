@@ -1,29 +1,31 @@
-// Guideline value from tnreginet (no captcha) - used when the TNGIS G-Value is missing. Props: forReport.
+// Guideline value from TNREGINET (no captcha), used when the TNGIS GI Viewer gives none. Props: forReport.
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api.js";
+import { fmtWhen } from "../lib/format.js";
 import { useStore } from "../store/useStore.js";
 import { Modal, useDocStatus, DocStatus } from "./Modal.jsx";
-import { ParcelLine, ReportButton, checkFetcher, subFor } from "./shared.jsx";
+import { ParcelLine, ReportButton, RunBanner, checkFetcher, subFor } from "./shared.jsx";
 import { advance, stepLabel } from "./chain.js";
+import { useLifetime } from "./useLifetime.js";
 import { GuidelineResult } from "./resultViews.jsx";
+
+const guidelineBody = (p, E = {}) => ({
+  survey_no: p.survey_no,
+  sub_division: subFor(p),
+  district: p.district,
+  village: p.village,
+  reg_district: E.reg_district || "",
+  sro: E.sro || "",
+  reg_village: E.reg_village || "",
+});
 
 export default function GuidelineDialog({ forReport = false }) {
   const [p] = useState(() => useStore.getState().parcel);
   const [label] = useState(() => stepLabel(useStore.getState().chain));
   const st = useDocStatus();
   const [result, setResult] = useState(null);
-  const alive = useRef(false);
-  const timers = useRef([]);
+  const { mounted, later } = useLifetime();
   const started = useRef(false);
-
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-      timers.current.forEach(clearTimeout);
-      timers.current = [];
-    };
-  }, []);
 
   useEffect(() => {
     if (started.current) return; // StrictMode runs effects twice in development
@@ -33,30 +35,19 @@ export default function GuidelineDialog({ forReport = false }) {
       return;
     }
     (async () => {
-      const store = useStore.getState();
-      const E = store.getFacts(p).ec || {};
-      st.busy("Reading the guideline value from tnreginet (Registration Department)… (about 30 s)");
+      st.busy("Reading the guideline value from TNREGINET (Registration Department). This takes about 30 seconds.");
       try {
         await checkFetcher();
-        const r = await api("/api/docs/guideline/lookup", {
-          survey_no: p.survey_no,
-          sub_division: subFor(p),
-          district: p.district,
-          village: p.village,
-          reg_district: E.reg_district || "",
-          sro: E.sro || "",
-          reg_village: E.reg_village || "",
-        });
+        const r = await api("/api/docs/guideline/lookup", guidelineBody(p, useStore.getState().getFacts(p).ec));
         useStore.getState().setFact(p, "guideline", { when: new Date().toISOString(), ...r });
-        if (!alive.current) return;
+        if (!mounted.current) return;
         setResult(r);
-        if (r.status === "success") st.ok(`Guideline value from tnreginet · ${new Date().toLocaleString()}`);
-        else st.err(r.message || "No guideline value listed for this survey.");
+        if (r.status === "success") st.ok(`Guideline value from tnreginet.gov.in · ${fmtWhen()}`);
+        else st.err(r.message || "No guideline value is listed for this survey.");
       } catch (e) {
-        if (alive.current) st.err(e.message);
+        if (mounted.current) st.err(e.message);
       }
-      if (!alive.current) return;
-      if (forReport && useStore.getState().chain) timers.current.push(setTimeout(() => advance(), 1500));
+      if (mounted.current && forReport && useStore.getState().chain) later(advance, 1500);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -67,19 +58,9 @@ export default function GuidelineDialog({ forReport = false }) {
     <Modal title="Guideline value" busy={st.isBusy}>
       <ParcelLine p={p} />
       {forReport && (
-        <div className="rprun">
-          <b>{label} · Guideline value</b> From tnreginet – no captcha.{" "}
-          <a
-            href="#"
-            id="xSkip"
-            onClick={(ev) => {
-              ev.preventDefault();
-              advance();
-            }}
-          >
-            Skip this step
-          </a>
-        </div>
+        <RunBanner label={`${label} · Guideline value`} onSkip={advance}>
+          From TNREGINET, no captcha.
+        </RunBanner>
       )}
       <DocStatus status={st} />
       <div id="xResult">

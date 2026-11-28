@@ -1,78 +1,92 @@
-"""PlotChoice demo API (backend).
+"""PlotChoice map API on http://localhost:8000; also serves ../frontend/dist when it has been built.
 
-  python3 server.py            -> http://localhost:8000   (API; also serves ../frontend/dist if it has been built)
+In development run the React app with `npm run dev` in ../frontend (Vite proxies /api here).
 
-The React app lives in ../frontend. In development run it with `npm run dev` (http://localhost:5173);
-Vite proxies /api to this server. For one-port use: `npm run build` in ../frontend, then open this server.
-
-Endpoints
-  GET /api/meta                         source info, district, bbox
+  GET /api/meta                         source, districts, bbox
   GET /api/parcels?bbox=w,s,e,n         survey polygons in view (GeoJSON, capped)
-  GET /api/parcel?lng=..&lat=..         the parcel containing a point (+ neighbours)
-  GET /api/find?village=CODE&survey=NO  look up a survey number in a village
-  GET /api/villages?q=text              village search (name or LGD code)
-  GET /api/roads                        NH centre lines + modelled widening corridors
-  GET|POST /api/docs/{ec,patta,fmb}/... forwarded to your document fetcher (fetcher_bridge.py)
-Static: only ../frontend/dist (the built React app) - never this folder's data or settings files.
+  GET /api/parcel?lng=..&lat=..         the parcel containing a point
+  GET /api/find?village=CODE&survey=NO  a survey number in a village, else its nearest parent survey
+  GET /api/villages?q=text              village search by name, taluk or LGD code
+  GET /api/villagegeo?bbox=..&z=..      village outlines (district outlines when zoomed out)
+  GET /api/tasmac?bbox=..               TASMAC shop points in view
+  GET /api/roads                        NH centre lines and modelled widening corridors
+  GET|POST /api/docs/...                forwarded to the document fetcher (fetcher_bridge.py)
 
-Data: data/parcels.parquet built by tools/build_demo_data.py from the TNGIS
-cadastral snapshot. Swap this file for a PostGIS query when you go to production.
+Only ../frontend/dist is served as static content, never this folder's data or settings.
 """
-import json, math, os, re
-from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
-from urllib.parse import urlparse, parse_qs
+import heapq
+import json
+import math
+import os
+import re
+from functools import lru_cache
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
 import numpy as np
-import pyarrow.parquet as pq
 import shapely
-from shapely.geometry import Point, box, mapping, shape
-from roads import RoadWidening
-from parcel_store import Registry
-from environment import BurialGrounds, Groundwater, Nearby, PowerLines, TasmacShops, WaterBodies
+from shapely.geometry import Point, box
+
+import adjoining
 import fetcher_bridge
+from environment import (BurialGrounds, FloodHazard, Groundwater, MappedZones, Nearby, PowerLines, TasmacShops,
+                         WaterBodies)
+from parcel_store import Registry, Store
+from roads import RoadWidening
+from survey_numbers import survey_lineage
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data")
-DIST = os.path.join(os.path.dirname(HERE), "frontend", "dist")      # built React app (npm run build)
-CORS_ORIGIN = os.environ.get("CORS_ORIGIN", "")                     # only if the frontend is hosted on another origin
+DIST = os.path.join(os.path.dirname(HERE), "frontend", "dist")
+CORS_ORIGIN = os.environ.get("CORS_ORIGIN", "")                     # only when the frontend is on another origin
 SOURCE = "TNGIS cadastral snapshot (via DataMeet / ramSeraph indian_cadastrals) — demo only"
+PARCEL_LIMIT = 9000
+OUTLINE_DISTRICTS = 6
+OUTLINE_FEATURES = 4000
+VILLAGE_RESULTS = 40
+NEIGHBOUR_LIMIT = 20
+POST_LIMIT = 64_000
+UPLOAD_LIMIT = 22_000_000                                           # a 15 MB file as base64
+ZONE_CHECKS = ("railway", "aerodrome", "quarry", "defence")
+DOCS_PATH = re.compile(rf"^/api/docs/({'|'.join(map(re.escape, fetcher_bridge.PREFIX))})/(.+)$")
 
-def load_json(name):
-    """Data files are UTF-8. Files built on Windows by an older build script may be in the
-    Windows code page (cp1252) - read those too instead of failing."""
-    raw = open(os.path.join(DATA, name), "rb").read()
+
+def load_json(name: str):
+    # names.json written by older Windows builds is in cp1252, not UTF-8.
+    with open(os.path.join(DATA, name), "rb") as f:
+        raw = f.read()
     try:
         return json.loads(raw.decode("utf-8"))
     except UnicodeDecodeError:
         return json.loads(raw.decode("cp1252"))
 
 
-REG = Registry(DATA)            # statewide (districts on demand) or single-file mode
+REG = Registry(DATA)
 NAMES = load_json("names.json")
 
 if REG.mode == "single":
-    S0 = REG.single
-    VILLAGES = REG.villages_all.features
-    VILLAGE_PROPS = [f["properties"] for f in VILLAGES]
+    VILLAGE_PROPS = [f["properties"] for f in REG.villages_all.features]
     VILLAGE_TALUK = {}
-    for r in S0.rows:
-        VILLAGE_TALUK.setdefault(r["lgd_village_code"], NAMES["taluk"].get(r["lgd_taluk_code"], ""))
-    VILLAGE_DISTRICT = {f["properties"]["code"]: NAMES["district"].get(f["properties"].get("d"), "") for f in VILLAGES}
+    for _r in REG.single.rows:
+        VILLAGE_TALUK.setdefault(_r["lgd_village_code"], NAMES["taluk"].get(_r["lgd_taluk_code"], ""))
 else:
     VILLAGE_PROPS = REG.village_index
     VILLAGE_TALUK = {v["code"]: v.get("t", "") for v in VILLAGE_PROPS}
-    VILLAGE_DISTRICT = {v["code"]: NAMES["district"].get(v.get("d"), "") for v in VILLAGE_PROPS}
+VILLAGE_DISTRICT = {p["code"]: NAMES["district"].get(p.get("d"), "") for p in VILLAGE_PROPS}
+# Lower-cased search keys, built once instead of on every keystroke.
+VILLAGE_KEYS = [(p["name"].lower(), p["code"].lower(), VILLAGE_TALUK.get(p["code"], "").lower(), p)
+                for p in VILLAGE_PROPS]
 
 
-def _district_extents():
-    """bbox per district from its village outlines, ignoring stray mis-coded villages far away."""
-    groups = {}
+def _district_extents() -> list[dict]:
+    """Single mode: a bbox per district from its village centres, ignoring stray mis-coded villages far away."""
+    groups: dict[str, list[tuple[float, float]]] = {}
     for p in VILLAGE_PROPS:
         if p.get("n", 0) >= 10 and p.get("d"):
             groups.setdefault(p["d"], []).append((p["lng"], p["lat"]))
     out = []
     for code, vs in groups.items():
-        mx = float(np.median([v[0] for v in vs])); my = float(np.median([v[1] for v in vs]))
-        # village centre points (not outlines: an outline can include stray parcels far away)
+        mx, my = float(np.median([v[0] for v in vs])), float(np.median([v[1] for v in vs]))
         near = [v for v in vs if abs(v[0] - mx) < 0.8 and abs(v[1] - my) < 0.8]
         pad = 0.03
         b = [min(x[0] for x in near) - pad, min(x[1] for x in near) - pad,
@@ -83,40 +97,51 @@ def _district_extents():
 
 
 DISTRICTS = REG.districts if REG.mode == "statewide" else _district_extents()
-TOTAL_BOUNDS = REG.total_bounds
 print(f"{REG.total_parcels:,} parcels, {len(VILLAGE_PROPS):,} villages ({REG.mode} mode)")
-# national highways + modelled corridors for the map layer (no plots needed)
 ROADS = RoadWidening(DATA, [], [], shapely.STRtree([]))
-REG.shared_roads = ROADS                     # districts reuse these corridors instead of rebuilding them
+REG.shared_roads = ROADS
 print(f"Road widening: {len(ROADS.lines_m)} national highways")
 WATER = WaterBodies(DATA)
 GW = Groundwater(DATA)
 BURIAL = BurialGrounds(DATA)
 POWER = PowerLines(DATA)
 NEARBY = Nearby(DATA)
-print(f"Nearby places: {NEARBY.stats()}")
 TASMAC = TasmacShops(DATA)
+ZONES = MappedZones(DATA)
+FLOOD = FloodHazard(DATA)
+print(f"Nearby places: {NEARBY.stats()}")
 print(f"Water bodies: {WATER.stats()} · Groundwater: {GW.stats()} · Burial grounds: {BURIAL.stats()} · Power: {POWER.stats()}")
 print(f"TASMAC shops: {TASMAC.stats()}")
+print(f"OSM zones: {ZONES.stats()} · Flood hazard: {FLOOD.stats()}")
 
 
-def area_m2(g):
-    lat = g.centroid.y
-    return g.area * (111320.0 ** 2) * math.cos(math.radians(lat))
+def area_m2(g) -> float:
+    return g.area * (111320.0 ** 2) * math.cos(math.radians(g.centroid.y))
 
 
-def round_geom(g):
-    return json.loads(json.dumps(mapping(g)), parse_float=lambda x: round(float(x), 6))
+def _round6(x: str) -> float:
+    return round(float(x), 6)
 
 
-def info(st, i, lng=None, lat=None):
+def round_geoms(geoms) -> list[dict]:
+    """GeoJSON geometries with coordinates rounded to 6 decimals (about 0.1 m), converted in one batch."""
+    if not len(geoms):
+        return []
+    return json.loads("[" + ",".join(shapely.to_geojson(geoms)) + "]", parse_float=_round6)
+
+
+def round_geom(g) -> dict:
+    return round_geoms([g])[0]
+
+
+def info(st: Store, i: int) -> dict:
     r, g = st.rows[i], st.geoms[i]
     c = g.centroid
     district = NAMES["district"].get(r["lgd_district_code"], r["lgd_district_code"])
-    neigh = st.tree.query(g, predicate="touches")
-    neighbours = sorted({st.rows[j]["survey_number"] for j in neigh if j != i
-                         and st.rows[j]["lgd_village_code"] == r["lgd_village_code"]},
-                        key=lambda s: (len(s), s))
+    named = [(st.rows[j]["survey_number"], st.geoms[j]) for j in st.tree.query(g, predicate="touches")
+             if j != i and st.rows[j]["lgd_village_code"] == r["lgd_village_code"]]
+    neighbours = sorted({n for n, _ in named}, key=lambda s: (len(s), s))[:NEIGHBOUR_LIMIT]
+    kept = set(neighbours)
     return {
         "id": st.gid(i),
         "district": district,
@@ -124,12 +149,13 @@ def info(st, i, lng=None, lat=None):
         "village": NAMES["village"].get(r["lgd_village_code"]) or f"Unknown (code {r['lgd_village_code']})",
         "lgd_district": r["lgd_district_code"], "lgd_taluk": r["lgd_taluk_code"], "lgd": r["lgd_village_code"],
         "survey_no": r["survey_number"], "subdiv": r["sub_division"] or "",
-        # TN revenue codes (same as eservices.tn.gov.in district/taluk/village values, e.g. 22 / 14 / 036)
+        # TN revenue codes, the same values as the eservices.tn.gov.in district / taluk / village lists
         "rev_codes": {"district": r.get("district_code") or "", "taluk": r.get("taluk_code") or "",
                       "village": r.get("village_code") or ""},
         "centroid": [round(c.y, 6), round(c.x, 6)],
         "area_sqm": round(area_m2(g), 1),
-        "neighbours": neighbours[:20],
+        "neighbours": neighbours,
+        "boundaries": adjoining.by_side(g, [x for x in named if x[0] in kept]),
         "road_widening": st.rw.check(i, g),
         "water": WATER.check(g),
         "groundwater": GW.check(c.y, c.x),
@@ -137,11 +163,13 @@ def info(st, i, lng=None, lat=None):
         "power": POWER.check(g),
         "nearby": NEARBY.check(g),
         "tasmac": TASMAC.check(g, district),
+        "flood": FLOOD.check(g),
+        **{name: ZONES.check(g, name) for name in ZONE_CHECKS},
         "geometry": round_geom(g),
     }
 
 
-def parcels_in(bbox, limit=9000):
+def parcels_in(bbox: list[float], limit: int = PARCEL_LIMIT) -> dict:
     feats, truncated = [], False
     for code in REG.codes_for_bbox(bbox)[:REG.max_loaded]:      # never load more districts than fit in memory
         st = REG.store(code)
@@ -151,46 +179,122 @@ def parcels_in(bbox, limit=9000):
         room = limit - len(feats)
         if len(idx) > room:
             idx, truncated = idx[:room], True
+        geoms = round_geoms(st.geoms[idx])
         feats += [{"type": "Feature", "id": st.gid(i),
-                   "properties": {"s": st.rows[i]["survey_number"], "v": st.rows[i]["lgd_village_code"], "rw": st.rw.flag(int(i))},
-                   "geometry": round_geom(st.geoms[i])} for i in idx]
+                   "properties": {"s": st.rows[i]["survey_number"], "v": st.rows[i]["lgd_village_code"],
+                                  "rw": st.rw.flag(int(i))},
+                   "geometry": geom} for i, geom in zip(idx, geoms)]
         if len(feats) >= limit:
             break
     return {"type": "FeatureCollection", "features": feats, "truncated": truncated}
 
 
-def parcel_at(lng, lat):
+def parcel_at(lng: float, lat: float) -> dict | None:
     pt = Point(lng, lat)
     for code in REG.codes_for_point(lng, lat):
         st = REG.store(code)
         if st is None:
             continue
-        hits = list(st.tree.query(pt, predicate="within")) or list(st.tree.query(pt, predicate="intersects"))
-        if hits:
-            i = min(hits, key=lambda j: st.geoms[j].area)      # smallest if overlaps
-            return info(st, int(i), lng, lat)
+        hits = st.tree.query(pt, predicate="within")
+        if not len(hits):
+            hits = st.tree.query(pt, predicate="intersects")
+        if len(hits):
+            return info(st, int(min(hits, key=lambda j: st.geoms[j].area)))      # smallest of overlapping plots
     return None
 
 
-def find(village, survey):
+def find(village: str, survey: str) -> dict | None:
+    """The survey asked for, else its nearest parent in the snapshot (148/1A2 -> 148/1A, 148/1, 148)."""
     code = "all" if REG.mode == "single" else REG.village_district.get(village)
-    if not code:
+    st = REG.store(code) if code else None
+    if st is None:
         return None
-    st = REG.store(code)
-    ids = st.by_vs.get((village, re.sub(r"\s+", "", survey.upper())), []) if st else []
-    return info(st, ids[0]) if ids else None
+    lineage = survey_lineage(survey)
+    for shown in lineage:
+        ids = st.by_vs.get((village, shown))
+        if ids:
+            return {**info(st, ids[0]), "match": "exact" if shown == lineage[0] else "parent",
+                    "requested": lineage[0], "shown": shown}
+    return None
 
 
-def villages_geo(bbox, zoom):
-    """Village outlines for the view; district outlines when zoomed far out in statewide mode."""
+def villages_geo(bbox: list[float], zoom: float) -> dict:
     if REG.mode == "statewide" and zoom < 9:
         return REG.outlines
     feats = []
-    for code in REG.codes_for_bbox(bbox)[:6]:
+    for code in REG.codes_for_bbox(bbox)[:OUTLINE_DISTRICTS]:
         feats += REG.villages(code).in_bbox(bbox)
-        if len(feats) > 4000:
+        if len(feats) > OUTLINE_FEATURES:
             break
     return {"type": "FeatureCollection", "features": feats}
+
+
+def search_villages(text: str) -> list[dict]:
+    """Villages whose name or taluk contains the text, or whose LGD code equals it; name prefix matches first."""
+    s = text.strip().lower()
+    hits = (k for k in VILLAGE_KEYS if not s or s in k[0] or s == k[1] or s in k[2])
+    top = heapq.nsmallest(VILLAGE_RESULTS, hits, key=lambda k: (s not in k[0], not k[0].startswith(s), k[3]["name"]))
+    return [{**p, "taluk": VILLAGE_TALUK.get(p["code"], ""), "district": VILLAGE_DISTRICT.get(p["code"], "")}
+            for *_, p in top]
+
+
+@lru_cache(maxsize=1)
+def roads_body() -> bytes:
+    """The /api/roads response (about 4 MB), static for the life of the process, encoded once."""
+    return json.dumps({"highways": {"type": "FeatureCollection", "features": ROADS.highways},
+                       "corridors": ROADS.corridor_fc, "stats": ROADS.stats()},
+                      ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def meta() -> dict:
+    return {"source": SOURCE, "district": [d["name"] for d in DISTRICTS], "districts": DISTRICTS,
+            "bbox": REG.total_bounds, "parcels": REG.total_parcels, "villages": len(VILLAGE_PROPS),
+            "mode": REG.mode, "loaded": REG.loaded_codes()}
+
+
+class BadRequest(ValueError):
+    pass
+
+
+def _number(q: dict, name: str, default: float | None = None) -> float:
+    if name not in q and default is not None:
+        return default
+    try:
+        x = float(q[name])
+    except ValueError:
+        raise BadRequest(f"parameter '{name}' must be a number.") from None
+    if not math.isfinite(x):
+        raise BadRequest(f"parameter '{name}' must be a finite number.")
+    return x
+
+
+def _bbox(q: dict) -> list[float]:
+    try:
+        b = [float(x) for x in q["bbox"].split(",")]
+    except ValueError:
+        b = []
+    if len(b) != 4 or not all(map(math.isfinite, b)):
+        raise BadRequest("parameter 'bbox' must be four numbers: west,south,east,north.")
+    return b
+
+
+ROUTES = {
+    "/api/meta": lambda q: meta(),
+    "/api/villagegeo": lambda q: villages_geo(_bbox(q), _number(q, "z", 12.0)),
+    "/api/parcels": lambda q: parcels_in(_bbox(q)),
+    "/api/tasmac": lambda q: TASMAC.in_bbox(_bbox(q)),
+    "/api/parcel": lambda q: parcel_at(_number(q, "lng"), _number(q, "lat")),
+    "/api/find": lambda q: find(q.get("village", ""), q.get("survey", "")),
+    "/api/villages": lambda q: search_villages(q.get("q", "")),
+}
+
+
+def bad_request_detail(e: Exception) -> str:
+    if isinstance(e, KeyError):
+        return f"Bad request: missing parameter {e}."
+    if isinstance(e, BadRequest):
+        return f"Bad request: {e}"
+    return "Bad request: invalid parameter value."
 
 
 class H(SimpleHTTPRequestHandler):
@@ -198,7 +302,7 @@ class H(SimpleHTTPRequestHandler):
         super().__init__(*a, directory=DIST, **k)
 
     def end_headers(self):
-        # Let the browser re-check the built app on every load (a rebuilt frontend must show up at once).
+        # A rebuilt frontend must show up on the next load.
         if not self.path.startswith("/api/"):
             self.send_header("Cache-Control", "no-cache")
         if CORS_ORIGIN:
@@ -215,78 +319,60 @@ class H(SimpleHTTPRequestHandler):
         if "/api/" in str(args[0] if args else ""):
             super().log_message(fmt, *args)
 
-    def send_json(self, obj, code=200):
-        body = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode()
+    def send_json(self, obj, code=200, cache=None, body=None):
+        if body is None:
+            body = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        if cache:
+            self.send_header("Cache-Control", cache)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
     def _docs(self, method, body=None):
-        """/api/docs/... -> document fetcher (EC, Patta). Returns True if handled."""
+        """Forward /api/docs/... to the document fetcher; True if the path was handled."""
         u = urlparse(self.path)
         if u.path == "/api/docs/status":
-            self.send_json(fetcher_bridge.status()); return True
-        m = re.match(r"^/api/docs/(ec|patta|fmb|report|upload|areg|tslr|waqf|tngis|guideline)/(.+)$", u.path)
+            self.send_json(fetcher_bridge.status())
+            return True
+        m = DOCS_PATH.match(u.path)
         if not m:
             return False
         return fetcher_bridge.handle(self, method, m.group(1), m.group(2), u.query, body)
 
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
-        limit = 22_000_000 if self.path.startswith("/api/docs/upload/") else 64_000   # uploads: ~15 MB file as base64
+        limit = UPLOAD_LIMIT if self.path.startswith("/api/docs/upload/") else POST_LIMIT
         if n > limit:
-            return self.send_json({"detail": "request too large"}, 413)
+            return self.send_json({"detail": "Request body too large."}, 413)
         body = self.rfile.read(n) if n else b"{}"
         if not self._docs("POST", body):
-            self.send_json({"detail": "not found"}, 404)
+            self.send_json({"detail": "Not found."}, 404)
 
     def do_GET(self):
         if self.path.startswith("/api/docs/"):
             if not self._docs("GET"):
-                self.send_json({"detail": "not found"}, 404)
+                self.send_json({"detail": "Not found."}, 404)
             return
         u = urlparse(self.path)
+        if u.path == "/api/roads":
+            return self.send_json(None, cache="public, max-age=3600", body=roads_body())
+        route = ROUTES.get(u.path)
+        if route is None:
+            return self._static()
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         try:
-            if u.path == "/api/meta":
-                return self.send_json({"source": SOURCE, "district": [d["name"] for d in DISTRICTS], "districts": DISTRICTS,
-                                       "bbox": TOTAL_BOUNDS, "parcels": REG.total_parcels, "villages": len(VILLAGE_PROPS),
-                                       "mode": REG.mode, "loaded": REG.loaded_codes()})
-            if u.path == "/api/roads":
-                return self.send_json({"highways": {"type": "FeatureCollection", "features": ROADS.highways},
-                                       "corridors": ROADS.corridor_fc, "stats": ROADS.stats()})
-            if u.path == "/api/villagegeo":
-                b = [float(x) for x in q["bbox"].split(",")]
-                return self.send_json(villages_geo(b, float(q.get("z", 12))))
-            if u.path == "/api/parcels":
-                b = [float(x) for x in q["bbox"].split(",")]
-                return self.send_json(parcels_in(b))
-            if u.path == "/api/tasmac":                    # TASMAC shop points in view, for the map layer
-                b = [float(x) for x in q["bbox"].split(",")]
-                return self.send_json(TASMAC.in_bbox(b))
-            if u.path == "/api/parcel":
-                return self.send_json(parcel_at(float(q["lng"]), float(q["lat"])))
-            if u.path == "/api/find":
-                return self.send_json(find(q.get("village", ""), q.get("survey", "")))
-            if u.path == "/api/villages":
-                s = q.get("q", "").strip().lower()
-                out = [p for p in VILLAGE_PROPS
-                       if not s or s in p["name"].lower() or s == p["code"].lower()
-                       or s in VILLAGE_TALUK.get(p["code"], "").lower()]           # taluk name finds its villages too
-                out.sort(key=lambda p: (s not in p["name"].lower(), not p["name"].lower().startswith(s), p["name"]))
-                return self.send_json([{**p, "taluk": VILLAGE_TALUK.get(p["code"], ""),
-                                        "district": VILLAGE_DISTRICT.get(p["code"], "")} for p in out[:40]])
+            result = route(q)
         except (KeyError, ValueError) as e:
-            return self.send_json({"error": f"bad request: {e}"}, 400)
-        return self._static()
+            return self.send_json({"detail": bad_request_detail(e)}, 400)
+        return self.send_json(result)
 
     def _static(self):
-        """Serve the built React app; unknown paths fall back to index.html (client-side app)."""
+        """The built React app; unknown paths fall back to index.html for client-side routes."""
         if not os.path.isfile(os.path.join(DIST, "index.html")):
-            return self.send_json({"detail": "API only: the frontend is not built. Run `npm run dev` in frontend/ "
-                                             "(http://localhost:5173) or `npm run build` there."}, 404)
+            return self.send_json({"detail": "API only: the frontend is not built. Run `npm run build` in frontend/, "
+                                             "or `npm run dev` there and open http://localhost:5173."}, 404)
         if not os.path.isfile(self.translate_path(urlparse(self.path).path)):
             self.path = "/index.html"
         return super().do_GET()

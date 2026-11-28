@@ -1,12 +1,18 @@
-import { dmy } from "./dmy.js";
+import { dmy } from "./dates.js";
+import { areaUnits } from "./plot.js";
 import { years } from "./years.js";
 import { gvFacts } from "./gvFacts.js";
 import { ownership } from "./ownership.js";
+import { NOT_CHECKED } from "./checkStatus.js";
+import { notCovered } from "./checks.js";
 
+/** The facts sent to the summary service: records, check statuses, verdict and score, without owner names. */
 export function factsForAI(p, f, sc) {
   const L = f.loans,
     ec = f.ec,
-    rw = p.road_widening || {};
+    rw = p.road_widening || {},
+    gv = gvFacts(f),
+    area = areaUnits(p);
   const count = {};
   (L?.entries || []).forEach((e) => (count[e.kind || "other"] = (count[e.kind || "other"] || 0) + 1));
   return {
@@ -19,8 +25,8 @@ export function factsForAI(p, f, sc) {
       ...(p.geometry
         ? {
             area_sq_m: Math.round(p.area_sqm),
-            area_sq_ft: Math.round(p.area_sqm * 10.7639),
-            area_acres: +(p.area_sqm / 4046.86).toFixed(2),
+            area_sq_ft: Math.round(area.sqft),
+            area_acres: +area.acres.toFixed(2),
             neighbouring_surveys: p.neighbours,
             boundary_source: "TNGIS digital cadastral map",
           }
@@ -139,9 +145,7 @@ export function factsForAI(p, f, sc) {
             })),
           }
         : { status: p.groundwater?.status || "not checked" },
-    guideline_value: gvFacts(f)
-      ? { text: gvFacts(f).text, classification: gvFacts(f).cls || "", from: gvFacts(f).from }
-      : { checked: false },
+    guideline_value: gv ? { text: gv.text, classification: gv.cls || "", from: gv.from } : { checked: false },
     waqf: f.waqf
       ? {
           status: f.waqf.status,
@@ -168,11 +172,11 @@ export function factsForAI(p, f, sc) {
       };
     })(),
     not_checked_by_this_tool: [
-      "court cases",
-      "land use / zoning approvals",
-      ...(f.areg ? ["waqf land register"] : ["government / temple / waqf land registers"]),
-      "guideline value",
+      ...sc.checks.filter((c) => c.status === NOT_CHECKED).map((c) => c.label),
+      ...notCovered(sc.checks).map((n) => n.label),
     ],
+    checks: sc.checks.map(({ id, label, status, severity, factFinding }) => ({ id, label, status, severity, finding: factFinding })),
+    verdict: { label: sc.verdict.label, reasons: sc.verdict.factReasons },
     risk_score: {
       total: sc.total,
       level: sc.level,

@@ -1,6 +1,5 @@
 """AI_PROMPT: instruction sent to the AI readers."""
 
-
 AI_PROMPT = """You are reading the text of a Tamil Nadu Encumbrance Certificate (EC) from tnreginet.gov.in.
 The text may be in English and/or Tamil, and table columns may be jumbled.
 List EVERY registered document in it. Reply with JSON only, in this shape:

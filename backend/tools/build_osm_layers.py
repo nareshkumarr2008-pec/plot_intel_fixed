@@ -7,9 +7,7 @@
                                                 # stations, airports, IT parks, rail & metro lines,
                                                 # industrial areas, landfills  (+ NH intersections)
 
-Writes data/burial_grounds.geojson, data/power_lines.geojson, data/amenities.geojson.
-
-Writes data/burial_grounds.geojson and data/power_lines.geojson. Restart the map server after.
+Writes data/burial_grounds.geojson, data/power_lines.geojson and data/amenities.geojson. Restart the map server after.
 Source: OpenStreetMap contributors (ODbL). Coverage is good for big cemeteries and transmission
 lines, weaker for small village burial grounds and 11 kV lines – the A-Register is the official
 record for burial grounds (மயானம் / சுடுகாடு).
@@ -18,10 +16,9 @@ import json, os, sys
 
 import shapely
 from shapely.geometry import LineString, Point, Polygon, mapping
-from shapely.ops import unary_union
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from build_water import DATA, district_boxes, overpass_query   # noqa: E402
+from build_water import DATA, GEOMETRY_ERRORS, district_boxes, overpass_query, relation_outline   # noqa: E402
 
 NEARBY_QUERY = """
   nwr["amenity"="school"]({bb});
@@ -81,11 +78,8 @@ def features(layer, elements):
                 elif len(pts) > 1:
                     g = LineString(pts)
             elif el["type"] == "relation":
-                outers = [Polygon([(p["lon"], p["lat"]) for p in m["geometry"]]) for m in el.get("members", [])
-                          if m.get("role") == "outer" and len(m.get("geometry", [])) >= 4
-                          and m["geometry"][0] == m["geometry"][-1]]
-                g = unary_union(outers) if outers else None
-        except Exception:
+                g = relation_outline(el)
+        except GEOMETRY_ERRORS:
             g = None
         if g is None or g.is_empty:
             continue
@@ -164,13 +158,10 @@ def nearby_features(elements):
                 elif pts:
                     g = Point(pts[0])
             elif el["type"] == "relation":
-                outers = [Polygon([(p["lon"], p["lat"]) for p in m["geometry"]]) for m in el.get("members", [])
-                          if m.get("role") == "outer" and len(m.get("geometry", [])) >= 4
-                          and m["geometry"][0] == m["geometry"][-1]]
-                g = unary_union(outers) if outers else None
+                g = relation_outline(el)
                 if g is not None and cat not in AREA_CATS:
                     g = g.representative_point()
-        except Exception:
+        except GEOMETRY_ERRORS:
             g = None
         if g is None or g.is_empty:
             continue

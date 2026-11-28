@@ -1,9 +1,6 @@
-"""Document fetcher for the PlotChoice map: Patta/Chitta, FMB sketch and EC.
+"""Document fetcher for the PlotChoice map (python -m uvicorn main:app --port 8001).
 
-  python -m uvicorn main:app --port 8001
-
-Drives a real Chromium (Playwright) on the government portals. The user does the one
-human step: OTP (eservices.tn.gov.in – Patta, FMB) or captcha (tnreginet.gov.in – EC).
+Drives Chromium (Playwright) on the government portals; the person types each OTP or captcha.
 """
 from fastapi import FastAPI
 
@@ -18,18 +15,19 @@ from routes.tslr_routes import router as tslr_router
 from routes.waqf_routes import router as waqf_router
 from routes.tngis_routes import router as tngis_router
 from routes.guideline_routes import router as guideline_router
+from routes.ecourts_routes import router as ecourts_router
 
 app = FastAPI(title="PlotChoice Document Fetcher", version="1.0.0")
 
 
 @app.on_event("startup")
 async def _start_session_reaper():
-    session_store.start_reaper()      # closes abandoned searches, deletes old PDFs
+    session_store.start_reaper()
 
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "services": ["view-patta", "fmb", "ec", "a-register", "tslr", "waqf", "tngis", "guideline"]}
+    return {"status": "ok", "services": ["view-patta", "fmb", "ec", "a-register", "tslr", "waqf", "tngis", "guideline", "ecourts"]}
 
 
 app.include_router(view_patta_router)
@@ -42,3 +40,4 @@ app.include_router(tslr_router)
 app.include_router(waqf_router)
 app.include_router(tngis_router)
 app.include_router(guideline_router)
+app.include_router(ecourts_router)

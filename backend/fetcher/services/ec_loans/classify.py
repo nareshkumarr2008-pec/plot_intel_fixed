@@ -3,6 +3,7 @@ from .words import CLOSE_WORDS, LOAN_WORDS, OTHER_WORDS
 
 
 def classify(nature: str) -> str:
+    """'loan', 'loan closed', another document kind, or 'other' for a nature-of-document text."""
     n = (nature or "").lower()
     if any(w in n for w in CLOSE_WORDS):
         return "loan closed"          # check before LOAN_WORDS: "mortgage receipt"

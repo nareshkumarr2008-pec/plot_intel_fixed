@@ -7,7 +7,7 @@ export function GwBody({ p }) {
   const G = p.groundwater;
   if (!G || G.status === "not_loaded")
     return (
-      <NotChecked what="groundwater – the CGWB well data is not loaded on this server (tools/build_groundwater.py)" />
+      <NotChecked what="the CGWB well data is not available for this area" />
     );
   if (G.status !== "ok") return <Src>{s(G.note || "No well nearby")}</Src>;
   return (

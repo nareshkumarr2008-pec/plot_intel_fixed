@@ -1,7 +1,5 @@
-// Upload an EC or Patta (legacy openUpload / applyUpload / chooseVillage / docOnlyReport).
-// Opened from the plot panel (plot already chosen) or the top bar (props.fromHeader: no plot yet - the village
-// and survey are read from the document and the plot is found on the map).
-// The flow (and the hand-over to the EC dialog) is in ./upload/useUploadFlow.js.
+// Upload an EC or Patta. From the plot panel the plot is known; from the header (fromHeader) the village and
+// survey are read from the document and the plot is found on the map. The flow is in ./upload/useUploadFlow.js.
 import { Modal, DocStatus } from "./Modal.jsx";
 import { ParcelLine } from "./shared.jsx";
 import StatusBox from "./parts/StatusBox.jsx";
@@ -21,13 +19,13 @@ export default function UploadDialog({ fromHeader = false }) {
         <ParcelLine p={p0} />
       ) : (
         <div className="dparcel">
-          No plot selected. PlotChoice will read the village and survey number from the document and find the plot
-          on the map.
+          No plot is selected. The village and survey number are read from the document and the plot is found on the
+          map.
         </div>
       )}
       <p className="dhint">
-        Upload the EC PDF (from tnreginet.gov.in) or the Patta (from eservices.tn.gov.in). PlotChoice reads it,
-        finds loans in an EC, checks the survey number, and prepares the land report with an AI summary.
+        Upload the EC PDF from tnreginet.gov.in or the Patta from eservices.tn.gov.in. The document is read, an EC is
+        checked for loans, the survey number is compared with the plot, and the land report is prepared.
       </p>
       <KindRadios kind={u.kind} setKind={u.setKind} />
       <DocDropZone onPick={u.pick} />

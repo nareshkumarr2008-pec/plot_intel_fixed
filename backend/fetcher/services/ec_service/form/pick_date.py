@@ -16,9 +16,7 @@ def _pick_date(page, field_selector: str, target_date: date) -> None:
     page.keyboard.press("Escape")
 
     if date_str not in box.input_value():
-        # This portal's calendar widget sometimes treats Escape as CANCEL
-        # (reverting the just-typed value) rather than just closing the
-        # popup - retry once, committing with Tab instead, before giving up.
+        # The calendar widget sometimes treats Escape as cancel; retry once committing with Tab.
         box.click()
         box.fill(date_str)
         page.keyboard.press("Tab")
@@ -26,7 +24,7 @@ def _pick_date(page, field_selector: str, target_date: date) -> None:
     actual_value = box.input_value()
     if date_str not in actual_value:
         raise FetchError(
-            f"TNREGINET did not accept '{date_str}' in field '{field_selector}' "
-            f"(it shows '{actual_value}' instead). Please try the search again.",
+            f"tnreginet.gov.in did not accept '{date_str}' in field '{field_selector}' "
+            f"(it shows '{actual_value}'). Try the search again.",
             502,
         )

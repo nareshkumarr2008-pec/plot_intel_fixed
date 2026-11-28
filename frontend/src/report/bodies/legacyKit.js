@@ -1,6 +1,6 @@
-// Shared test helper for the bodies parity tests. Parity: the legacy string builders (legacy/report.js, never
-// modified) are run in Node through `vm` on a copy of the source that exposes the private helpers, and the
-// markup they build is compared with the React output (same tags, classes, attributes and text).
+// Test helper for the body components. The legacy string builders (legacy/report.js, never modified) run in a
+// Node vm, and the markup they build is compared with the React output: same tags, classes and attributes.
+// The wording has been revised since, so the current text is pinned by a snapshot instead.
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
@@ -35,15 +35,15 @@ export const L = vm.runInNewContext(`${legacySrc.replace(marker, EXPOSE)}\n;Land
   setTimeout,
 });
 
-/** Normalised structural signature of an HTML string: tags, sorted attributes and trimmed text. */
-export function sig(html) {
+/** Normalised signature of an HTML string: tags, sorted attributes and (unless `text` is false) trimmed text. */
+export function sig(html, { text = true } = {}) {
   const d = document.createElement("div");
   d.innerHTML = html;
   const out = [];
   const walk = (n) => {
     if (n.nodeType === 3) {
       const t = n.textContent.replace(/\s+/g, " ").trim();
-      if (t) out.push(JSON.stringify(t));
+      if (t && text) out.push(JSON.stringify(t));
     } else if (n.nodeType === 1) {
       const attrs = [...n.attributes]
         .map((a) => `${a.name}=${a.name === "style" ? a.value.replace(/[\s;]/g, "") : a.value}`)
@@ -60,19 +60,18 @@ export function sig(html) {
 
 const textOf = (html) => {
   const d = document.createElement("div");
-  d.innerHTML = html.replace(/<br\s*\/?>/g, " ");
-  return d.textContent.replace(/\s+/g, "");
+  d.innerHTML = html.replace(/<br\s*\/?>/g, "\n");
+  return d.textContent.replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
 };
 
-/** render(element) and compare with the legacy html */
+/** render(element): the same markup as the legacy html, and the text as in the snapshot. */
 export function same(legacyHtml, element) {
   const { container } = render(element);
-  expect(sig(container.innerHTML)).toBe(sig(legacyHtml));
-  expect(textOf(container.innerHTML)).toBe(textOf(legacyHtml));
+  expect(sig(container.innerHTML, { text: false })).toBe(sig(legacyHtml, { text: false }));
+  expect(textOf(container.innerHTML)).toMatchSnapshot();
   return container;
 }
 
-// ---------------- fixtures ----------------
 export const geom = {
   type: "Polygon",
   coordinates: [

@@ -6,7 +6,6 @@ from .constants import DEBUG_DIR
 
 
 def save_debug(pages, tag: str) -> str:
-    """Screenshot + HTML of every open tab, so a failure can be diagnosed later."""
     os.makedirs(DEBUG_DIR, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
     saved = []

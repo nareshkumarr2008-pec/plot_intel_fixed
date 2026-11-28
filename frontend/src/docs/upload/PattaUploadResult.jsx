@@ -1,4 +1,5 @@
 // What an uploaded Patta says, for the plot it was applied to.
+import { TONE } from "../../lib/status.js";
 import { aiLabel } from "../../lib/names.js";
 import { ReportButton } from "../shared.jsx";
 import { sameSurvey } from "../uploadLogic.js";
@@ -10,11 +11,11 @@ export default function PattaUploadResult({ p, r, hasEC, onFetchEC }) {
   return (
     <>
       {!sameSurvey(P.surveys, p.survey_no) && (
-        <div className="loanbox bad">
+        <div className={`loanbox ${TONE.adverse}`}>
           <b>
             This Patta lists survey {(P.surveys || []).join(", ")}, not survey {p.survey_no}.
           </b>
-          <div className="m">Check you uploaded the right Patta. The report will show this warning.</div>
+          <div className="m">Check that this is the right Patta. The report shows this warning.</div>
         </div>
       )}
       {fl.length > 0 && (
@@ -51,8 +52,8 @@ export default function PattaUploadResult({ p, r, hasEC, onFetchEC }) {
       {!hasEC && (
         <div className="rprun">
           <b>Next: loans and owner history from the EC</b> The Patta gives the current owner. The EC shows every sale
-          and loan on survey {p.survey_no}. Fetch it from tnreginet.gov.in (one captcha) and the report opens by
-          itself.
+          and loan on survey {p.survey_no}. Fetch it from tnreginet.gov.in (one captcha) and the report opens on its
+          own.
         </div>
       )}
       <div className="ecbtns">

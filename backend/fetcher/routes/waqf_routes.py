@@ -2,7 +2,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from core import session_store
-from core.errors import FetchError, to_http_exception
+from core.http import run_step, start_flow
 from services import waqf_service
 
 router = APIRouter(prefix="/api/waqf", tags=["waqf"])
@@ -30,33 +30,17 @@ class SearchRequest(BaseModel):
 
 @router.post("/start")
 async def start(payload: StartRequest):
-    session_store.cleanup_stale_sessions()
-    sid = session_store.create_session()
-    state = session_store.get_state(sid)
-    try:
-        result = await session_store.run_in_session(sid, waqf_service.start, state, payload.model_dump())
-    except FetchError as e:
-        session_store.close_session(sid)
-        raise to_http_exception(e)
-    return {"session_id": sid, **result}
+    return await start_flow(waqf_service.start, payload.model_dump())
 
 
 @router.post("/captcha")
 async def captcha(payload: SessionRequest):
-    try:
-        state = session_store.get_state(payload.session_id)
-        return await session_store.run_in_session(payload.session_id, waqf_service.new_captcha, state)
-    except FetchError as e:
-        raise to_http_exception(e)
+    return await run_step(payload.session_id, waqf_service.new_captcha)
 
 
 @router.post("/search")
 async def search(payload: SearchRequest):
-    try:
-        state = session_store.get_state(payload.session_id)
-        result = await session_store.run_in_session(payload.session_id, waqf_service.search, state, payload.captcha_text)
-    except FetchError as e:
-        raise to_http_exception(e)
+    result = await run_step(payload.session_id, waqf_service.search, payload.captcha_text)
     if result.get("status") != "captcha_wrong":
         session_store.close_session(payload.session_id)
     return result

@@ -9,10 +9,11 @@
   display: grid;
   place-items: center;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
 }
 #landReport .sk figcaption {
-  font-size: 11px;
+  font-size: var(--fs-meta);
+  line-height: 1.5;
   color: var(--muted);
   margin-top: 8px;
 }
@@ -35,13 +36,13 @@
   stroke-width: 2;
 }
 #landReport .sketch .lnb {
-  font: 10px var(--sans);
+  font: 500 11px var(--sans);
   fill: var(--muted);
   text-anchor: middle;
   dominant-baseline: middle;
 }
 #landReport .sketch .lme {
-  font: 600 14px var(--sans);
+  font: 700 14px var(--sans);
   fill: var(--blue-text);
   text-anchor: middle;
   dominant-baseline: middle;
@@ -50,7 +51,7 @@
   fill: var(--ink);
 }
 #landReport .sketch .nt {
-  font: 600 10px var(--sans);
+  font: 600 11px var(--sans);
   text-anchor: middle;
   fill: var(--ink);
 }
@@ -60,16 +61,16 @@
   padding-top: 30px;
 }
 #landReport .disc .wm {
-  font-size: clamp(58px, 13vw, 150px);
-  line-height: 1.15;
-  letter-spacing: -0.075em;
-  font-weight: 400;
+  font-size: clamp(36px, 6vw, 64px);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-weight: 700;
   margin-bottom: 18px;
 }
 #landReport .disc p {
-  font-size: 13px;
-  line-height: 1.8;
-  max-width: 760px;
+  font-size: 14px;
+  line-height: 1.65;
+  max-width: 75ch;
   margin: 0;
 }
 #landReport .disc p b {
@@ -100,17 +101,21 @@
     height: 69px;
     gap: 8px;
   }
-  #landReport .ai {
-    display: none;
-  }
   #landReport .btn {
     padding: 9px 14px;
     min-height: 40px;
-    font-size: 11px;
+    font-size: 13px;
+  }
+  #landReport .kv div {
+    grid-template-columns: 1fr;
+    gap: 2px;
   }
   #landReport .facts,
   #landReport .stats {
     grid-template-columns: repeat(2, 1fr);
+  }
+  #landReport .bars {
+    grid-template-columns: 1fr;
   }
   #landReport .sh {
     flex-wrap: wrap;
@@ -131,7 +136,7 @@
   }
 }
 
-/* print / Save as PDF: only the report, always the light theme */
+/* print / Save as PDF: only the report */
 @media print {
   @page {
     size: A4;
@@ -143,15 +148,7 @@
   body.reportOpen #landReport {
     position: static;
     overflow: visible;
-    --paper: #f5f3ee;
-    --surface: #fffefa;
-    --soft: #eae8e1;
-    --ink: #20221f;
-    --muted: #64655f;
-    --line: #d6d5cd;
-    --blue-text: #304be0;
-    --tint: #e8ecff;
-    --err: #b1342b;
+    font-size: 14px; /* about 10.5pt on paper */
   }
   #landReport .noprint {
     display: none !important;
@@ -161,6 +158,9 @@
     padding: 0;
   }
   #landReport .verdict,
+  #landReport .flag,
+  #landReport .chip,
+  #landReport .chain h4,
   #landReport .hero,
   #landReport .toc,
   #landReport tr,
@@ -180,12 +180,12 @@
     padding-bottom: 22px;
   }
   #landReport .hero h1 {
-    font-size: 40px;
+    font-size: 30px;
     margin: 8px 0 10px;
   }
   #landReport .intro {
     margin-bottom: 16px;
-    font-size: 12px;
+    font-size: 14px;
   }
   #landReport .facts {
     grid-template-columns: repeat(4, 1fr) !important;
@@ -193,11 +193,18 @@
   #landReport .facts b {
     font-size: 15px;
   }
+  #landReport .facts span,
+  #landReport .facts i,
+  #landReport .bt i,
+  #landReport .src,
+  #landReport .m {
+    font-size: 12px; /* 9pt: the smallest size on paper */
+  }
   #landReport .score {
     padding: 16px;
   }
   #landReport .score .sn {
-    font-size: 52px;
+    font-size: 44px;
   }
   #landReport .bars {
     grid-template-columns: repeat(5, 1fr) !important;
@@ -210,6 +217,9 @@
     padding-left: 10px !important;
     border-left: 1px solid var(--line) !important;
   }
+  #landReport .bt {
+    font-size: 13px;
+  }
   #landReport .bt b {
     font-size: 18px;
   }
@@ -221,14 +231,18 @@
     grid-template-columns: repeat(4, 1fr) !important;
   }
   #landReport .stats b {
-    font-size: 30px;
+    font-size: 26px;
   }
   #landReport .verdict {
     margin-top: 22px;
     padding: 20px 22px;
   }
   #landReport .verdict h2 {
-    font-size: 26px;
+    font-size: 22px;
+  }
+  #landReport .verdict p,
+  #landReport .lead {
+    font-size: 14px;
   }
   #landReport .rsec {
     padding: 24px 0;
@@ -237,17 +251,20 @@
     margin-bottom: 16px;
   }
   #landReport .st h2 {
-    font-size: 28px;
+    font-size: 22px;
   }
   #landReport .tb {
-    font-size: 11px;
+    font-size: 12.5px;
+  }
+  #landReport .tb th {
+    font-size: 12px;
   }
   #landReport .tb td,
   #landReport .tb th {
     padding: 7px 8px;
   }
   #landReport .disc .wm {
-    font-size: 72px;
+    font-size: 40px;
   }
   body {
     font-size: 13px;

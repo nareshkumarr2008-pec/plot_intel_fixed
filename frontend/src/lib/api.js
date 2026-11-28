@@ -1,45 +1,35 @@
-// All HTTP to the Python backend goes through here. Same-origin /api/* (Vite proxies it in dev).
+// HTTP to the Python backend: same-origin /api/* (Vite proxies it in development).
 
-/** GET JSON, throw on non-2xx. */
-export async function getJSON(url) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`${r.status} ${url}`);
+/** FastAPI `detail` (string, validation list or object) as one readable line */
+export function errorText(detail, status) {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail))
+    return detail.map((x) => `${(x.loc || []).slice(-1)[0] || ""} ${x.msg || ""}`.trim()).join("; ");
+  return detail ? JSON.stringify(detail) : `HTTP ${status}`;
+}
+
+/** GET JSON; throws on a non-2xx answer. `signal` aborts the request. */
+export async function getJSON(url, { signal } = {}) {
+  const r = await fetch(url, { signal });
+  if (!r.ok) {
+    const j = await r.json().catch(() => ({}));
+    throw new Error(j.detail ? errorText(j.detail, r.status) : `${r.status} ${url}`);
+  }
   return r.json();
 }
 
-/**
- * Call the document-fetcher bridge (/api/docs/...). GET when `body` is omitted, POST JSON otherwise.
- * Throws Error(message) with the server's `detail` text (FastAPI string / validation list / object).
- */
+/** Document-fetcher bridge (/api/docs/...): GET without `body`, POST JSON with it. Throws the server's detail. */
 export async function api(path, body) {
   const r = await fetch(
     path,
-    body
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        }
-      : {},
+    body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {},
   );
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    const d = j.detail;
-    const msg =
-      typeof d === "string"
-        ? d
-        : Array.isArray(d)
-          ? d
-              .map((x) =>
-                `${(x.loc || []).slice(-1)[0] || ""} ${x.msg || ""}`.trim(),
-              )
-              .join("; ")
-          : d
-            ? JSON.stringify(d)
-            : `HTTP ${r.status}`;
-    throw new Error(msg);
-  }
+  if (!r.ok) throw new Error(errorText(j.detail, r.status));
   return j;
 }
+
+/** true for the error a cancelled request rejects with */
+export const isAbort = (e) => e?.name === "AbortError";
 
 export const enc = encodeURIComponent;

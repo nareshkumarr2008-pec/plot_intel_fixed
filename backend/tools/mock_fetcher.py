@@ -5,6 +5,8 @@ map's Patta / EC dialogs without touching tnreginet.gov.in or eservices.tn.gov.i
   python3 tools/mock_fetcher.py          # listens on :8001
   Patta / FMB OTP that works:   123456
   EC captcha that works:  ABCD   (anything else -> retry with a new image)
+  eCourts captcha that works: ABCD; party name "Nobody" gives "no record", any other name gives
+  three fixture cases (pending same-name, pending namesake, disposed other name).
 
 Spellings differ on purpose from LGD names (e.g. "Illuppur", "Vilathupatti") to exercise
 the map's fuzzy pre-selection, just like the real portals do.
@@ -46,6 +48,38 @@ EC_HIER = {"6": {"label": "Trichy", "districts": {"20033": {"label": "Pudukottai
 EC_VILLAGES = {"20429:1": [{"value": "17231", "label": "Vilathuppatty"}, {"value": "17200", "label": "Annavasal"}],
                "20430:1": [{"value": "17263", "label": "Vilappatti"}, {"value": "17238", "label": "Aallathur"}],
                "22592:1": [{"value": "9301", "label": "Perur"}], "20116:0": [{"value": "9001", "label": "Perur"}]}
+# Same shapes as services/ecourts_service (complex list as eCourts showed it for Pudukkottai, 27 Nov 2026)
+ECOURTS_COMPLEXES = [{"value": v, "name": n, "needs_establishment": False} for v, n in (
+    ("1100021@9@N", "Magistrate Court, Keeranur"), ("1100023@13,23,31@N", "Combined Courts, Thirumayam"),
+    ("1100026@2,5,6,7,8,15,16,17,18,20,30,32@N", "District Court Complex, Pudukkottai"),
+    ("1100027@10,11,12@N", "Combined Courts, Aranthangi"), ("1100333@21@N", "DM cum JM Court, Illuppur"))]
+ECOURTS_SOURCE = {"source": "eCourts Services, district and taluk courts (services.ecourts.gov.in) (mock)",
+                  "source_url": "https://services.ecourts.gov.in/ecourtindia_v6/?p=casestatus/index"}
+
+
+def ecourts_cases(name, status):
+    """Three fixture cases naming `name`: the same person, a namesake, and an unrelated name."""
+    n = name.upper()
+    st = "" if status == "Both" else status
+    match = lambda level, reason, side, named: {"level": level, "reason": reason, "party": name, "source": "Name searched",
+                                                "side": side, "named": named}
+    return [
+        {"case": "O.S./214/2019", "case_type": "O.S.", "case_no": "214", "case_year": "2019",
+         "court": "Principal District Munsif Court, Thirumayam", "petitioner": f"R. {n} S/o RAJENDRAN",
+         "respondent": "K. MUTHU AND 2 OTHERS", "cnr": "TNPD130002142019", "status": "Pending", "next_hearing": "15-12-2026",
+         "history": {"next_hearing": "15-12-2026", "stage": "Evidence"},
+         "match": match("high", "Same name and father's name or initial", "petitioner", f"R. {n} S/o RAJENDRAN")},
+        {"case": "E.P./38/2019", "case_type": "E.P.", "case_no": "38", "case_year": "2019",
+         "court": "Sub Court, Thirumayam", "petitioner": "INDIAN BANK, THIRUMAYAM BRANCH", "respondent": f"S. {n}",
+         "cnr": "TNPD230000382019", "status": st, "next_hearing": "",
+         "match": match("low", "Same name, different father's name or initial: possible namesake", "respondent", f"S. {n}")},
+        {"case": "C.C./77/2019", "case_type": "C.C.", "case_no": "77", "case_year": "2019",
+         "court": "Judicial Magistrate Court, Thirumayam", "petitioner": "STATE REP BY INSPECTOR OF POLICE",
+         "respondent": f"{n[:3]}ESH KUMAR", "cnr": "TNPD310000772019", "status": st, "next_hearing": "",
+         "match": match("none", "Different name; the portal matches part of the text", "respondent", f"{n[:3]}ESH KUMAR")},
+    ]
+
+
 SESS = {}
 OUT = os.path.join(os.path.dirname(__file__), "..", ".mock_downloads")
 os.makedirs(OUT, exist_ok=True)
@@ -65,6 +99,9 @@ class H(BaseHTTPRequestHandler):
         p = u.path
         if p in ("/api/view-patta/hierarchy", "/api/fmb/hierarchy"): return self.j(PATTA_HIER)
         if p in ("/api/view-patta/villages", "/api/fmb/villages"): return self.j(PATTA_VILLAGES.get((q.get("district"), q.get("taluk")), []))
+        if p == "/api/view-patta/subdivisions":
+            return self.j({"survey_no": q.get("survey", "").split("/")[0], "known": True, "subdivisions": ["1A1", "1A2", "1B"],
+                           "source": "eservices.tn.gov.in, View Patta (rural) (mock)", "fetched_at": "2026-01-01T00:00:00+00:00"})
         if p == "/api/ec/find-village":
             k = lambda x: re.sub(r"(.)\1+", r"\1", "".join(c for c in x.lower() if c.isalpha()).replace("y", "i"))
             out = []
@@ -141,6 +178,36 @@ class H(BaseHTTPRequestHandler):
                 return self.j({"status": "retry", "message": "Captcha incorrect or page didn't advance. Try again.",
                                "captcha_image_base64": base64.b64encode(png(seed=s["tries"])).decode()})
             return self.j({"status": "success", "download_url": f"/api/ec/download/{body['session_id']}"})
+        if p == "/api/ecourts/start":
+            if not body.get("district"): return self.j({"detail": "district is required"}, 400)
+            sid = str(uuid.uuid4()); SESS[sid] = {"kind": "ecourts", "tries": 0, "complex": ECOURTS_COMPLEXES[1]["value"], "district": body["district"]}
+            words = lambda t: sorted((w for w in re.split(r"[^A-Za-z]+", t) if len(w) >= 3), key=len)
+            parties = [{**pt, "search_term": (words(pt.get("name", "")) or [""])[-1].capitalize()} for pt in body.get("parties") or []]
+            return self.j({"session_id": sid, "status": "captcha", "district": body["district"], "complexes": ECOURTS_COMPLEXES,
+                           "complex": SESS[sid]["complex"], "parties": parties,
+                           "captcha_image_base64": base64.b64encode(png()).decode(), **ECOURTS_SOURCE})
+        if p in ("/api/ecourts/captcha", "/api/ecourts/search", "/api/ecourts/close"):
+            s = SESS.get(body.get("session_id"))
+            if not s: return self.j({"detail": "Session expired or not found. Please restart the search."}, 404)
+            s["tries"] += 1
+            cap = base64.b64encode(png(seed=s["tries"])).decode()
+            if p.endswith("/close"):
+                SESS.pop(body["session_id"], None); return self.j({"status": "closed"})
+            if p.endswith("/captcha"):
+                s["complex"] = body.get("complex"); return self.j({"status": "captcha", "complex": s["complex"], "captcha_image_base64": cap})
+            if body.get("captcha_text") != "ABCD":
+                return self.j({"status": "captcha_wrong", "message": "eCourts did not accept the captcha. Type the new one.",
+                               "captcha_image_base64": cap})
+            name, status = body.get("party_name", ""), body.get("case_status") or "Pending"
+            cases = [] if name.lower() == "nobody" else ecourts_cases(name, status)
+            levels = [c["match"]["level"] for c in cases]
+            cx = next(c for c in ECOURTS_COMPLEXES if c["value"] == s["complex"])
+            return self.j({"status": "done", "captcha_image_base64": cap, "search": {
+                **ECOURTS_SOURCE, "fetched_at": "2026-11-27T10:00:00+00:00", "state": "Tamil Nadu", "district": s["district"],
+                "complex": cx["name"], "complex_value": cx["value"], "party_name": name, "year": body.get("year", ""),
+                "case_status": status, "verdict": "pending_case" if cases else "no_match",
+                "counts": {"cases": len(cases), **{lv: levels.count(lv) for lv in ("none", "low", "medium", "high")}},
+                "cases": cases, "truncated": False}})
         self.j({"detail": "not found"}, 404)
 
 

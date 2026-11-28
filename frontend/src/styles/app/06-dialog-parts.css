@@ -27,11 +27,27 @@
   background: var(--surface);
   line-height: 1.6;
 }
+/* result boxes in the shared status tones (lib/status.js): good clear, bad adverse, warn confirm, na not checked */
+.loanbox.good {
+  border-left-color: var(--st-clear);
+}
+.loanbox.good > b {
+  color: var(--st-clear);
+}
 .loanbox.bad {
-  border-left-color: var(--err);
+  border-left-color: var(--st-adverse);
 }
 .loanbox.bad > b {
-  color: var(--err);
+  color: var(--st-adverse);
+}
+.loanbox.warn {
+  border-left-color: var(--st-confirm);
+}
+.loanbox.warn > b {
+  color: var(--st-confirm);
+}
+.loanbox.na {
+  border-left-color: var(--st-none);
 }
 .loanbox > b,
 .ecnil > b {
@@ -45,7 +61,7 @@
   margin-top: 6px;
 }
 .ltab td.open {
-  color: var(--err);
+  color: var(--st-adverse);
 }
 .ltab td.closed {
   color: var(--ink);
@@ -199,4 +215,28 @@
   padding: 0;
   margin: 0;
   min-width: 0;
+}
+
+.capimg {
+  height: 44px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+#tngisBadge {
+  position: fixed;
+  right: 16px;
+  bottom: calc(var(--fh) + 16px);
+  z-index: 50;
+  padding: 8px 14px;
+  border: 1px solid var(--blue-text);
+  background: var(--surface);
+  color: var(--ink);
+  font: 13px/1.3 var(--sans);
+  cursor: pointer;
+  box-shadow: var(--shadow);
+}
+#tngisBadge[data-on="1"] {
+  border-color: var(--line);
+  cursor: default;
 }

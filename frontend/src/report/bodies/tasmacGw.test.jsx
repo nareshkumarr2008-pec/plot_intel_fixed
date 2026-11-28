@@ -1,4 +1,4 @@
-// Parity tests (vs legacy/report.js) for the TASMAC and groundwater bodies.
+// The TASMAC and groundwater bodies (markup as legacy, text as snapshot).
 import { render, cleanup } from "@testing-library/react";
 import { TasmacBody, GwBody } from "../bodies.jsx";
 import { L, same } from "./legacyKit.js";

@@ -1,4 +1,4 @@
-// Guideline value: from TNGIS (text) or tnreginet (table row); estimate = rate × map area
+/** Rate and unit of a guideline value text ("Rs. 1,250 per sq.ft"), with the factor to convert it to a rate per m². */
 export const gvParse = (txt) => {
   const m = String(txt || "")
     .replace(/,/g, "")

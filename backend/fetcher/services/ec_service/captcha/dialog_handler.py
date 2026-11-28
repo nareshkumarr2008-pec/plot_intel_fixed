@@ -1,6 +1,5 @@
 def _make_dialog_handler(alerts: list):
-    """Returns a Playwright "dialog" handler that records each message in
-    `alerts` and accepts the dialog."""
+    """A "dialog" handler that records each message in `alerts` and accepts the dialog."""
     def on_dialog(d):
         alerts.append(d.message)
         try:

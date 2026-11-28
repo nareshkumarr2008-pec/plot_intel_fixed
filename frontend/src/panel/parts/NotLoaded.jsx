@@ -1,10 +1,12 @@
-// "<what>: data not loaded - run <cmd> once, then restart the map server."
-export default function NotLoaded({ what, cmd }) {
+import Title from "./Title.jsx";
+
+/** "<what>: data not loaded", with the command that builds the data; `children` is an extra first step */
+export default function NotLoaded({ what, cmd, children }) {
   return (
     <>
-      <b className="t">{what}: data not loaded</b>
+      <Title>{what}: data not loaded</Title>
       <div className="m">
-        Run <code>{cmd}</code> once, then restart the map server.
+        {children ? <>{children} </> : null}Run <code>{cmd}</code> once, then restart the map server.
       </div>
     </>
   );

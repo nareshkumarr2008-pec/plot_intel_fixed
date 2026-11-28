@@ -7,8 +7,8 @@ export default function TooBigResult({ result, setFrom, st, goUpload }) {
       <div className="loanbox">
         <b>This EC is too big to show on screen</b>
         <div className="m">
-          TNREGINET says: “{result.message}”. It means survey {result.survey} has more than 200 registered entries in
-          this period, so the site only emails the PDF.
+          TNREGINET says: “{result.message}”. Survey {result.survey} has more than 200 registered entries in this
+          period, so the site only sends the PDF by email.
         </div>
       </div>
       <div className="rprun">
@@ -20,26 +20,26 @@ export default function TooBigResult({ result, setFrom, st, goUpload }) {
             </li>
           )}
           <li>
-            <b>Search a shorter period</b>, e.g. the last 13 years.{" "}
-            <a
-              href="#"
+            <b>Search a shorter period</b>, such as the last 13 years.{" "}
+            <button
+              type="button"
+              className="linkbtn"
               id="eShort"
-              onClick={(ev) => {
-                ev.preventDefault();
+              onClick={() => {
                 setFrom(lastYearsFrom(13));
                 st.ok("Period set to the last 13 years. Press Get captcha.");
               }}
             >
               Set the last 13 years
-            </a>
+            </button>
           </li>
           <li>
             <b>Get the full EC by email</b>: search the same survey on tnreginet.gov.in yourself, enter your email
             when asked, then upload the PDF here with{" "}
-            <a href="#" id="eUp" onClick={goUpload}>
+            <button type="button" className="linkbtn" id="eUp" onClick={goUpload}>
               Upload EC / Patta
-            </a>
-            . The loan check runs on it the same way.
+            </button>
+            . The loan check runs on it in the same way.
           </li>
         </ol>
       </div>

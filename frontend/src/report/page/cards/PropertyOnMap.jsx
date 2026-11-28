@@ -2,32 +2,52 @@ import { fmtIN as fmt } from "../../../lib/format.js";
 import { Card } from "../../bodies/ui/Card.jsx";
 import { Kv } from "../../bodies/ui/Kv.jsx";
 import { PlotSketch } from "../../bodies/PlotSketch.jsx";
-import { T } from "../T.jsx";
-import { areaUnits } from "../areaUnits.js";
+import { StatusTag } from "../StatusTag.jsx";
+import { areaUnits, recordsLabel, surveyLabel } from "../../logic/plot.js";
+import { sameSub } from "../../../lib/subdiv.js";
+
+const SIDES = [
+  ["north", "North"],
+  ["east", "East"],
+  ["south", "South"],
+  ["west", "West"],
+];
+
+/** four boundary rows when the map server gives sides, else one row of neighbouring surveys */
+const boundaryRows = (p) =>
+  p.boundaries
+    ? SIDES.map(([k, label]) => [
+        `${label} boundary`,
+        (p.boundaries[k] || []).map((n) => `S.No. ${n}`).join(", ") || "–",
+      ])
+    : [["Neighbouring surveys", (p.neighbours || []).join(", ") || "–"]];
+
+function SurveyNumber({ p, f }) {
+  const tngisSub = f.tngis?.info?.subdiv;
+  if (tngisSub)
+    return (
+      <>
+        {p.survey_no}/{tngisSub} <small>(sub-division from TNGIS)</small>
+      </>
+    );
+  if (f.subdiv_used && !sameSub(f.subdiv_used, p.subdiv))
+    return (
+      <>
+        {recordsLabel(p, f)} <small>(records; the map shows {surveyLabel(p)})</small>
+      </>
+    );
+  return surveyLabel(p);
+}
 
 // Property identification for a plot that is on the map: key facts + the neighbourhood sketch.
-export function PropertyOnMap({ p, f }) {
+export function PropertyOnMap({ p, f, c }) {
   const { sqft, acres } = areaUnits(p);
   return (
-    <Card ic="plot" title="Property identification" sub="Plot details and location" badge={T("TNGIS")}>
+    <Card ic="plot" title="Property identification" sub="Plot details and location" badge={<StatusTag c={c} />}>
       <div className="two">
         <Kv
           rows={[
-            [
-              "Survey number",
-              <>
-                {p.survey_no}
-                {f.tngis?.info?.subdiv ? (
-                  <>
-                    /{f.tngis.info.subdiv} <small>(sub-division from TNGIS)</small>
-                  </>
-                ) : p.subdiv ? (
-                  "/" + p.subdiv
-                ) : (
-                  ""
-                )}
-              </>,
-            ],
+            ["Survey number", <SurveyNumber p={p} f={f} />],
             [
               "ULPIN",
               f.tngis?.info?.ulpin ? (
@@ -55,7 +75,7 @@ export function PropertyOnMap({ p, f }) {
               `${fmt(p.area_sqm)} m² · ${fmt(sqft)} sq ft · ${acres.toFixed(2)} acre · ${(acres * 100).toFixed(1)} cents`,
             ],
             ["Centre point", p.centroid.join(", ")],
-            ["Neighbouring surveys", (p.neighbours || []).join(", ") || "–"],
+            ...boundaryRows(p),
           ]}
         />
         <figure className="sk">

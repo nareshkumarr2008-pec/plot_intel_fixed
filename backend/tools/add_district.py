@@ -12,7 +12,7 @@ First run downloads ~850 MB once into the downloads/ folder (re-used next time):
 Then rebuilds data/ (parcels, village outlines, names, highways). Restart server.py after.
 Each district is ~100-250k parcels; a laptop handles about 3-5 districts in memory.
 """
-import argparse, csv, difflib, io, json, os, subprocess, sys, time, urllib.request, zipfile
+import argparse, csv, difflib, json, os, subprocess, sys, time, urllib.request, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)

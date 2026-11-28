@@ -1,3 +1,4 @@
+import { distanceText } from "../logic/distanceText.js";
 import { Kv } from "./ui/Kv.jsx";
 import { NotChecked } from "./ui/NotChecked.jsx";
 import { Src } from "./ui/Src.jsx";
@@ -10,12 +11,11 @@ export function PowerBody({ p }) {
     return (
       <NotChecked
         what={
-          "HT power lines – the power line map is not loaded on this server (tools/build_osm_layers.py)" +
-          (p.geometry ? "" : "; this plot is not on the map")
+          "the power line map is not available for this area" + (p.geometry ? "" : ", and this plot is not on the map")
         }
       />
     );
-  const nm = (x) => `${x.kv ? x.kv + " kV " : ""}${s(x.kind)}${x.name ? " – " + s(x.name) : ""}`;
+  const nm = (x) => `${x.kv ? x.kv + " kV " : ""}${s(x.kind)}${x.name ? ", " + s(x.name) : ""}`;
   return (
     <>
       {P_.status === "crosses" ? (
@@ -33,17 +33,17 @@ export function PowerBody({ p }) {
           [
             "Inside safety corridor",
             (P_.corridor || []).length
-              ? br(P_.corridor.map((x) => `${nm(x)}: ${x.distance_m} m (corridor ~${x.corridor_m} m each side)`))
+              ? br(P_.corridor.map((x) => `${nm(x)}: ${distanceText(x.distance_m)} (corridor about ${x.corridor_m} m each side)`))
               : "None",
           ],
           [
-            `Within ${P_.look_m} m`,
-            (P_.near || []).length ? br(P_.near.map((x) => `${nm(x)}: ${x.distance_m} m`)) : "None",
+            `Within ${distanceText(P_.look_m)}`,
+            (P_.near || []).length ? br(P_.near.map((x) => `${nm(x)}: ${distanceText(x.distance_m)}`)) : "None",
           ],
         ]}
       />
       <Src>
-        {`Source: ${s(P_.source)}. Corridor widths are typical values by voltage; smaller 11 kV lines are often not mapped. Confirm with TANGEDCO / TANTRANSCO and on site.`}
+        {`Source: ${s(P_.source)}. Corridor widths are typical values by voltage; smaller 11 kV lines are often not mapped. Confirm with TANGEDCO or TANTRANSCO and on site.`}
       </Src>
     </>
   );

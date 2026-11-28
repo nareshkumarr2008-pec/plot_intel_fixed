@@ -1,15 +1,15 @@
+import { TONE } from "../../lib/status.js";
 import { kmText, plural } from "../../lib/format.js";
 import Title from "../parts/Title.jsx";
 import Note from "../parts/Note.jsx";
 import NotLoaded from "../parts/NotLoaded.jsx";
 
-// ---------------- TASMAC shops ----------------
 /** `onShow` flies the map to the plot and the nearest shop (needs the store's mapApi + the plot centroid) */
 export function tasmacCheck(t, onShow) {
   if (!t) return null;
   if (t.status === "not_loaded")
     return {
-      act: "",
+      tone: TONE.none,
       cls: "rw small",
       body: <NotLoaded what="TASMAC shop distance" cmd="python backend/tools/build_tasmac.py" />,
     };
@@ -20,8 +20,8 @@ export function tasmacCheck(t, onShow) {
   const o = t.other.within_1000;
   const u = t.unlocated_trading_in_district;
   return {
-    act: "on" + (close ? " warn" : ""),
-    cls: "rw small" + (close ? " near" : ""),
+    tone: close ? TONE.confirm : TONE.clear,
+    cls: "rw small",
     body: (
       <>
         {n ? (

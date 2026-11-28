@@ -1,18 +1,14 @@
-// The land report document (was the HTML template inside LandReport.open() in legacy/report.js).
-// Rendered inside the preview iframe by LandReport.jsx; the legacy class names / ids are kept so report.css applies.
-// The sections live in ./page/ (one component per file); this file only composes them.
-import { score, ruleText, checklists, reportId } from "./logic.js";
-import { initialTheme } from "./page/initialTheme.js";
-import { reportTitle } from "./page/reportTitle.js";
-import { Toc } from "./page/Toc.jsx";
-import { useTheme } from "./page/useTheme.js";
-import { reportText } from "./page/reportText.js";
+// The land report document, rendered inside the preview iframe by LandReport.jsx. Every status shown comes from
+// one reportModel() call, so no two sections can disagree.
+import { useMemo } from "react";
+import { reportModel, reportText } from "./logic.js";
 import { ReportBar } from "./page/ReportBar.jsx";
 import { Hero } from "./page/Hero.jsx";
+import { QuickSummary } from "./page/QuickSummary.jsx";
+import { RedFlags } from "./page/RedFlags.jsx";
 import { ScoreBars } from "./page/ScoreBars.jsx";
-import { Verdict } from "./page/Verdict.jsx";
 import { LandAnalysis } from "./page/LandAnalysis.jsx";
-import { Checklists } from "./page/Checklists.jsx";
+import { Coverage } from "./page/Coverage.jsx";
 import { NextSteps } from "./page/NextSteps.jsx";
 import { ScoreRules } from "./page/ScoreRules.jsx";
 import { ScoreNotes } from "./page/ScoreNotes.jsx";
@@ -34,55 +30,60 @@ import { NuisanceCard } from "./page/cards/NuisanceCard.jsx";
 import { TasmacCard } from "./page/cards/TasmacCard.jsx";
 import { GwCard } from "./page/cards/GwCard.jsx";
 import { FmbCard } from "./page/cards/FmbCard.jsx";
-
-export { initialTheme, reportTitle, Toc };
+import { EcourtsCard } from "./page/cards/EcourtsCard.jsx";
+import { LocationCard } from "./page/cards/LocationCard.jsx";
+import { Sec } from "./page/SecContext.jsx";
 
 /**
- * props: parcel, facts, now (Date, fixed per open), ai (null while the summary is being written,
+ * props: parcel, facts, now (Date, fixed per open), ai (null while the summary is being drafted,
  *        {j} when it arrived, {error} when it failed), onPrint (print button; hidden in the modal)
  */
 export default function ReportPage({ parcel: p, facts, now, ai = null, onPrint }) {
-  const f = facts || {};
-  const [theme, toggleTheme] = useTheme();
+  const { f, checks, C, sc, lists, rules, fresh, rid } = useMemo(() => reportModel(p, facts, now), [p, facts, now]);
+  const txt = useMemo(() => reportText(rules, ai, { verdict: sc.verdict, checks }), [rules, ai, sc, checks]);
   const onMap = !!p.geometry;
-  const sc = score(p, f);
-  const { clear, open } = checklists(p, f);
-  const txt = reportText(ruleText(p, f, sc), ai, sc.level);
 
   return (
-    <div id="landReport" data-theme={theme}>
-      <ReportBar
-        aiCls={txt.aiCls}
-        aiText={txt.aiText}
-        aiTitle={txt.aiTitle}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        onPrint={onPrint}
-      />
+    <div id="landReport">
+      <ReportBar onPrint={onPrint} />
       <div className="paper">
-        <Hero p={p} onMap={onMap} now={now} rid={reportId(p, now)} sc={sc} />
+        <Hero p={p} onMap={onMap} now={now} rid={rid} sc={sc} fresh={fresh} />
+        <QuickSummary
+          v={sc.verdict}
+          flags={lists.issues}
+          notChecked={lists.notChecked}
+          total={checks.length}
+          gaps={lists.notCovered.length}
+        />
+        <RedFlags flags={lists.issues} />
         <ScoreBars cats={sc.cats} />
         <ScoreNotes sc={sc} />
-        <Verdict level={sc.level} headline={txt.headline} summary={txt.summary} />
-        <LandAnalysis level={sc.level} clearCount={clear.length} openCount={open.length} toConfirm={txt.toConfirm} />
-        <Checklists clear={clear} open={open} />
-        <PropertyCard p={p} f={f} onMap={onMap} />
-        <EcCard p={p} f={f} />
-        <RoadCard p={p} />
-        <OwnershipCard f={f} />
-        <PattaCard p={p} f={f} />
-        <AregCard f={f} />
-        <WaterCard p={p} />
-        <GvCard p={p} f={f} />
-        <WaqfCard f={f} />
-        <PowerCard p={p} />
-        <BurialCard p={p} />
-        <FacilitiesCard p={p} f={f} />
-        <NearbyCard p={p} />
-        <NuisanceCard p={p} />
-        <TasmacCard p={p} />
-        <GwCard p={p} />
-        <FmbCard f={f} />
+        <LandAnalysis
+          summary={txt.summary}
+          counts={{ clear: lists.clear.length, issues: lists.issues.length, notChecked: lists.notChecked.length }}
+          toConfirm={txt.toConfirm}
+        />
+        <Coverage checks={checks} notCovered={lists.notCovered} />
+        {/* each <Sec id> must match an entry of SECTIONS (sections.js), for "Download separately" */}
+        <Sec id="property"><PropertyCard p={p} f={f} onMap={onMap} c={C.boundary} /></Sec>
+        <Sec id="owner"><OwnershipCard f={f} c={C.owner_match} /></Sec>
+        <Sec id="patta"><PattaCard p={p} f={f} c={C.patta} /></Sec>
+        <Sec id="areg"><AregCard f={f} C={C} /></Sec>
+        <Sec id="fmb"><FmbCard f={f} c={C.fmb} /></Sec>
+        <Sec id="ec"><EcCard p={p} f={f} c={C.encumbrance} /></Sec>
+        <Sec id="waqf"><WaqfCard f={f} c={C.waqf} /></Sec>
+        <Sec id="ecourts"><EcourtsCard f={f} c={C.ecourts} /></Sec>
+        <Sec id="road"><RoadCard p={p} c={C.road} /></Sec>
+        <Sec id="water"><WaterCard p={p} c={C.water} /></Sec>
+        <Sec id="burial"><BurialCard p={p} c={C.burial} /></Sec>
+        <Sec id="power"><PowerCard p={p} c={C.ht_line} /></Sec>
+        <Sec id="location"><LocationCard p={p} C={C} /></Sec>
+        <Sec id="nuisance"><NuisanceCard p={p} c={C.nuisance} /></Sec>
+        <Sec id="tasmac"><TasmacCard p={p} c={C.tasmac} /></Sec>
+        <Sec id="groundwater"><GwCard p={p} c={C.groundwater} /></Sec>
+        <Sec id="nearby"><NearbyCard p={p} c={C.nearby} /></Sec>
+        <Sec id="facilities"><FacilitiesCard p={p} f={f} c={C.facilities} /></Sec>
+        <Sec id="guideline"><GvCard p={p} f={f} c={C.guideline} /></Sec>
         <NextSteps steps={txt.nextSteps} />
         <ScoreRules />
         <Disclaimer by={txt.by} />

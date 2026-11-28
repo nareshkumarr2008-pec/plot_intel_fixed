@@ -31,11 +31,15 @@
 #docModal .hd b {
   font-size: 23px;
   font-weight: 400;
-  letter-spacing: -0.055em;
+  letter-spacing: -0.02em;
   line-height: 1.09;
 }
 #docClose {
   margin-left: auto;
+  flex: none;
+  padding: 0;
+  background: none;
+  font: inherit;
   width: 42px;
   height: 42px;
   border-radius: 50%;
@@ -140,8 +144,21 @@
   margin: 6px 0;
   line-height: 1.6;
 }
-.dhint a {
+.dhint a,
+.linkbtn {
   color: var(--blue-text);
+}
+.linkbtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.linkbtn:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
 }
 .dbtn {
   display: inline-flex;

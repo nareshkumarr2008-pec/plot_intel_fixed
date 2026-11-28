@@ -1,11 +1,14 @@
-// View-driven data loading for the map: village outlines, survey polygons and TASMAC shop points.
-// Each loader remembers the box it last loaded (we fetch a margin around the view) and skips the request
-// while the view stays inside it; a request counter drops answers that arrive out of order.
-// Ported 1:1 from the legacy loadVillages / loadSurveys / loadTasmac.
+// View-driven loading of village outlines, survey polygons and TASMAC points. Each loader fetches a margin around
+// the view and skips the request while the view stays inside it. Starting a new request cancels the one in flight,
+// so a fast pan never queues stale requests and an old answer can never overwrite a newer one.
 import { DS } from "../lib/dataSource.js";
-import { kmText } from "../lib/format.js";
-import { useStore } from "../store/useStore.js";
-import { EMPTY, SURVEY_MIN_ZOOM, SURVEY_DETAIL_ZOOM, TASMAC_MIN_ZOOM } from "./layers.js";
+import { isAbort } from "../lib/api.js";
+import { fmtIN, kmText, plural } from "../lib/format.js";
+import { HINT, useStore } from "../store/useStore.js";
+import { EMPTY, SURVEY_MIN_ZOOM, SURVEY_DETAIL_ZOOM, SURVEY_LABEL_ZOOM, TASMAC_MIN_ZOOM } from "./layers.js";
+
+const DISTRICT_ZOOM = 9; // below this, district outlines replace village outlines
+const WORLD = [-180, -90, 180, 90];
 
 const viewOf = (map) => {
   const b = map.getBounds();
@@ -18,89 +21,100 @@ const padded = (view, f) => {
   return [view[0] - px, view[1] - py, view[2] + px, view[3] + py];
 };
 
+/** one cancellable request slot: run(fn) aborts the previous call and resolves to undefined when superseded */
+function latest() {
+  let ctl = null;
+  return {
+    async run(fn) {
+      ctl?.abort();
+      const mine = (ctl = new AbortController());
+      try {
+        const out = await fn(mine.signal);
+        return mine.signal.aborted ? undefined : out;
+      } catch (e) {
+        if (mine.signal.aborted || isAbort(e)) return undefined;
+        throw e;
+      }
+    },
+    abort: () => ctl?.abort(),
+  };
+}
+
 export function createLoaders(map) {
   const st = () => useStore.getState();
-  const live = () => !map._removed;
+  const setBoth = (a, b, fc) => {
+    map.getSource(a).setData(fc);
+    map.getSource(b).setData(fc);
+  };
 
-  // village outlines for the current view (statewide: only what's on screen; district outlines when zoomed out)
-  let vReq = 0,
-    vLoaded = null;
+  const villages = latest();
+  let vLoaded = null;
   async function loadVillages() {
     const view = viewOf(map),
       z = map.getZoom();
-    const level = z < 9 ? "district" : "village";
+    const level = z < DISTRICT_ZOOM ? "district" : "village";
     if (vLoaded && vLoaded.level === level && inside(view, vLoaded.box)) return;
     const box = padded(view, 0.6);
-    const id = ++vReq;
     try {
-      const fc = await DS.villagesInView(box, z);
-      if (id !== vReq || !live()) return;
-      vLoaded = { box: level === "district" ? [-180, -90, 180, 90] : box, level };
-      map.getSource("villages").setData(fc);
-      map.getSource("village-labels").setData(fc);
+      const fc = await villages.run((signal) => DS.villagesInView(box, z, { signal }));
+      if (!fc) return;
+      vLoaded = { box: level === "district" ? WORLD : box, level };
+      setBoth("villages", "village-labels", fc);
     } catch (e) {
       console.warn("villages", e);
     }
   }
 
-  // survey polygons for the current view
-  let reqId = 0,
-    loaded = null;
+  const surveys = latest();
+  let sLoaded = null;
   async function loadSurveys() {
     const z = map.getZoom();
     if (z < SURVEY_MIN_ZOOM) {
-      loaded = null;
-      map.getSource("surveys").setData(EMPTY);
-      map.getSource("survey-labels").setData(EMPTY);
-      st().setHint("Zoom in to see survey plots");
+      surveys.abort();
+      sLoaded = null;
+      setBoth("surveys", "survey-labels", EMPTY);
+      st().setHint(HINT.zoomIn);
       return;
     }
-    st().setHint(z < 15.5 ? "Zoom in for survey numbers · click a plot for details" : "Click on the map to know more details");
+    st().setHint(z < SURVEY_LABEL_ZOOM ? HINT.zoomForNumbers : HINT.click);
     const view = viewOf(map);
-    // already have parcels for this view (we load a margin around it): no new request
-    // (zoomed-out data has lighter outlines, so reload when crossing into the detailed zoom)
+    // zoomed-out data has lighter outlines, so crossing into the detailed zoom reloads
     const detail = z >= SURVEY_DETAIL_ZOOM;
-    if (loaded && !loaded.truncated && loaded.detail === detail && inside(view, loaded.box)) return;
-    const box = padded(view, detail ? 0.5 : 0.12); // smaller margin when zoomed out: far more plots per screen
-    const id = ++reqId;
-    st().setStatus("loading…");
+    if (sLoaded && !sLoaded.truncated && sLoaded.detail === detail && inside(view, sLoaded.box)) return;
+    const box = padded(view, detail ? 0.5 : 0.12); // far more plots per screen when zoomed out: smaller margin
+    st().setStatus("Loading survey plots…");
     try {
-      const fc = await DS.parcelsInView(box, z);
-      if (id !== reqId || !live()) return;
-      loaded = { box, truncated: fc.truncated, detail };
-      map.getSource("surveys").setData(fc);
-      map.getSource("survey-labels").setData(fc);
-      st().setStatus(`${fc.features.length.toLocaleString()} parcels in view${fc.truncated ? " (zoom in for all)" : ""}`);
+      const fc = await surveys.run((signal) => DS.parcelsInView(box, { signal }));
+      if (!fc) return;
+      sLoaded = { box, truncated: fc.truncated, detail };
+      setBoth("surveys", "survey-labels", fc);
+      const n = fc.features.length;
+      st().setStatus(`${fmtIN(n)} survey ${plural(n, "plot", "plots")} in view${fc.truncated ? " (zoom in to see all)" : ""}`);
     } catch (e) {
-      st().setStatus("⚠ " + e.message);
+      st().setStatus(`Survey plots could not be loaded: ${e.message}`);
     }
   }
 
-  // TASMAC shop points for the current view (a few hundred at most), loaded the same way as the surveys
-  let tasmacReq = 0,
-    tasmacBox = null;
-  const setTasmac = (fc) => {
-    map.getSource("tasmac").setData(fc);
-    map.getSource("tasmac-labels").setData(fc);
-  };
+  const tasmac = latest();
+  let tasmacBox = null;
   async function loadTasmac() {
-    if (!map.getSource("tasmac-link-labels")) return; // the layers failed to build: leave the map as it is
+    if (!map.getSource("tasmac-link-labels")) return; // the TASMAC layers failed to build
     if (map.getZoom() < TASMAC_MIN_ZOOM) {
+      tasmac.abort();
       if (tasmacBox) {
         tasmacBox = null;
-        setTasmac(EMPTY);
+        setBoth("tasmac", "tasmac-labels", EMPTY);
       }
       return;
     }
     const view = viewOf(map);
     if (tasmacBox && inside(view, tasmacBox)) return;
     const box = padded(view, 0.5);
-    const id = ++tasmacReq;
     try {
-      const fc = await DS.tasmacInView(box);
-      if (id !== tasmacReq || !live()) return;
+      const fc = await tasmac.run((signal) => DS.tasmacInView(box, { signal }));
+      if (!fc) return;
       tasmacBox = fc.truncated ? null : box; // too many for one request: ask again after the next move
-      setTasmac(fc);
+      setBoth("tasmac", "tasmac-labels", fc);
     } catch (e) {
       console.warn("tasmac layer", e);
     }
@@ -115,24 +129,18 @@ export function createLoaders(map) {
       loadSurveys();
       loadTasmac();
     },
+    dispose: () => [villages, surveys, tasmac].forEach((r) => r.abort()),
   };
 }
 
-/**
- * Dashed line on the map from the plot boundary to the nearest operating TASMAC shop, with its distance.
- * Pass null to clear it.
- */
+/** Dashed line from the plot boundary to the nearest operating TASMAC shop, with its distance; null clears it. */
 export function drawTasmacLink(map, t) {
   if (!map.getSource("tasmac-link-labels")) return;
   const n = t && t.status === "ok" ? t.nearest : null;
   const feats = [],
     line = [];
   if (n) {
-    feats.push({
-      type: "Feature",
-      properties: { no: n.no },
-      geometry: { type: "Point", coordinates: [n.lon, n.lat] },
-    });
+    feats.push({ type: "Feature", properties: { no: n.no }, geometry: { type: "Point", coordinates: [n.lon, n.lat] } });
     if (n.link) {
       const ln = {
         type: "Feature",

@@ -1,20 +1,22 @@
 import { fmtIN as fmt } from "../../lib/format.js";
 import { ScoreBlock } from "../bodies/ui/ScoreBlock.jsx";
-import { areaUnits } from "./areaUnits.js";
+import { dateTime } from "../logic/dates.js";
+import { areaUnits, surveyLabel } from "../logic/plot.js";
+import { Freshness } from "./Freshness.jsx";
 
-// Title block: survey heading, intro line, four key facts and the risk score.
-export function Hero({ p, onMap, now, rid, sc }) {
+// Title block: survey heading, intro line, four key facts, when each record was fetched, and the risk score.
+export function Hero({ p, onMap, now, rid, sc, fresh }) {
   const { sqft, acres } = areaUnits(p);
-  const surveyLabel = `${p.survey_no}${p.subdiv ? "/" + p.subdiv : ""}`;
+  const survey = surveyLabel(p);
   return (
     <div className="hero">
       <div className="hl">
         <div className="eyebrow">PlotChoice land report · {p.district || "district not stated"} · Tamil Nadu</div>
         <h1>
-          Survey {surveyLabel}, <em>{p.village}.</em>
+          Survey {survey}, <em>{p.village}.</em>
         </h1>
         <p className="intro">
-          {`S.No. ${surveyLabel}, ${p.village} village${p.all_surveys && p.all_surveys.includes(",") ? ` (surveys ${p.all_surveys})` : ""}${p.taluk ? `, ${p.taluk} taluk` : ""}${p.district ? `, ${p.district} district` : ""}. Built from ${onMap ? "government records" : "the uploaded document only (plot not on the map)"} on ${now.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}.`}
+          {`S.No. ${survey}, ${p.village} village${p.all_surveys && p.all_surveys.includes(",") ? ` (surveys ${p.all_surveys})` : ""}${p.taluk ? `, ${p.taluk} taluk` : ""}${p.district ? `, ${p.district} district` : ""}. Prepared on ${dateTime(now)} from ${onMap ? "the public records listed below" : "the uploaded document only (plot not on the map)"}.`}
         </p>
         <div className="facts">
           <div>
@@ -47,6 +49,7 @@ export function Hero({ p, onMap, now, rid, sc }) {
             <i>Reference</i>
           </div>
         </div>
+        <Freshness items={fresh} />
       </div>
       <ScoreBlock n={sc.total} level={sc.level} />
     </div>

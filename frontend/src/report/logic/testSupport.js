@@ -16,7 +16,7 @@ function loadLegacy() {
   const patched = src.replace(
     tail,
     `return { score, ruleText, factsForAI, ownership, gvParse, gvFacts, namesMatch, nameKey,
-      restrictedLabels, RESTRICTED, years, dmy, kmTxt, NEAR_ORDER, FAC_RANK, TRANSFER };`,
+      restrictedLabels, RESTRICTED, years, NEAR_ORDER, FAC_RANK, TRANSFER };`,
   );
   const noop = () => {};
   const el = () => ({

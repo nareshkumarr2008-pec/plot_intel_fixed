@@ -1,5 +1,4 @@
-// Barrel: the building blocks of the land report page (ported from the string builders in legacy/report.js
-// ~689-1385). One component per file under ./bodies/; this file keeps the original import path working.
+// The building blocks of the land report page, one component per file under ./bodies/.
 export { Icon } from "./bodies/ui/Icon.jsx";
 export { ScoreBlock } from "./bodies/ui/ScoreBlock.jsx";
 export { Tag } from "./bodies/ui/Tag.jsx";
@@ -19,6 +18,3 @@ export { TasmacBody } from "./bodies/TasmacBody.jsx";
 export { GwBody } from "./bodies/GwBody.jsx";
 export { OwnershipBody } from "./bodies/OwnershipBody.jsx";
 export { PlotSketch } from "./bodies/PlotSketch.jsx";
-export { SKETCH_W, SKETCH_H } from "./bodies/sketch/sketchSize.js";
-export { sketchBBox } from "./bodies/sketch/sketchBBox.js";
-export { sketchShapes } from "./bodies/sketch/sketchShapes.js";

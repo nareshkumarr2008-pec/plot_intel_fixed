@@ -1,35 +1,26 @@
-// TSLR extract (urban: town survey land register, OTP). Was openTslr() in docs.js.
-// The map has no ward / block for town plots, so the fetcher fills what it can and returns the portal's own
-// list whenever it needs a choice (town, ward, block, survey, sub-division).
+// TSLR extract (town survey land register, OTP). The map has no ward or block for town plots, so the fetcher fills
+// what it can and returns the portal's own list whenever it needs a choice (town, ward, block, survey, sub-division).
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api.js";
+import { fmtWhen } from "../lib/format.js";
 import { useStore } from "../store/useStore.js";
-import { Modal, DocStatus, useDocStatus } from "./Modal.jsx";
-import { ParcelLine, checkFetcher, subFor, rememberSub } from "./shared.jsx";
+import { Modal, DocStatus } from "./Modal.jsx";
+import { ParcelLine, RunBanner, checkFetcher, subFor, rememberSub } from "./shared.jsx";
 import { advance, stepLabel } from "./chain.js";
+import { useLifetime } from "./useLifetime.js";
 import { AregResult } from "./PattaResult.jsx";
-import { tslrBody, tslrFacts, isMobile, isOtp } from "./eservices.logic.js";
-
-const readMobile = () => {
-  try {
-    return localStorage.getItem("lv_mobile") || "";
-  } catch {
-    return ""; // storage off
-  }
-};
-const saveMobile = (m) => {
-  try {
-    localStorage.setItem("lv_mobile", m);
-  } catch {
-    /* storage off */
-  }
-};
+import { tslrBody, tslrFacts, isMobile, isOtp, maskMobile } from "./eservices.logic.js";
+import { readMobile, saveMobile } from "./eservices/savedMobile.js";
+import { useEserviceStatus } from "./eservices/useEserviceStatus.js";
+import OtpBox from "./eservices/OtpBox.jsx";
+import OtpNotice from "./eservices/OtpNotice.jsx";
+import StatusBox from "./parts/StatusBox.jsx";
 
 export default function TslrDialog({ forReport = false }) {
   const [p] = useState(() => useStore.getState().parcel);
   const chain = useStore((s) => s.chain);
-  const st = useDocStatus();
-  const [rich, setRich] = useState(null);
+  const { st, rich, S: status, alive } = useEserviceStatus();
+  const { later } = useLifetime();
   const [vals, setVals] = useState(() => ({
     town: p?.village ?? "",
     ward: "",
@@ -52,29 +43,20 @@ export default function TslrDialog({ forReport = false }) {
   const [otpLabel, setOtpLabel] = useState("Get OTP");
   const [result, setResult] = useState(null);
 
-  const alive = useRef(false);
   const started = useRef(false);
   const sid = useRef(null);
-  const timer = useRef(null);
   const otpInput = useRef(null);
   const [otpFocus, setOtpFocus] = useState(0);
 
   const S = {
-    busy: (m) => alive.current && (setRich(null), st.busy(m)),
-    err: (m) => alive.current && (setRich(null), st.err(m)),
-    ok: (m) => alive.current && (setRich(null), st.ok(m)),
-    rich: (node) => alive.current && (st.clear(), setRich(node)),
-    // legacy busy(false): clears the status and re-enables every control (including "Fill the TSLR form")
-    unbusy: () => alive.current && (setRich(null), st.clear(), setFillOff(false)),
+    ...status,
+    /** clears the status and enables "Fill the TSLR form" again */
+    unbusy: () => {
+      status.clear();
+      if (alive.current) setFillOff(false);
+    },
   };
 
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-      clearTimeout(timer.current); // closing the dialog stops the "next step" timer
-    };
-  }, []);
   useEffect(() => {
     if (otpFocus) otpInput.current?.focus();
   }, [otpFocus]);
@@ -100,19 +82,7 @@ export default function TslrDialog({ forReport = false }) {
       setOtpShown(true);
       setOtpFocus((n) => n + 1);
       setOtpLabel("Resend OTP");
-      S.rich(
-        r.otp_confirmed === false ? (
-          <>
-            <span className="derr">eservices did not confirm that the OTP was sent.</span> Wait 2–3 minutes; if no SMS
-            comes, this number has probably reached eservices' OTP limit for today. Try later or use another number.
-          </>
-        ) : (
-          <>
-            {r.otp_message ? `eservices: “${r.otp_message}”. ` : ""}OTP requested. It can take 1–3 minutes; enter it
-            within 5 minutes.
-          </>
-        ),
-      );
+      S.rich(<OtpNotice who={maskMobile(vref.current.mobile.trim())} r={r} />);
     }
   };
 
@@ -128,7 +98,7 @@ export default function TslrDialog({ forReport = false }) {
   };
 
   const onFill = async () => {
-    S.busy("Opening eservices.tn.gov.in and filling district / taluk / town…");
+    S.busy("Opening eservices.tn.gov.in and filling in the district, taluk and town…");
     try {
       await checkFetcher();
       handle(await api("/api/docs/tslr/start-search", tslrBody(p, vref.current)));
@@ -161,15 +131,14 @@ export default function TslrDialog({ forReport = false }) {
       S.unbusy();
       if (alive.current) setOtpShown(false);
       if (r.status !== "success") return S.err(r.message || "No record found. Start again.");
-      S.ok(`TSLR extract fetched from eservices.tn.gov.in · ${new Date().toLocaleString()}`);
+      S.ok(`TSLR extract fetched from eservices.tn.gov.in · ${fmtWhen()}`);
       const store = useStore.getState();
       rememberSub(p, (r.picked || {}).subdiv_no || vref.current.sub);
-      // In towns the TSLR is the title record, so it fills the Patta slot of the report (unless a Patta is already there)
-      store.setFact(p, tslrFacts(r, useStore.getState().getFacts(p), new Date().toISOString()));
+      store.setFact(p, tslrFacts(r, store.getFacts(p), new Date().toISOString()));
       if (alive.current) setResult({ r, sid: sid.current });
       if (forReport && useStore.getState().chain) {
-        S.rich(<span className="dok">TSLR read. Next step…</span>);
-        timer.current = setTimeout(() => advance(), 1200);
+        S.rich(<span className="dok">TSLR read. Opening the next step…</span>);
+        later(advance, 1200);
       }
     } catch (e) {
       S.unbusy();
@@ -191,27 +160,16 @@ export default function TslrDialog({ forReport = false }) {
     ...props,
   });
   return (
-    <Modal title="TSLR extract – town land" busy={st.isBusy}>
+    <Modal title="TSLR extract (town land)" busy={st.isBusy}>
       <ParcelLine p={p} />
       {forReport && (
-        <div className="rprun">
-          <b>{stepLabel(chain)} · TSLR (town land record)</b> Pick ward / block if asked, then type the OTP; the next step
-          starts by itself.{" "}
-          <a
-            href="#"
-            id="xSkip"
-            onClick={(ev) => {
-              ev.preventDefault();
-              advance();
-            }}
-          >
-            Skip this step
-          </a>
-        </div>
+        <RunBanner label={`${stepLabel(chain)} · TSLR (town land record)`} onSkip={advance}>
+          Choose the ward and block if asked, then type the OTP. The next step starts on its own.
+        </RunBanner>
       )}
       <div className="dhint">
-        For land inside a town or city (Chennai, municipalities). Leave ward / block empty if you don't know them; the
-        portal's list will be shown to pick from.
+        For land inside a town or city, such as Chennai and municipalities. Leave the ward and block empty if you do not
+        know them; the portal's list is shown to choose from.
       </div>
       <div className="dgrid3">
         <label>
@@ -220,21 +178,21 @@ export default function TslrDialog({ forReport = false }) {
         </label>
         <label>
           Ward
-          <input id="tWard" placeholder="pick from list" {...inp("ward")} />
+          <input id="tWard" placeholder="Choose from the list" {...inp("ward")} />
         </label>
         <label>
           Block
-          <input id="tBlock" placeholder="pick from list" {...inp("block")} />
+          <input id="tBlock" placeholder="Choose from the list" {...inp("block")} />
         </label>
       </div>
       <div className="dgrid3">
         <label>
-          Town survey no
+          Town survey number
           <input id="tS" {...inp("survey")} />
         </label>
         <label>
-          Sub-div
-          <input id="tSub" placeholder="- for none" {...inp("sub")} />
+          Sub-division
+          <input id="tSub" placeholder="- if none" {...inp("sub")} />
         </label>
         <span></span>
       </div>
@@ -245,7 +203,7 @@ export default function TslrDialog({ forReport = false }) {
         {choose ? (
           <div className="rprun">
             <b>Choose the {choose.r.label}</b> {choose.r.given ? `“${choose.r.given}” is not in the portal's list. ` : ""}
-            Pick it from eservices' own list:
+            Choose it from the eservices list:
             <div className="drow">
               {choose.r.status === "choose" ? (
                 <select
@@ -286,7 +244,7 @@ export default function TslrDialog({ forReport = false }) {
       </div>
       <div className="dgrid3" id="tMobBox" style={mobBox ? undefined : { display: "none" }}>
         <label>
-          Mobile no (OTP goes here)
+          Mobile number for the OTP
           <input
             id="xM"
             inputMode="numeric"
@@ -301,27 +259,15 @@ export default function TslrDialog({ forReport = false }) {
         </button>
         <span></span>
       </div>
-      <div id="xOtpBox" className="drow" style={otpShown ? undefined : { display: "none" }}>
-        <label>
-          OTP
-          <input
-            id="xOtp"
-            ref={otpInput}
-            inputMode="numeric"
-            maxLength={6}
-            placeholder="6 digits"
-            value={vals.otp}
-            onChange={(e) => setV("otp", e.target.value)}
-          />
-        </label>
-        <button type="button" className="dbtn" id="xOtpGo" onClick={onOtpGo}>
-          Submit OTP
-        </button>
-      </div>
+      <OtpBox
+        shown={otpShown}
+        value={vals.otp}
+        onChange={(v) => setV("otp", v)}
+        inputRef={otpInput}
+        onSubmit={onOtpGo}
+      />
       {rich ? (
-        <div id="docStatus" className="dstatus" role="status">
-          {rich}
-        </div>
+        <StatusBox>{rich}</StatusBox>
       ) : (
         <DocStatus status={st} />
       )}

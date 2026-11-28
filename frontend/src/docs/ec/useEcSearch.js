@@ -1,6 +1,7 @@
 // The EC search itself: period/survey inputs, open tnreginet + captcha, submit the captcha, loan check of the PDF.
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api.js";
+import { fmtWhen } from "../../lib/format.js";
 import { rememberSub, subFor } from "../shared.jsx";
 import { defaultPeriod, ecFact, ecFileName, loanView, loansUrl, nilLoans, startBody } from "../ecLogic.js";
 import { useCaptcha } from "./useCaptcha.js";
@@ -16,6 +17,7 @@ export function useEcSearch({ p, st, mounted, later, target, putFacts, finishFor
   const [sdFocus, setSdFocus] = useState(0);
   const [result, setResult] = useState(null);
   const sid = useRef(null);
+  const parents = useRef([]); // parent surveys the portal added to this search (148/1, 148 for 148/1A)
   const sdRef = useRef(null);
   const { cap, setCap, capRef, showCaptcha } = useCaptcha();
 
@@ -29,11 +31,12 @@ export function useEcSearch({ p, st, mounted, later, target, putFacts, finishFor
     if (!sv.trim()) return st.err("Enter the survey number.");
     setResult(null);
     setGoDisabled(true);
-    st.busy("Opening tnreginet.gov.in and filling the EC form… (up to a minute)");
+    st.busy("Opening tnreginet.gov.in and filling in the EC form. This can take a minute.");
     try {
       const r = await api("/api/docs/ec/start-search", startBody({ z, d, s: sr, v, from, to, survey: sv, subdiv: sd }));
       if (!mounted.current) return;
       sid.current = r.session_id;
+      parents.current = r.parent_surveys || [];
       setGoDisabled(true);
       showCaptcha(r.captcha_image_base64);
       if (r.ec_start_date) setFrom(r.ec_start_date);
@@ -64,7 +67,7 @@ export function useEcSearch({ p, st, mounted, later, target, putFacts, finishFor
   const submitCaptcha = async () => {
     const t = cap.text.trim();
     if (!t) return st.err("Type the captcha.");
-    st.busy("Searching EC on TNREGINET… (up to a minute)");
+    st.busy("Searching the EC on TNREGINET. This can take a minute.");
     try {
       const r = await api("/api/docs/ec/submit-captcha", { session_id: sid.current, captcha_text: t });
       if (!mounted.current) return;
@@ -85,25 +88,27 @@ export function useEcSearch({ p, st, mounted, later, target, putFacts, finishFor
         const subMissing = !sd.trim();
         setResult({ kind: "toobig", message: r.message, survey: sv, subMissing });
         if (subMissing) setSdFocus((n) => n + 1);
-        return st.err("TNREGINET won't show more than 200 entries on screen. See the options below.");
+        return st.err("TNREGINET does not show more than 200 entries on screen. See the options below.");
       }
       if (r.status !== "success") {
         setGoDisabled(false);
-        return st.err(r.message || "EC fetch failed. Start again.");
+        return st.err(r.message || "The EC could not be fetched. Start again.");
       }
       setGoDisabled(false);
       setGoLabel("Search again");
       if (!target) rememberSub(p, sd);
       const { z: pz, d: pd, s: ps, v: pv } = chosen;
-      const patch = { ec: ecFact({ r, z: pz, d: pd, s: ps, v: pv, from: f, to: tt, survey: sv, subdiv: sd }) };
+      const patch = {
+        ec: { ...ecFact({ r, z: pz, d: pd, s: ps, v: pv, from: f, to: tt, survey: sv, subdiv: sd }), parent_surveys: parents.current },
+      };
       if (r.nil) patch.loans = nilLoans();
       putFacts(patch);
       setCap((c) => ({ ...c, visible: false }));
-      const when = new Date().toLocaleString();
+      const when = fmtWhen();
       if (r.nil) {
         later(finishForReport, 1500);
         st.ok(`EC searched on tnreginet.gov.in · ${when}`);
-        setResult({ kind: "nil", message: r.message, survey: sv, village: pv?.label || "", from: f, to: tt });
+        setResult({ kind: "nil", message: r.message, survey: sv, village: pv?.label || "", from: f, to: tt, parents: parents.current });
       } else if (r.pdf && r.download_url) {
         st.ok(`EC from tnreginet.gov.in · ${when}`);
         setResult({
@@ -111,6 +116,7 @@ export function useEcSearch({ p, st, mounted, later, target, putFacts, finishFor
           url: r.download_url,
           fname: ecFileName(pv?.label, sv),
           loans: { status: "loading" },
+          parents: parents.current,
         });
         checkLoans(loansUrl(r.download_url));
       } else {
@@ -121,6 +127,7 @@ export function useEcSearch({ p, st, mounted, later, target, putFacts, finishFor
           message: r.message || "",
           image: r.result_image_base64,
           text: r.result_text || "No result text",
+          parents: parents.current,
         });
       }
     } catch (e) {

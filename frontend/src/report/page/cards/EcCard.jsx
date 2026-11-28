@@ -1,20 +1,18 @@
 import { Card } from "../../bodies/ui/Card.jsx";
 import { dmy } from "../../logic.js";
-import { T } from "../T.jsx";
+import { StatusTag } from "../StatusTag.jsx";
 import { EcBody } from "./EcBody.jsx";
 
-export function EcCard({ p, f }) {
-  const ec = f.ec,
-    L = f.loans;
-  const badge = ec ? (L?.open_loans ? T("Open loan", "bad") : T("Clear", "ok")) : T("Not checked", "grey");
+export function EcCard({ p, f, c }) {
+  const ec = f.ec;
   return (
     <Card
       ic="coin"
       title="Encumbrance certificate analysis"
-      sub={ec ? `Survey ${ec.survey} · ${dmy(ec.from)} – ${dmy(ec.to)}` : "Registration Department"}
-      badge={badge}
+      sub={ec ? `Survey ${ec.survey} · ${dmy(ec.from)} to ${dmy(ec.to)}` : "Registration Department"}
+      badge={<StatusTag c={c} />}
     >
-      <EcBody p={p} ec={ec} L={L} />
+      <EcBody p={p} ec={ec} L={f.loans} />
     </Card>
   );
 }

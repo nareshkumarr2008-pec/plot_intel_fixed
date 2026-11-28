@@ -3,7 +3,7 @@ export default function MobileRow({ value, onChange, onEnter }) {
   return (
     <div className="dgrid3">
       <label>
-        Mobile no (OTP goes here)
+        Mobile number for the OTP
         <input
           id="xM"
           inputMode="numeric"

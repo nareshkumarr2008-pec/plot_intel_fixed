@@ -1,8 +1,6 @@
-"""TNGIS service: the ONE Playwright session. Every module imports S / EXEC / LOCK from here and
-mutates S in place (never rebinds it), so there is a single shared copy."""
+"""The one TNGIS Playwright session: modules mutate S in place and run browser work on EXEC."""
 import threading
 from concurrent.futures import ThreadPoolExecutor
-
 
 EXEC = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tngis")   # Playwright objects stay in this thread
 S: dict = {"pw": None, "browser": None, "context": None, "page": None, "logged_in": False,

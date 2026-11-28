@@ -1,16 +1,11 @@
-"""Guideline value from tnreginet.gov.in (Registration Department) – no captcha, no login.
+"""Guideline value from tnreginet.gov.in (Registration Department); no captcha or login.
 
-Used when the TNGIS GI Viewer's G-Value fails ("Error fetching Guideline Value"), or on its own.
-
-tnreginet → Guideline Value → "Survey Number" tab:
-  #districtList (registration district) → #SROList → #villageList → #surveyName → Submit (#docTypeForm)
-  result: a table headed "Guideline Value" – one row per survey / sub-division:
-  [Sl, Survey/Sub-div, value (British units), value (metric), land classification, effective from]
-(Form ids from Updated POCs / guideline_value_poc, which worked live.)
-
-District / SRO / village names are the Registration Department's (same as the EC form). They come
-from the EC step if it ran, else from the EC village index (find_village).
+The "Survey Number" tab takes #districtList, #SROList, #villageList and #surveyName and answers with a
+table headed "Guideline Value": [Sl, Survey/Sub-div, value (British units), value (metric),
+classification, effective from]. District, SRO and village are the Registration Department's names,
+from the EC step when it ran, else from the EC village index.
 """
+import difflib
 import os
 import re
 
@@ -21,16 +16,23 @@ from core.errors import FetchError
 from services import ec_service, eservices_shared
 
 GV_URL = f"{ec_service.TNREGINET_ORIGIN}/portal/webHP?requestType=ApplicationRH&actionVal=homePage&screenId=114&UserLocaleID=en"
-STAMP_DUTY_PCT = float(os.environ.get("STAMP_DUTY_PCT", "7"))      # sale deed, on the higher of sale price / guideline value
-REG_FEE_PCT = float(os.environ.get("REG_FEE_PCT", "2"))           # sources differ (2% since Dec 2023 vs 4%); confirm on tnreginet
+# Sale deed: stamp duty on the higher of sale price and guideline value.
+STAMP_DUTY_PCT = float(os.environ.get("STAMP_DUTY_PCT", "7"))
+# Published sources differ on the registration fee (2% since Dec 2023, or 4%); confirm on tnreginet.
+REG_FEE_PCT = float(os.environ.get("REG_FEE_PCT", "2"))
+SOURCE = "Registration Department – tnreginet.gov.in (Guideline Value)"
+SUBMIT_RE = re.compile("Submit", re.I)
+HEADING_RE = re.compile("Guideline Value", re.I)
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"\s+", "", s).upper()
 
 
 def _pick(select, wanted, what):
-    """Select the option whose text contains `wanted` (case/space-insensitive), else the closest by sound."""
-    import difflib
+    """Select the option whose text matches `wanted`, else contains it, else is the closest spelling."""
     select.locator("option").nth(1).wait_for(state="attached", timeout=20000)
-    opts = [(o.get_attribute("value") or "", o.inner_text().strip()) for o in select.locator("option").all()]
-    opts = [(v, t) for v, t in opts if v and not re.search(r"select", t, re.I)]
+    opts = [(v, t) for v, t in eservices_shared._options(select) if v and not re.search(r"select", t, re.I)]
     w = re.sub(r"\s+", " ", wanted or "").strip().lower()
     hit = next((t for _, t in opts if t.lower() == w), None) or next((t for _, t in opts if w and w in t.lower()), None)
     if not hit:
@@ -38,7 +40,7 @@ def _pick(select, wanted, what):
         close = difflib.get_close_matches(eservices_shared._name_key(wanted), list(keys), n=1, cutoff=0.8)
         hit = keys[close[0]] if close else None
     if not hit:
-        raise FetchError(f"tnreginet's guideline {what} list has no '{wanted}'. It shows: "
+        raise FetchError(f"The tnreginet.gov.in guideline value {what} list has no '{wanted}'. It shows: "
                          f"{', '.join(t for _, t in opts[:12])}…", 400)
     select.select_option(label=hit)
     return hit
@@ -54,10 +56,21 @@ def _place(payload):
         r = {"matches": []}
     ms = [m for m in r.get("matches", []) if m.get("in_hint_district")] or r.get("matches", [])
     if not ms or ms[0]["score"] < 0.9:
-        raise FetchError("Could not tell which registration office (SRO) this village is under. "
-                         "Fetch the EC for this plot first (that picks the SRO), then try again.", 400)
+        raise FetchError("The Sub-Registrar office for this village is not known. Fetch the EC for this plot "
+                         "first, which selects the office, then try again.", 400)
     m = ms[0]
     return m["district"], m["sro"], m["village"]
+
+
+def _read_rows(table) -> list[dict]:
+    rows = []
+    for tr in table.locator("tbody tr").all():
+        cells = [c.strip() for c in tr.locator("td").all_inner_texts()]
+        if len(cells) >= 4:
+            rows.append({"survey": cells[1], "value_british": cells[2], "value_metric": cells[3],
+                         "classification": cells[4] if len(cells) > 4 else "",
+                         "effective_from": cells[5] if len(cells) > 5 else ""})
+    return rows
 
 
 def lookup(payload: dict) -> dict:
@@ -78,38 +91,33 @@ def lookup(payload: dict) -> dict:
             try:
                 page.get_by_text("Survey Number", exact=True).first.click(timeout=15000)
             except PWTimeout:
-                raise FetchError(f"tnreginet's guideline value page did not show the 'Survey Number' search. "
+                raise FetchError(f"The tnreginet.gov.in guideline value page did not show the 'Survey Number' search. "
                                  f"Debug: {eservices_shared.save_debug([page], 'guideline_no_form')}", 502)
             page.wait_for_timeout(500)
             got = (_pick(page.locator("#districtList"), reg_district, "district"),
                    _pick(page.locator("#SROList"), sro, "SRO"),
                    _pick(page.locator("#villageList"), reg_village, "village"))
             page.locator("#surveyName").fill(survey)
-            page.locator("#docTypeForm").get_by_role("button", name=re.compile("Submit", re.I)).click()
-            table = page.locator("table").filter(has_text=re.compile("Guideline Value", re.I)).first
+            page.locator("#docTypeForm").get_by_role("button", name=SUBMIT_RE).click()
+            table = page.locator("table").filter(has_text=HEADING_RE).first
             try:
                 table.wait_for(state="visible", timeout=20000)
             except PWTimeout:
-                return {"status": "none", "message": f"tnreginet lists no guideline value for survey {survey} in {got[2]}.",
+                return {"status": "none", "message": f"tnreginet.gov.in lists no guideline value for survey {survey} "
+                                                     f"in {got[2]}.",
                         "place": dict(zip(("reg_district", "sro", "reg_village"), got))}
             head = [c.strip() for c in table.locator("thead th, tr:first-child th").all_inner_texts()]
-            rows = []
-            for tr in table.locator("tbody tr").all():
-                cells = [c.strip() for c in tr.locator("td").all_inner_texts()]
-                if len(cells) >= 4:
-                    rows.append({"survey": cells[1], "value_british": cells[2], "value_metric": cells[3],
-                                 "classification": cells[4] if len(cells) > 4 else "",
-                                 "effective_from": cells[5] if len(cells) > 5 else ""})
+            rows = _read_rows(table)
         finally:
             browser.close()
     sub = str(payload.get("sub_division") or "").strip().upper()
-    norm = lambda s: re.sub(r"\s+", "", s).upper()
-    exact = [r for r in rows if sub and sub != "-" and norm(r["survey"]) in (f"{survey.upper()}/{sub}", f"{survey.upper()}-{sub}")]
-    same = [r for r in rows if norm(r["survey"]).split("/")[0].split("-")[0] == survey.upper()]
+    wanted = (f"{survey.upper()}/{sub}", f"{survey.upper()}-{sub}")
+    exact = [r for r in rows if sub and sub != "-" and _norm(r["survey"]) in wanted]
+    same = [r for r in rows if _norm(r["survey"]).split("/")[0].split("-")[0] == survey.upper()]
     best = (exact or same or rows)[:1]
     print(f"[guideline] {len(rows)} row(s); picked {best[0]['survey'] if best else '-'}", flush=True)
     return {"status": "success" if rows else "none", "rows": rows[:40], "best": best[0] if best else None,
             "exact_subdiv": bool(exact), "header": head,
             "place": {"reg_district": got[0], "sro": got[1], "reg_village": got[2]},
             "stamp_duty_pct": STAMP_DUTY_PCT, "reg_fee_pct": REG_FEE_PCT,
-            "source": "Registration Department – tnreginet.gov.in (Guideline Value)"}
+            "source": SOURCE}

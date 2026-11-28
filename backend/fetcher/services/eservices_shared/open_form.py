@@ -10,25 +10,19 @@ from .save_debug import save_debug
 
 
 def open_form(context, page, link_text: str, allow_frame: bool = False):
-    """Click an eservices.tn.gov.in entry link and return where the #districtCode form is.
-
-    Handles the three ways the portal has been seen to behave:
-      - form opens in the SAME tab            -> returns that page
-      - link opens a NEW tab (target=_blank)  -> returns the new page
-      - form sits inside an <iframe>          -> returns the frame (only if allow_frame)
-    On failure raises FetchError naming the debug screenshot."""
+    """Click an eservices entry link and return the page, new tab or (with allow_frame) frame holding the form."""
     link = page.get_by_role("link", name=link_text).first
     try:
         link.wait_for(state="visible", timeout=FORM_TIMEOUT_MS)
     except PlaywrightTimeoutError:
-        raise FetchError(f"eservices.tn.gov.in loaded but the link '{link_text}' wasn't found "
-                         f"(site changed or down?). Debug: {save_debug(context.pages, 'eservices_nolink')}", 502)
+        raise FetchError(f"eservices.tn.gov.in loaded without the link '{link_text}'; the portal may be down "
+                         f"or changed. Debug: {save_debug(context.pages, 'eservices_nolink')}", 502)
     before = len(context.pages)
     link.click()
     deadline = time.time() + FORM_TIMEOUT_MS / 1000
     while time.time() < deadline:
         pages = list(context.pages)
-        candidates = pages[before:][::-1] + [page] if len(pages) > before else [page]   # newest tab first
+        candidates = pages[before:][::-1] + [page]
         for p in candidates:
             try:
                 if p.locator(DISTRICT_SELECT).count():
@@ -41,5 +35,5 @@ def open_form(context, page, link_text: str, allow_frame: bool = False):
             except Exception:
                 continue
         time.sleep(0.5)
-    raise FetchError(f"The eservices form (#districtCode) did not appear after clicking '{link_text}' "
-                     f"(site slow/down, or its layout changed). Debug: {save_debug(context.pages, 'eservices_noform')}", 502)
+    raise FetchError(f"The eservices.tn.gov.in form did not open after clicking '{link_text}'; the portal may be "
+                     f"slow or changed. Debug: {save_debug(context.pages, 'eservices_noform')}", 502)

@@ -1,8 +1,7 @@
 // Hierarchy lists from the document fetcher, and fuzzy name matching (Tamil transliteration:
 // Iluppur ~ Illupur, Vilathuppatti ~ Vilathuppatty).
 
-// ---- hierarchy -> [{label, value, children}]
-// Fetcher shapes: EC {zone: {label, districts: {code: {label, sros: {code: {label}}}}}}
+// Hierarchy -> [{label, value, children}]. Fetcher shapes: EC {zone: {label, districts: {code: {label, sros: {code: {label}}}}}}
 //                 eservices {district: {label, taluks: {code: {label}}}}
 const KIDS = ["children", "districts", "sros", "taluks", "items"];
 export function toList(x) {
@@ -32,7 +31,8 @@ export function toList(x) {
   return [];
 }
 
-const key = (s) =>
+/** name reduced for comparison: lower-case letters only, no bracketed parts, y -> i, no doubled letters */
+export const nameKey = (s) =>
   String(s || "")
     .toLowerCase()
     .replace(/\(.*?\)/g, "")
@@ -42,8 +42,8 @@ const key = (s) =>
 
 /** 0..1 similarity of two place names. */
 export function sim(a, b) {
-  a = key(a);
-  b = key(b);
+  a = nameKey(a);
+  b = nameKey(b);
   if (!a || !b) return 0;
   if (a === b) return 1;
   if (a.startsWith(b) || b.startsWith(a)) return 0.9;

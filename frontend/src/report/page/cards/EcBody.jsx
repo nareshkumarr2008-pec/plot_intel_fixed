@@ -1,18 +1,14 @@
 import { aiLabel } from "../../../lib/names.js";
 import { NotChecked } from "../../bodies/ui/NotChecked.jsx";
-import { dmy, years } from "../../logic.js";
-import { T } from "../T.jsx";
+import { Tag } from "../../bodies/ui/Tag.jsx";
+import { dmy, years, ecSurveyMismatch } from "../../logic.js";
 
-// Body of the encumbrance-certificate card: provenance, counts, loans and transactions tables.
 export function EcBody({ p, ec, L }) {
   if (!ec) return <NotChecked what="the encumbrance certificate was not fetched for this plot" />;
   const yrs = years(ec.from, ec.to),
     docs = L?.entries || [],
     loans = L?.loans || [];
-  const mismatch = !String(ec.survey)
-    .split(/[ ,]+/)
-    .filter(Boolean)
-    .some((x) => x.split("/")[0].trim().toUpperCase() === String(p.survey_no).trim().toUpperCase());
+  const mismatch = ecSurveyMismatch(ec, p);
   return (
     <>
       {mismatch ? (
@@ -31,6 +27,11 @@ export function EcBody({ p, ec, L }) {
         {ec.reg_district ? ", " + ec.reg_district : ""}
         {ec.reg_village ? ` · village “${ec.reg_village}”` : ""}
       </div>
+      {ec.parent_surveys?.length ? (
+        <div className="src" id="ecParents">
+          Searched with parent surveys {ec.parent_surveys.join(", ")}
+        </div>
+      ) : null}
       <div className="stats">
         <div>
           <b>{yrs}</b>
@@ -74,7 +75,11 @@ export function EcBody({ p, ec, L }) {
                   <td>{l.nature}</td>
                   <td>{l.claimant || "–"}</td>
                   <td>{l.amount ? "₹" + l.amount : "–"}</td>
-                  <td>{l.status === "open" ? T("Open", "bad") : T("Released · " + l.closed_by.join(", "), "ok")}</td>
+                  <td>{l.status === "open" ? (
+                      <Tag cls="bad">Open</Tag>
+                    ) : (
+                      <Tag cls="ok">{["Released", (l.closed_by || []).join(", ")].filter(Boolean).join(" · ")}</Tag>
+                    )}</td>
                 </tr>
               ))}
             </tbody>
@@ -110,7 +115,7 @@ export function EcBody({ p, ec, L }) {
       ) : null}
       {L?.unmatched_closers?.length ? (
         <div className="nc">
-          Receipts/releases that name no loan in this EC (may close a loan registered before the EC period):{" "}
+          Receipts or releases that name no loan in this EC (they may close a loan registered before the EC period):{" "}
           {L.unmatched_closers.join(", ")}
         </div>
       ) : null}
@@ -122,8 +127,8 @@ export function EcBody({ p, ec, L }) {
         </div>
       ) : null}
       <div className="m">
-        EC read by {aiLabel(L?.method)}. A loan counts as released only when a receipt/release in this EC names its
-        document number.
+        {L?.method ? `EC read by ${aiLabel(L.method)}. ` : ""}A loan counts as released only when a receipt or release in
+        this EC names its document number.
       </div>
     </>
   );

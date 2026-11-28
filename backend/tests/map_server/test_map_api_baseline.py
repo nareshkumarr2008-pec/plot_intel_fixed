@@ -17,8 +17,28 @@ def _free_port() -> int:
     return port
 
 
-@pytest.fixture(scope="session")
+LAYERS = _targets.TESTS / "fixtures" / "layers"     # OSM layers and wells clipped to the demo plots (make_layers.py)
+
+
+def fixture_layers() -> dict:
+    """The location-check layers built from small fixture files, so a data rebuild does not move the baseline."""
+    from environment import (BurialGrounds, FloodHazard, Groundwater, MappedZones, Nearby, PowerLines, TasmacShops,
+                             WaterBodies)
+    d = str(LAYERS)
+    return {"WATER": WaterBodies(d), "GW": Groundwater(d), "BURIAL": BurialGrounds(d), "POWER": PowerLines(d),
+            "NEARBY": Nearby(d), "ZONES": MappedZones(d), "FLOOD": FloodHazard(d), "TASMAC": TasmacShops(d)}
+
+
+@pytest.fixture(scope="module")
 def stack():
+    with pytest.MonkeyPatch.context() as mp:
+        app = _targets.load("map_app")
+        for name, layer in fixture_layers().items():
+            mp.setattr(app, name, layer)
+        yield from _serve_stack(app)
+
+
+def _serve_stack(app):
     mock = _targets.load_mock_fetcher()
     fport = _free_port()
     fsrv = ThreadingHTTPServer(("127.0.0.1", fport), mock.H)
@@ -26,8 +46,6 @@ def stack():
     bridge = _targets.load("bridge")
     previous = bridge.FETCHER_URL
     bridge.FETCHER_URL = f"http://127.0.0.1:{fport}"
-
-    app = _targets.load("map_app")
     port = _free_port()
     srv = ThreadingHTTPServer(("127.0.0.1", port), app.H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -94,9 +112,27 @@ def test_missing_parcel_returns_null(stack):
     assert code == 200 and json.loads(body) is None
 
 
-def test_bad_request_is_400(stack):
-    code, body, _ = get(stack["base"], "/api/parcels")
-    assert code == 400 and "bad request" in json.loads(body)["error"]
+@pytest.mark.parametrize("path,detail", [
+    ("/api/parcels", "Bad request: missing parameter 'bbox'."),
+    ("/api/parcels?bbox=1,2,3", "Bad request: parameter 'bbox' must be four numbers: west,south,east,north."),
+    ("/api/parcels?bbox=a,b,c,d", "Bad request: parameter 'bbox' must be four numbers: west,south,east,north."),
+    ("/api/villagegeo?bbox=78,10,79,nan", "Bad request: parameter 'bbox' must be four numbers: west,south,east,north."),
+    ("/api/parcel?lng=78.7", "Bad request: missing parameter 'lat'."),
+    ("/api/parcel?lng=x&lat=10", "Bad request: parameter 'lng' must be a number."),
+    ("/api/parcel?lng=inf&lat=10", "Bad request: parameter 'lng' must be a finite number."),
+])
+def test_bad_request_is_400(stack, path, detail):
+    code, body, _ = get(stack["base"], path)
+    assert code == 400 and json.loads(body) == {"detail": detail}
+
+
+def test_every_document_kind_reaches_the_bridge(stack):
+    """A kind the bridge forwards must not be answered 404 by the map server itself (eCourts was)."""
+    code, body, _ = get(stack["base"], "/api/docs/ecourts/start", "POST", json.dumps({"district": "Pudukkottai"}).encode())
+    assert code == 200 and json.loads(body)["status"] == "captcha"
+    for kind in _targets.load("bridge").PREFIX:
+        code, body, _ = get(stack["base"], f"/api/docs/{kind}/no-such-endpoint")
+        assert code == 404 and json.loads(body)["detail"].startswith("Unknown document endpoint"), kind
 
 
 def test_serves_only_the_built_frontend(stack):
@@ -119,4 +155,4 @@ def test_post_too_large_and_unknown(stack):
     code, body, _ = get(stack["base"], "/api/docs/ec/start-search", "POST", b"x" * 65_000)
     assert code == 413
     code, body, _ = get(stack["base"], "/api/elsewhere", "POST", b"{}")
-    assert code == 404 and json.loads(body) == {"detail": "not found"}
+    assert code == 404 and json.loads(body) == {"detail": "Not found."}

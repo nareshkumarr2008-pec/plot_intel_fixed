@@ -1,4 +1,4 @@
-// Parity tests (vs legacy/report.js) for the record-based bodies: A-Register, guideline value, Waqf, ownership.
+// The record bodies: A-Register, guideline value, Waqf, ownership (markup as legacy, text as snapshot).
 import { render, cleanup } from "@testing-library/react";
 import { AregBody, GvBody, WaqfBody, OwnershipBody } from "../bodies.jsx";
 import { L, same, plotBase } from "./legacyKit.js";
@@ -108,11 +108,38 @@ describe("OwnershipBody", () => {
     },
     ecOnlyNamed: { ec: {}, loans: { entries: [sale({ executant: "", claimant: "" , nature: "Gift settlement" })] } },
   };
-  for (const [name, f] of Object.entries(cases)) it(name, () => same(L.ownershipBody(f), <OwnershipBody f={f} />));
-  it("mismatch shows the alert and the chain", () => {
+  // The legacy table became a timeline, so only the empty case is compared with the legacy markup.
+  it("nothing", () => same(L.ownershipBody(cases.nothing), <OwnershipBody f={cases.nothing} />));
+  it("patta only: owner shown, no timeline", () => {
+    const { container } = render(<OwnershipBody f={cases.pattaOnly} />);
+    expect(container.textContent).toContain("Kumar");
+    expect(container.textContent).toContain("EC not checked");
+    expect(container.querySelector(".tl")).toBeNull();
+  });
+  it("names not read: timeline without names and a plain note", () => {
+    const { container } = render(<OwnershipBody f={cases.ecNamesNotRead} />);
+    expect(container.querySelectorAll(".tl li").length).toBe(1);
+    expect(container.querySelector(".nc").textContent).toContain("Read them from the EC PDF");
+    expect(container.textContent).not.toMatch(/EC_USE_AI|fetcher|\.env/);
+  });
+  it("match marks the compared transfer", () => {
+    const { container } = render(<OwnershipBody f={cases.match} />);
+    expect(container.querySelector(".tl li.cmp.ok").textContent).toContain("matches the patta owner");
+  });
+  it("mismatch shows the alert and the chain, oldest first", () => {
     const { container } = render(<OwnershipBody f={cases.mismatch} />);
     expect(container.querySelector(".alert.bad").textContent).toContain("Owner mismatch.");
-    expect(container.querySelectorAll("table.tb tr").length).toBe(3);
+    const items = [...container.querySelectorAll(".tl li")];
+    expect(items.length).toBe(2);
+    expect(items[0].textContent).toContain("2020-01-01");
+    expect(items[1].className).toBe("cmp bad");
     expect(container.querySelector("h4").textContent).toBe("Ownership chain from the EC");
+  });
+  it("other states", () => {
+    expect(render(<OwnershipBody f={cases.pattaUnread} />).container.textContent).toContain("Not read from the patta");
+    const noTr = render(<OwnershipBody f={cases.ecNoTransfers} />).container;
+    expect(noTr.textContent).toContain("No sale, gift or settlement in this EC");
+    expect(noTr.querySelector(".tl")).toBeNull();
+    expect(render(<OwnershipBody f={cases.ecOnlyNamed} />).container.querySelector(".tl li").textContent).toContain("Name not read");
   });
 });

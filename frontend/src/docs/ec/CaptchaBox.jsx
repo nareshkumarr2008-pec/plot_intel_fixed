@@ -1,8 +1,8 @@
-// The captcha image + input + Submit (#eCapBox). Hidden (not unmounted) until a captcha arrives.
+// The TNREGINET captcha image, its input and Submit. Hidden, not unmounted, until a captcha arrives.
 export default function CaptchaBox({ cap, setCap, inputRef, onSubmit }) {
   return (
     <div id="eCapBox" style={{ display: cap.visible ? "" : "none" }} className="drow">
-      {cap.img && <img id="eCap" alt="captcha" src={"data:image/png;base64," + cap.img} />}
+      {cap.img && <img id="eCap" alt="Captcha image" src={"data:image/png;base64," + cap.img} />}
       <label>
         Captcha
         <input
