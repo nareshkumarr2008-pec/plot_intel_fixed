@@ -50,7 +50,7 @@ export default function EservicesDialog({ kind = "patta", forReport = false }) {
         onSubmit={f.onOtpGo}
       />
       {f.rich ? <RichStatus rich={f.rich} onPickSub={f.onPickSub} /> : <DocStatus status={st} />}
-      <EservicesResult result={f.result} isFmb={isFmb} isAreg={isAreg} />
+      <EservicesResult result={f.result} isFmb={isFmb} isAreg={isAreg} p={p} />
     </Modal>
   );
 }

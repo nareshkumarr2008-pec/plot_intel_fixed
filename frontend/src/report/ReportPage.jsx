@@ -32,6 +32,7 @@ import { GwCard } from "./page/cards/GwCard.jsx";
 import { FmbCard } from "./page/cards/FmbCard.jsx";
 import { EcourtsCard } from "./page/cards/EcourtsCard.jsx";
 import { LocationCard } from "./page/cards/LocationCard.jsx";
+import { Sec } from "./page/SecContext.jsx";
 
 /**
  * props: parcel, facts, now (Date, fixed per open), ai (null while the summary is being drafted,
@@ -63,25 +64,26 @@ export default function ReportPage({ parcel: p, facts, now, ai = null, onPrint }
           toConfirm={txt.toConfirm}
         />
         <Coverage checks={checks} notCovered={lists.notCovered} />
-        <PropertyCard p={p} f={f} onMap={onMap} c={C.boundary} />
-        <OwnershipCard f={f} c={C.owner_match} />
-        <PattaCard p={p} f={f} c={C.patta} />
-        <AregCard f={f} C={C} />
-        <FmbCard f={f} c={C.fmb} />
-        <EcCard p={p} f={f} c={C.encumbrance} />
-        <WaqfCard f={f} c={C.waqf} />
-        <EcourtsCard f={f} c={C.ecourts} />
-        <RoadCard p={p} c={C.road} />
-        <WaterCard p={p} c={C.water} />
-        <BurialCard p={p} c={C.burial} />
-        <PowerCard p={p} c={C.ht_line} />
-        <LocationCard p={p} C={C} />
-        <NuisanceCard p={p} c={C.nuisance} />
-        <TasmacCard p={p} c={C.tasmac} />
-        <GwCard p={p} c={C.groundwater} />
-        <NearbyCard p={p} c={C.nearby} />
-        <FacilitiesCard p={p} f={f} c={C.facilities} />
-        <GvCard p={p} f={f} c={C.guideline} />
+        {/* each <Sec id> must match an entry of SECTIONS (sections.js), for "Download separately" */}
+        <Sec id="property"><PropertyCard p={p} f={f} onMap={onMap} c={C.boundary} /></Sec>
+        <Sec id="owner"><OwnershipCard f={f} c={C.owner_match} /></Sec>
+        <Sec id="patta"><PattaCard p={p} f={f} c={C.patta} /></Sec>
+        <Sec id="areg"><AregCard f={f} C={C} /></Sec>
+        <Sec id="fmb"><FmbCard f={f} c={C.fmb} /></Sec>
+        <Sec id="ec"><EcCard p={p} f={f} c={C.encumbrance} /></Sec>
+        <Sec id="waqf"><WaqfCard f={f} c={C.waqf} /></Sec>
+        <Sec id="ecourts"><EcourtsCard f={f} c={C.ecourts} /></Sec>
+        <Sec id="road"><RoadCard p={p} c={C.road} /></Sec>
+        <Sec id="water"><WaterCard p={p} c={C.water} /></Sec>
+        <Sec id="burial"><BurialCard p={p} c={C.burial} /></Sec>
+        <Sec id="power"><PowerCard p={p} c={C.ht_line} /></Sec>
+        <Sec id="location"><LocationCard p={p} C={C} /></Sec>
+        <Sec id="nuisance"><NuisanceCard p={p} c={C.nuisance} /></Sec>
+        <Sec id="tasmac"><TasmacCard p={p} c={C.tasmac} /></Sec>
+        <Sec id="groundwater"><GwCard p={p} c={C.groundwater} /></Sec>
+        <Sec id="nearby"><NearbyCard p={p} c={C.nearby} /></Sec>
+        <Sec id="facilities"><FacilitiesCard p={p} f={f} c={C.facilities} /></Sec>
+        <Sec id="guideline"><GvCard p={p} f={f} c={C.guideline} /></Sec>
         <NextSteps steps={txt.nextSteps} />
         <ScoreRules />
         <Disclaimer by={txt.by} />

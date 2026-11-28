@@ -1,5 +1,7 @@
 // Result blocks of the Patta, A-Register and TSLR dialogs.
+import { useRef } from "react";
 import { enc } from "../lib/api.js";
+import { fileName, printHtml } from "../lib/download.js";
 import { TONE } from "../lib/status.js";
 import { AREG_TXT, aregTone } from "./tiles.js";
 import { ReportButton } from "./shared.jsx";
@@ -7,8 +9,12 @@ import { restrictedLabels, wordsText } from "./eservices.logic.js";
 
 const s = (v) => String(v ?? "");
 
-/** Patta / Chitta record: fields table, rows table, portal table, PDF link. r = fetcher result, sid = session id */
-export function PattaResult({ r, sid }) {
+/**
+ * Patta / Chitta record: fields table, rows table, portal table, download buttons.
+ * r = fetcher result, sid = session id, label = "Patta, survey 374, Kovur" (PDF title and file name)
+ */
+export function PattaResult({ r, sid, label = "Patta" }) {
+  const recRef = useRef(null);
   const f = r.fields || {},
     rows = r.rows || [];
   let rowsTable = null;
@@ -49,21 +55,24 @@ export function PattaResult({ r, sid }) {
       </table>
     );
   }
+  const hasRecord = Object.keys(f).length > 0 || !!rowsTable;
   return (
     <>
-      {Object.keys(f).length > 0 && (
-        <table className="dtab">
-          <tbody>
-            {Object.entries(f).map(([k, v]) => (
-              <tr key={k}>
-                <th>{k}</th>
-                <td>{s(v)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {rowsTable}
+      <div ref={recRef}>
+        {Object.keys(f).length > 0 && (
+          <table className="dtab">
+            <tbody>
+              {Object.entries(f).map(([k, v]) => (
+                <tr key={k}>
+                  <th>{k}</th>
+                  <td>{s(v)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {rowsTable}
+      </div>
       {r.table_html && (
         <details>
           <summary>Portal table as shown</summary>
@@ -74,10 +83,23 @@ export function PattaResult({ r, sid }) {
           />
         </details>
       )}
-      {r.pdf_available && (
-        <a className="dbtn link" href={`/api/docs/patta/download/${enc(sid)}`} target="_blank" rel="noreferrer">
-          Download Patta PDF
-        </a>
+      {(r.pdf_available || hasRecord) && (
+        <div className="ecbtns">
+          {r.pdf_available && (
+            <a className="dbtn" href={`/api/docs/patta/download/${enc(sid)}`} download={fileName(label)}>
+              Download Patta PDF
+            </a>
+          )}
+          {hasRecord && (
+            <button
+              type="button"
+              className={r.pdf_available ? "dbtn link" : "dbtn"}
+              onClick={() => recRef.current && printHtml(label, recRef.current.innerHTML)}
+            >
+              Save these details as PDF
+            </button>
+          )}
+        </div>
       )}
       <div className="dhint">
         Owner details are shown for this request only. Confirm them against the official extract before acting.
@@ -90,7 +112,7 @@ export function PattaResult({ r, sid }) {
  * A-Register result: land-type verdict box, words found, the record, PDF link, "Prepare land report".
  * `tslr` (TSLR dialog): the PDF link is the TSLR extract (/api/docs/tslr/download) instead of the A-Register one.
  */
-export function AregResult({ r, sid, tslr = false }) {
+export function AregResult({ r, sid, tslr = false, label = tslr ? "TSLR extract" : "A-Register" }) {
   const L = r.land || {};
   const labels = L.labels || [];
   const words = wordsText(L);
@@ -122,15 +144,10 @@ export function AregResult({ r, sid, tslr = false }) {
     <>
       {head}
       {words && <div className="dhint">Words found: {words}</div>}
-      <PattaResult r={{ ...r, pdf_available: false }} sid={sid} />
+      <PattaResult r={{ ...r, pdf_available: false }} sid={sid} label={label} />
       {r.pdf_available && (
-        <a
-          className="dbtn link"
-          href={`/api/docs/${tslr ? "tslr" : "areg"}/download/${enc(sid)}`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          {tslr ? "Open TSLR extract (PDF)" : "Open A-Register extract (PDF)"}
+        <a className="dbtn link" href={`/api/docs/${tslr ? "tslr" : "areg"}/download/${enc(sid)}`} download={fileName(label)}>
+          {tslr ? "Download TSLR extract (PDF)" : "Download A-Register extract (PDF)"}
         </a>
       )}
       <div className="ecbtns">

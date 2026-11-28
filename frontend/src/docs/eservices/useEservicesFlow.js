@@ -150,7 +150,7 @@ export function useEservicesFlow({ p, kind, forReport }) {
       const when = new Date().toISOString();
       const store = useStore.getState();
       if (isAreg) {
-        store.setFact(p, "areg", aregFact(r, when));
+        store.setFact(p, "areg", aregFact(r, when, sid.current));
         if (alive.current) setResult({ r, sid: sid.current });
         if (forReport && useStore.getState().chain) {
           S.rich({ kind: "next", text: "A-Register read. Opening the next step…" });
@@ -158,7 +158,7 @@ export function useEservicesFlow({ p, kind, forReport }) {
         }
         return;
       }
-      store.setFact(p, isFmb ? "fmb" : "patta", isFmb ? fmbFact(r, when) : pattaFact(r, when));
+      store.setFact(p, isFmb ? "fmb" : "patta", isFmb ? fmbFact(r, when) : pattaFact(r, when, sid.current));
       if (alive.current) setResult({ r, sid: sid.current });
       if (forReport && !isFmb && useStore.getState().chain) {
         S.rich({ kind: "next", text: "Patta read. Opening the next step…" });

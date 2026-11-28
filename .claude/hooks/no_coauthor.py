@@ -1,7 +1,13 @@
-"""PreToolUse hook: refuse a git commit whose message carries a Co-Authored-By trailer.
+"""PreToolUse hook: keep Claude out of commit messages and pull requests.
 
-Reads the hook payload on stdin. The message is checked in the command text itself (-m, heredoc) and
-in a file passed with -F / --file.
+Refuses
+  - a git commit whose message has a Co-Authored-By trailer or mentions Claude / Anthropic, and
+  - a gh pr create / gh pr edit whose title or description mentions Claude / Anthropic.
+
+Only the message itself is checked: -m / --message, heredocs inside them, and files passed with -F / --file
+(commit) or --body-file / -F (gh). Paths such as .claude/hooks or CLAUDE.md are not counted as a mention.
+Reads the hook payload on stdin.
+Usage outside Claude Code: python .claude/hooks/no_coauthor.py --text "message to check"
 """
 import json
 import re
@@ -10,7 +16,15 @@ import sys
 from pathlib import Path
 
 TRAILER = re.compile(r"co-authored-by\s*:", re.I)
+MENTION = re.compile(r"\b(claude|anthropic)\b|generated with|🤖", re.I)
+PATHS = re.compile(r"[\w./-]*\.claude/[\w./-]*|\bCLAUDE\.md\b|\$CLAUDE_PROJECT_DIR", re.I)  # file paths, not mentions
+
 COMMIT = re.compile(r"\bgit\b[^|;&]*\b(commit|commit-tree)\b")
+GH_PR = re.compile(r"\bgh\b[^|;&]*\bpr\b[^|;&]*\b(create|edit)\b")
+
+# flag -> True if its value is a file holding the text
+COMMIT_FLAGS = {"-m": False, "--message": False, "-F": True, "--file": True}
+GH_FLAGS = {"-t": False, "--title": False, "-b": False, "--body": False, "-F": True, "--body-file": True}
 
 
 def native_path(p: str) -> Path:
@@ -19,44 +33,75 @@ def native_path(p: str) -> Path:
     return Path(f"{m.group(1).upper()}:/{m.group(2)}") if m and sys.platform == "win32" else Path(p)
 
 
-def message_files(command: str) -> list[Path]:
+def read_file(value: str, cwd: str) -> str:
+    if value == "-":
+        return ""
+    f = native_path(value)
+    path = f if f.is_absolute() else Path(cwd or ".") / f
+    try:
+        return path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return ""
+
+
+def message_texts(command: str, flags: dict, cwd: str) -> list[str]:
+    """The texts given to the message flags (-m "a" -m "b", --message=a, -F file, -mText)."""
     try:
         words = shlex.split(command, posix=True)
     except ValueError:
-        return []
-    files = []
+        return [command]  # unparsable: check the whole command
+    out = []
     for i, w in enumerate(words):
-        if w in ("-F", "--file") and i + 1 < len(words):
-            files.append(native_path(words[i + 1]))
-        elif w.startswith("--file="):
-            files.append(native_path(w.split("=", 1)[1]))
-    return files
+        value, is_file = None, False
+        if w in flags and i + 1 < len(words):
+            value, is_file = words[i + 1], flags[w]
+        elif "=" in w and w.split("=", 1)[0] in flags and w.startswith("--"):
+            name, value = w.split("=", 1)
+            is_file = flags[name]
+        elif w.startswith("-m") and len(w) > 2 and "-m" in flags and not w.startswith("--"):
+            value = w[2:]
+        if value is not None:
+            out.append(read_file(value, cwd) if is_file else value)
+    return out
 
 
-def has_trailer(command: str, cwd: str) -> bool:
-    if TRAILER.search(command):
-        return True
-    for f in message_files(command):
-        path = f if f.is_absolute() else Path(cwd or ".") / f
-        try:
-            if TRAILER.search(path.read_text(encoding="utf-8", errors="ignore")):
-                return True
-        except OSError:
-            continue
-    return False
+def problem(text: str) -> str | None:
+    if TRAILER.search(text):
+        return "a Co-Authored-By trailer"
+    m = MENTION.search(PATHS.sub(" ", text))
+    return f"a mention of Claude (“{m.group(0)}”)" if m else None
+
+
+def check(command: str, cwd: str) -> str | None:
+    """Reason to refuse the command, or None."""
+    if COMMIT.search(command):
+        what, flags = "commit message", COMMIT_FLAGS
+    elif GH_PR.search(command):
+        what, flags = "pull request title or description", GH_FLAGS
+    else:
+        return None
+    for text in message_texts(command, flags, cwd):
+        found = problem(text)
+        if found:
+            return (f"The {what} contains {found}. This repository keeps Claude out of commit messages, "
+                    f"co-author trailers and pull request descriptions. Remove it and try again.")
+    return None
 
 
 def main():
+    if "--text" in sys.argv:
+        found = problem(sys.argv[sys.argv.index("--text") + 1] if len(sys.argv) > sys.argv.index("--text") + 1 else "")
+        print(found or "OK")
+        sys.exit(1 if found else 0)
     payload = json.load(sys.stdin)
     command = (payload.get("tool_input") or {}).get("command") or ""
-    if not COMMIT.search(command) or not has_trailer(command, payload.get("cwd", "")):
-        return
-    json.dump({"hookSpecificOutput": {
-        "hookEventName": "PreToolUse",
-        "permissionDecision": "deny",
-        "permissionDecisionReason": "This repository does not use Co-Authored-By trailers. "
-                                    "Remove the line from the commit message and commit again.",
-    }}, sys.stdout)
+    reason = check(command, payload.get("cwd", ""))
+    if reason:
+        json.dump({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": reason,
+        }}, sys.stdout)
 
 
 if __name__ == "__main__":

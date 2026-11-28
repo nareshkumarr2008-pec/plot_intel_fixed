@@ -15,6 +15,8 @@ import {
   SUMMARY_READY_TEXT,
 } from "./logic.js";
 import ReportPage from "./ReportPage.jsx";
+import { SECTIONS, soloCss, originalDocs } from "./sections.js";
+import { docLabel, fileName } from "../lib/download.js";
 import css from "../styles/reportCssText.js";
 
 const escHtml = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -147,12 +149,25 @@ function ReportModal({ report }) {
     w.document.close();
   };
 
-  const downloadPdf = () => {
+  // Prints the iframe. `solo` = a section id: only the title block, that section and the disclaimer are printed.
+  const printFrame = (solo = null, label = "") => {
     const fw = frameRef.current?.contentWindow;
-    if (!fw) return;
-    const old = document.title;
+    const doc = frameRef.current?.contentDocument;
+    if (!fw || !doc) return;
+    let st = null;
+    if (solo) {
+      st = doc.createElement("style");
+      st.textContent = soloCss(solo);
+      doc.head.appendChild(st);
+      const drop = () => {
+        st.remove();
+        fw.removeEventListener("afterprint", drop);
+      };
+      fw.addEventListener("afterprint", drop);
+    }
+    const old = titleTimer.current ? oldTitle.current : document.title;
     oldTitle.current = old;
-    document.title = docTitle; // Chrome suggests this as the PDF file name
+    document.title = solo ? `${docTitle}, ${label}` : docTitle; // Chrome suggests this as the PDF file name
     fw.focus();
     fw.print();
     clearTimeout(titleTimer.current);
@@ -160,6 +175,27 @@ function ReportModal({ report }) {
       document.title = old;
       titleTimer.current = null;
     }, 1000);
+  };
+  const downloadPdf = () => printFrame();
+
+  // "Download separately": the portal PDFs, and each report section that is on the page
+  const [menu, setMenu] = useState(false);
+  const docs = originalDocs(facts || {});
+  const present = menu
+    ? SECTIONS.filter((s) => frameRef.current?.contentDocument?.querySelector(`[data-sec="${s.id}"]`))
+    : [];
+  const menuRef = useRef(null);
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (e) => {
+      if (!menuRef.current?.contains(e.target)) setMenu(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [menu]);
+  const pickSection = (s) => {
+    setMenu(false);
+    printFrame(s.id, s.label);
   };
 
   const aiCls = ai?.j ? "rm-ai done" : ai ? "rm-ai off" : "rm-ai";
@@ -190,6 +226,59 @@ function ReportModal({ report }) {
             <Icon n="open" />
             Open in new window
           </button>
+          <div className="rm-menu" ref={menuRef}>
+            <button
+              type="button"
+              className="rm-btn line"
+              id="rmSep"
+              aria-haspopup="true"
+              aria-expanded={menu}
+              onClick={() => setMenu((v) => !v)}
+            >
+              <Icon n="down" />
+              Download separately
+            </button>
+            {menu && (
+              <div className="rm-pop" role="menu" aria-label="Download separately">
+                {docs.length > 0 && (
+                  <>
+                    <div className="rm-ph">Original documents</div>
+                    {docs.map((d) => (
+                      <a
+                        key={d.id}
+                        role="menuitem"
+                        className="rm-pi"
+                        href={d.url}
+                        download={fileName(docLabel(d.label.replace(/\s*\(PDF\)$/, ""), p))}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={() => setMenu(false)}
+                      >
+                        {d.label}
+                      </a>
+                    ))}
+                  </>
+                )}
+                {[
+                  ["records", "Report sections: records"],
+                  ["site", "Report sections: site checks"],
+                ].map(([g, head]) => {
+                  const list = present.filter((s) => s.group === g);
+                  return list.length ? (
+                    <div key={g}>
+                      <div className="rm-ph">{head}</div>
+                      {list.map((s) => (
+                        <button key={s.id} type="button" role="menuitem" className="rm-pi" onClick={() => pickSection(s)}>
+                          {s.label}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null;
+                })}
+                <div className="rm-pn">Each section opens the print dialog. Choose “Save as PDF”.</div>
+              </div>
+            )}
+          </div>
           <button type="button" className="rm-btn blue" id="rmPdf" onClick={downloadPdf}>
             <Icon n="down" />
             Download PDF

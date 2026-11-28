@@ -180,6 +180,29 @@ describe("LandReportHost", () => {
     expect(document.querySelector("#rmAi").className).toBe("rm-ai done");
   });
 
+  it("'Download separately' lists the portal PDFs and every report section, and prints one section", async () => {
+    render(<LandReportHost />);
+    act(() =>
+      useStore.getState().setReport({ parcel: onMap(), facts: { ...ecFacts(), fmb: { when: "T", pdf_url: "/api/docs/fmb/results/x.pdf" } } }),
+    );
+    const frame = document.querySelector("#rmFrame");
+    await waitFor(() => expect(frame.contentDocument.querySelector('[data-sec="patta"]')).toBeTruthy());
+    fireEvent.click(document.querySelector("#rmSep"));
+    const pop = document.querySelector(".rm-pop");
+    const fmb = [...pop.querySelectorAll("a.rm-pi")].find((a) => a.textContent === "FMB sketch (PDF)");
+    expect(fmb.getAttribute("href")).toBe("/api/docs/fmb/results/x.pdf");
+    expect(fmb.getAttribute("download")).toBe("FMB-sketch_survey-12-3_Kovur.pdf");
+    const items = [...pop.querySelectorAll("button.rm-pi")].map((b) => b.textContent);
+    expect(items).toContain("Patta and chitta");
+    expect(items).toContain("Encumbrance certificate");
+    const print = vi.fn();
+    frame.contentWindow.print = print;
+    fireEvent.click([...pop.querySelectorAll("button.rm-pi")].find((b) => b.textContent === "Patta and chitta"));
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(frame.contentDocument.head.textContent).toContain('[data-sec="patta"]');
+    expect(document.querySelector(".rm-pop")).toBeNull();
+  });
+
   it("shows an unavailable state when the summary request fails", async () => {
     globalThis.fetch = vi.fn(async () => ({ ok: false, status: 503, json: async () => ({ detail: "no key" }) }));
     render(<LandReportHost />);

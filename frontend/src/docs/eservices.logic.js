@@ -62,15 +62,20 @@ export const maskMobile = (mob) => `${mob.slice(0, 2)}••••••${mob.sl
 /** the fields the Patta / TSLR record keeps: the form fields plus the summary fields */
 const mergedFields = (r) => ({ ...(r.fields || {}), ...(r.summary?.fields || {}) });
 
+/** {pdf_url} of the portal PDF kept for this session, so the report can offer it for download ({} when none) */
+const pdfLink = (kind, r, sid) =>
+  r.pdf_available && sid ? { pdf_url: `/api/docs/${kind}/download/${encodeURIComponent(sid)}` } : {};
+
 // What gets saved to the plot's facts (the report reads this shape).
-export const aregFact = (r, when) => ({ when, land: r.land || {}, fields: r.fields || {} });
+export const aregFact = (r, when, sid) => ({ when, land: r.land || {}, fields: r.fields || {}, ...pdfLink("areg", r, sid) });
 export const fmbFact = (r, when) => ({ when, pdf_url: r.pdf_url });
-export const pattaFact = (r, when) => ({
+export const pattaFact = (r, when, sid) => ({
   when,
   source: "eservices",
   fields: mergedFields(r),
   rows: r.rows || [],
   surveys: r.summary?.surveys || [],
+  ...pdfLink("patta", r, sid),
 });
 
 /**
