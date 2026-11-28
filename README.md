@@ -18,6 +18,8 @@ PlotChoice shows Tamil Nadu survey plots on a map. For any plot it can fetch or 
 >
 > Tests: `cd backend && python -m pytest` (Python) and `cd frontend && npm test` (React).
 >
+> **EC2 server:** `bash deploy/ec2.sh` installs Docker, builds the map data, creates the demo login and starts everything. The commands for after deployment are in [deploy/README.md](deploy/README.md).
+>
 > **Map data is not in git.** On a new machine or server (for example a fresh EC2 instance) run `cd backend && python tools/build_all.py` once. It builds whatever is missing and skips the rest (`--list` shows the state). Details, sources and timings: `backend/data/README.md`. It replaces the separate data commands in sections 5, 10 and 10b for a full setup; those commands still work for single steps.
 
 ---

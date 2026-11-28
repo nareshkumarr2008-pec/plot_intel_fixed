@@ -2,12 +2,16 @@
 import { Fragment } from "react";
 import { TONE } from "../lib/status.js";
 import { useStore } from "../store/useStore.js";
+import { docLabel } from "../lib/download.js";
 import { fileUrl } from "./tngisLogic.js";
+import SaveButton from "./parts/SaveButton.jsx";
 
 const openGuidelineDialog = () => useStore.getState().openDialog("guideline", {});
 
-export function TngisResult({ r }) {
+/** `p` (the plot) names the downloaded files */
+export function TngisResult({ r, p }) {
   const i = r.info || {};
+  const plot = { ...p, subdiv: i.subdiv && i.subdiv !== "-" ? i.subdiv : p?.subdiv };
   const rows = [
     ["ULPIN", i.ulpin],
     ["Survey / sub-division", (i.survey || "") + (i.subdiv ? " / " + i.subdiv : "")],
@@ -110,14 +114,19 @@ export function TngisResult({ r }) {
       )}
       <div className="ecbtns">
         {r.patta_view && (
-          <a className="dbtn link" href={fileUrl(r.patta_view)} target="_blank" rel="noreferrer">
-            Patta view
-          </a>
-        )}{" "}
+          <>
+            <SaveButton url={fileUrl(r.patta_view)} label={docLabel("Patta", plot)}>
+              Download Patta / Chitta
+            </SaveButton>
+            <a className="dbtn link" href={fileUrl(r.patta_view)} target="_blank" rel="noreferrer">
+              Open in new tab
+            </a>
+          </>
+        )}
         {r.fmb && (
-          <a className="dbtn link" href={fileUrl(r.fmb)} target="_blank" rel="noreferrer">
-            FMB sketch
-          </a>
+          <SaveButton url={fileUrl(r.fmb)} label={docLabel("FMB sketch", plot)} className="dbtn link">
+            Download FMB sketch
+          </SaveButton>
         )}
       </div>
       <div className="dhint">

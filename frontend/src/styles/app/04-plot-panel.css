@@ -284,6 +284,38 @@
 .rw.small b.t {
   font-size: 15px;
 }
+.dl-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dl-btn {
+  font: inherit;
+  font-size: 12px;
+  min-height: 30px;
+  padding: 0 12px 0 30px;
+  border: 1px solid var(--line);
+  border-radius: 30px;
+  background: var(--surface) no-repeat 11px 50% / 13px 13px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v12M6 11l6 6 6-6M5 20h14'/%3E%3C/svg%3E");
+  color: var(--ink);
+  cursor: pointer;
+}
+.dl-btn:hover:not(:disabled) {
+  border-color: var(--blue-text);
+  color: var(--blue-text);
+}
+.dl-btn:disabled {
+  cursor: progress;
+  color: var(--muted);
+}
+.save-err {
+  display: block;
+  flex-basis: 100%;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--st-adverse);
+}
 .actions-title {
   margin: 22px 0 12px;
   font-size: 10px;

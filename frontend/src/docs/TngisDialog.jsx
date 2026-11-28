@@ -205,7 +205,7 @@ export default function TngisDialog({ loginOnly = false, forReport = false }) {
       <div id="xResult">
         {result && (
           <>
-            <TngisResult r={result} />
+            <TngisResult r={result} p={p} />
             <div className="ecbtns">
               <ReportButton />
             </div>

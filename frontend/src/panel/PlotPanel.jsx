@@ -1,9 +1,10 @@
-// The plot panel: details of the selected plot, the map checks and the "Documents and checks" tiles.
+// The plot panel: details of the selected plot, the map checks, the records to download and the "Documents and checks" tiles.
 import { useMemo, useRef } from "react";
 import { useStore, useFacts } from "../store/useStore.js";
 import Ico from "./parts/Ico.jsx";
 import PlotDetails from "./PlotDetails.jsx";
 import DocTiles from "./DocTiles.jsx";
+import RecordDownloads from "./RecordDownloads.jsx";
 import {
   rwCheck,
   waterCheck,
@@ -94,6 +95,7 @@ export default function PlotPanel() {
             </div>
           ) : null,
         )}
+        <RecordDownloads p={p} facts={F} />
         <DocTiles facts={F} checks={checks} onJump={jump} />
         <div className="note">
           Boundaries are an investigative aid, not legal proof. The area is computed from the digital boundary and

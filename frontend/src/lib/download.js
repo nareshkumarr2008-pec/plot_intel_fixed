@@ -62,3 +62,46 @@ export function printHtml(title, html) {
   w.focus();
   w.print();
 }
+
+const row = (cells, tag = "td") => `<tr>${cells.map((c) => `<${tag}>${esc(c)}</${tag}>`).join("")}</tr>`;
+
+/** A record's fields {name: value} and rows (arrays, or objects with the column names as keys) as table markup */
+export function recordHtml(fields = {}, rows = []) {
+  const kv = Object.entries(fields).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`);
+  let grid = [];
+  if (rows.length && Array.isArray(rows[0])) grid = rows.filter((r) => r.length > 2).map((r) => row(r));
+  else if (rows.length) {
+    const cols = Object.keys(rows[0]);
+    grid = [row(cols, "th"), ...rows.map((r) => row(cols.map((c) => r[c])))];
+  }
+  return [kv, grid]
+    .filter((t) => t.length)
+    .map((t) => `<table><tbody>${t.join("")}</tbody></table>`)
+    .join("");
+}
+
+export const FILE_GONE = "This file is no longer on the server. Fetch the record again.";
+
+const EXT = { "application/pdf": ".pdf", "image/png": ".png", "image/jpeg": ".jpg" };
+
+/**
+ * Download the file at `url` under a name built from `label`, with the extension of the type the server sent.
+ * Throws a message for the person when it cannot be downloaded.
+ */
+export async function saveFile(url, label) {
+  const res = await fetch(url);
+  if (!res.ok)
+    throw new Error(
+      [400, 404, 410].includes(res.status)
+        ? FILE_GONE
+        : `The file could not be downloaded (HTTP ${res.status}). Try again in a minute.`,
+    );
+  const blob = await res.blob();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = fileName(label).replace(/\.pdf$/, EXT[blob.type.split(";")[0]] || ".pdf");
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
