@@ -1,16 +1,22 @@
-// Masthead: logo, DEMO tag, "Go to district", village + survey search, Upload EC / Patta.
+// Masthead: logo, demo tag, "Go to district", village and survey search, Upload EC / Patta.
 import { useEffect, useRef, useState } from "react";
 import { DS } from "../lib/dataSource.js";
 import { useStore } from "../store/useStore.js";
 import { goTo } from "../map/navigation.js";
+import SurveyNotice from "./SurveyNotice.jsx";
+import { splitSurvey } from "./surveyNotice.js";
+import { rememberSub } from "../lib/subdiv.js";
+
+const SEARCH_DELAY_MS = 200;
+const MIN_QUERY = 2;
+const VILLAGE_ZOOM = 15.5;
 
 function DistrictSelect() {
-  const meta = useStore((s) => s.meta);
-  const ds = meta?.districts || [];
+  const districts = useStore((s) => s.meta?.districts);
+  const ds = districts || [];
   return (
     <select
       id="dSel"
-      title="Go to district"
       aria-label="Go to district"
       value=""
       onChange={(e) => {
@@ -35,11 +41,36 @@ function DistrictSelect() {
   );
 }
 
+function VillageList({ list, onChoose }) {
+  if (!list) return null;
+  return (
+    <div id="vList">
+      {list.length ? (
+        list.map((v) => (
+          <button type="button" key={v.code} onClick={() => onChoose(v)}>
+            {v.name}{" "}
+            <small>
+              · {v.taluk}
+              {v.district ? ", " + v.district : ""} · LGD {v.code}
+            </small>
+          </button>
+        ))
+      ) : (
+        <div className="none">
+          <small>No village found</small>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function VillageSearch() {
   const [text, setText] = useState("");
   const [survey, setSurvey] = useState("");
   const [list, setList] = useState(null); // null = closed
   const [sel, setSel] = useState(null); // chosen village code
+  const [parentHit, setParentHit] = useState(null); // ParcelInfo found by its parent survey
+  const shownId = useStore((s) => s.parcel?.id);
   const timer = useRef(null);
   const surveyRef = useRef(null);
   const seq = useRef(0);
@@ -52,89 +83,93 @@ function VillageSearch() {
     clearTimeout(timer.current);
     timer.current = setTimeout(async () => {
       const q = v.trim();
-      if (q.length < 2) return setList(null);
       const id = ++seq.current;
+      if (q.length < MIN_QUERY) return setList(null);
       try {
         const res = await DS.searchVillages(q);
         if (id === seq.current) setList(res);
-      } catch (err) {
+      } catch {
         if (id === seq.current) setList(null);
       }
-    }, 200);
+    }, SEARCH_DELAY_MS);
   };
   const choose = (v) => {
     setSel(v.code);
     setText(v.name);
     setList(null);
-    useStore.getState().mapApi?.flyTo({ center: [+v.lng, +v.lat], zoom: 15.5 });
+    useStore.getState().mapApi?.flyTo({ center: [+v.lng, +v.lat], zoom: VILLAGE_ZOOM });
     surveyRef.current?.focus();
   };
-  const submit = (ev) => {
+  const submit = async (ev) => {
     ev.preventDefault();
-    if (!sel) return useStore.getState().setHint("Pick a village from the list first");
-    if (survey.trim()) goTo(sel, survey.trim());
+    if (!sel) return useStore.getState().setHint("Choose a village from the list first.");
+    if (!survey.trim()) return;
+    setParentHit(null);
+    const p = await goTo(sel, survey.trim());
+    if (p?.match !== "parent") return;
+    rememberSub(p, splitSurvey(p.requested).sub);
+    setParentHit(p);
   };
 
   return (
-    <form className="search" id="searchForm" autoComplete="off" onSubmit={submit}>
+    <form
+      className="search"
+      id="searchForm"
+      autoComplete="off"
+      onSubmit={submit}
+      onKeyDown={(e) => e.key === "Escape" && setList(null)}
+    >
       <input
         id="qVillage"
-        placeholder="Village (type to search)"
+        placeholder="Village"
         aria-label="Village"
         style={{ width: 250 }}
         value={text}
         onChange={onInput}
       />
-      <div id="vList" style={{ display: list ? "block" : "none" }}>
-        {list &&
-          (list.length ? (
-            list.map((v) => (
-              <div key={v.code} onClick={() => choose(v)}>
-                {v.name}{" "}
-                <small>
-                  · {v.taluk}
-                  {v.district ? ", " + v.district : ""} · LGD {v.code}
-                </small>
-              </div>
-            ))
-          ) : (
-            <div>
-              <small>No village found</small>
-            </div>
-          ))}
-      </div>
+      <VillageList list={list} onChoose={choose} />
       <input
         id="qSurvey"
         ref={surveyRef}
-        placeholder="Survey no."
+        placeholder="Survey number"
         aria-label="Survey number"
         style={{ width: 120 }}
         value={survey}
         onChange={(e) => setSurvey(e.target.value)}
       />
       <button type="submit">Find</button>
+      {parentHit && parentHit.id === shownId && (
+        <SurveyNotice parcel={parentHit} onClose={() => setParentHit(null)} />
+      )}
     </form>
   );
 }
 
+function DemoTag() {
+  const districts = useStore((s) => s.meta?.districts);
+  const ds = districts || [];
+  const where = ds.length > 3 ? `${ds.length} districts` : ds.map((d) => d.name).join(", ");
+  return (
+    <span className="tag" id="dTag">
+      {where ? `Demo · ${where}` : "Demo"}
+    </span>
+  );
+}
+
 export default function Header() {
-  const meta = useStore((s) => s.meta);
-  const ds = meta?.districts || [];
   return (
     <header>
       <h1>
         Plot<span>Choice</span>
       </h1>
-      <span className="tag" id="dTag">
-        {meta ? "DEMO · " + (ds.length > 3 ? `${ds.length} districts` : ds.map((d) => d.name).join(", ")) : "DEMO"}
-      </span>
+      <DemoTag />
       <DistrictSelect />
       <VillageSearch />
       <button
         type="button"
         className="hd-up"
         id="hdUpload"
-        title="Upload an EC or Patta: PlotChoice finds the plot and prepares the report"
+        title="Upload an EC or Patta to find the plot and prepare the report"
         onClick={() => useStore.getState().openDialog("upload", { fromHeader: true })}
       >
         <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
