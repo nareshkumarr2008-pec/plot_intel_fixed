@@ -18,7 +18,7 @@ describe("PattaResult", () => {
     expect(tabs[0].querySelector("b")).toBeNull(); // escaped
     expect(tabs[1].textContent).toBe("cde"); // 2-cell row dropped
     expect(container.querySelector("a.dbtn").getAttribute("href")).toBe("/api/docs/patta/download/a%20b");
-    expect(container.querySelector(".dhint").textContent).toMatch(/^Owner details shown/);
+    expect(container.querySelector(".dhint").textContent).toMatch(/^Owner details are shown/);
   });
   it("object rows and sandboxed portal table", () => {
     const { container } = render(<PattaResult sid="1" r={{ rows: [{ A: 1, B: 2 }], table_html: "<tr><td>q</td></tr>" }} />);

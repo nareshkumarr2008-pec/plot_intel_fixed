@@ -101,9 +101,6 @@
     height: 69px;
     gap: 8px;
   }
-  #landReport .ai {
-    display: none;
-  }
   #landReport .btn {
     padding: 9px 14px;
     min-height: 40px;
@@ -139,7 +136,7 @@
   }
 }
 
-/* print / Save as PDF: only the report, always the light theme (same tokens as 01-base.css) */
+/* print / Save as PDF: only the report */
 @media print {
   @page {
     size: A4;
@@ -151,16 +148,6 @@
   body.reportOpen #landReport {
     position: static;
     overflow: visible;
-    --paper: #f5f3ee;
-    --surface: #fffefa;
-    --soft: #eae8e1;
-    --ink: #1c1e1b;
-    --text: #353732;
-    --muted: #5a5b55;
-    --line: #d6d5cd;
-    --blue-text: #2b44cc;
-    --tint: #e8ecff;
-    --err: #a8302a;
     font-size: 14px; /* about 10.5pt on paper */
   }
   #landReport .noprint {
@@ -171,6 +158,9 @@
     padding: 0;
   }
   #landReport .verdict,
+  #landReport .flag,
+  #landReport .chip,
+  #landReport .chain h4,
   #landReport .hero,
   #landReport .toc,
   #landReport tr,

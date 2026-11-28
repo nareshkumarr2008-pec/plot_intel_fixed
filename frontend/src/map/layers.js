@@ -1,9 +1,20 @@
-// MapLibre sources + layers (ported 1:1 from the legacy index.html script).
+// MapLibre sources and layers. Every source is added once; the loaders only call setData on it.
 export const EMPTY = { type: "FeatureCollection", features: [] };
 
-export const SURVEY_MIN_ZOOM = 13; // plot outlines from here; survey numbers from 15.5
-export const SURVEY_DETAIL_ZOOM = 14.5; // zoomed-out data has lighter outlines
-export const TASMAC_MIN_ZOOM = 11; // TASMAC shop points are drawn from this zoom
+export const SURVEY_MIN_ZOOM = 13;
+export const SURVEY_DETAIL_ZOOM = 14.5; // the server sends lighter outlines below this zoom
+export const SURVEY_LABEL_ZOOM = 15.5;
+export const TASMAC_MIN_ZOOM = 11;
+
+/** line and fill colours of the map layers, also used for the legend swatches in the tools panel */
+export const LAYER_COLORS = {
+  village: "#c6ff00",
+  district: "#b71c1c",
+  survey: "#ff1493",
+  corridor: "#ff6d00",
+  tasmac: "#7b1fa2",
+  surveyLabel: "#d50000",
+};
 
 export const BASEMAPS = {
   "Street Map": {
@@ -77,7 +88,7 @@ export function addBaseLayers(map) {
     source: "surveys",
     minzoom: SURVEY_MIN_ZOOM,
     paint: {
-      "line-color": "#ff1493",
+      "line-color": LAYER_COLORS.survey,
       "line-width": ["interpolate", ["linear"], ["zoom"], 13, 0.4, 14.5, 0.8, 18, 2.2],
     },
   });
@@ -86,9 +97,8 @@ export function addBaseLayers(map) {
     type: "line",
     source: "villages",
     paint: {
-      "line-color": ["case", ["==", ["get", "kind"], "district"], "#b71c1c", "#c6ff00"], // districts red, villages green
-      // MapLibre only allows "zoom" as the input of a top-level interpolate/step, so the district test goes
-      // inside each stop (the legacy page nested it the other way round, which made this layer fail to load).
+      "line-color": ["case", ["==", ["get", "kind"], "district"], LAYER_COLORS.district, LAYER_COLORS.village],
+      // MapLibre only allows "zoom" as the input of a top-level interpolate, so the district test sits in each stop
       "line-width": [
         "interpolate",
         ["linear"],
@@ -118,19 +128,19 @@ export function addBaseLayers(map) {
     id: "survey-label",
     type: "symbol",
     source: "survey-labels",
-    minzoom: 15.5,
+    minzoom: SURVEY_LABEL_ZOOM,
     layout: {
       "text-field": ["get", "s"],
       "text-font": ["Open Sans Bold"],
-      "text-size": ["interpolate", ["linear"], ["zoom"], 15.5, 11, 19, 18],
+      "text-size": ["interpolate", ["linear"], ["zoom"], SURVEY_LABEL_ZOOM, 11, 19, 18],
     },
-    paint: { "text-color": "#d50000", "text-halo-color": "#ffeb3b", "text-halo-width": 1.4 },
+    paint: { "text-color": LAYER_COLORS.surveyLabel, "text-halo-color": "#ffeb3b", "text-halo-width": 1.4 },
   });
   map.addLayer({
     id: "village-label",
     type: "symbol",
     source: "village-labels",
-    maxzoom: 15.5,
+    maxzoom: SURVEY_LABEL_ZOOM,
     layout: { "text-field": ["get", "name"], "text-font": ["Open Sans Bold"], "text-size": 13 },
     paint: { "text-color": "#ffffff", "text-halo-color": "#1b5e20", "text-halo-width": 1.6 },
   });
@@ -142,7 +152,7 @@ export function addRoadLayers(map, rd) {
   map.addSource("highways", { type: "geojson", data: rd.highways });
   map.addSource("highway-labels", { type: "geojson", data: rd.highways });
   map.addLayer(
-    { id: "corridor-fill", type: "fill", source: "corridors", paint: { "fill-color": "#ff6d00", "fill-opacity": 0.18 } },
+    { id: "corridor-fill", type: "fill", source: "corridors", paint: { "fill-color": LAYER_COLORS.corridor, "fill-opacity": 0.18 } },
     "survey-line",
   );
   map.addLayer(
@@ -150,7 +160,7 @@ export function addRoadLayers(map, rd) {
       id: "corridor-line",
       type: "line",
       source: "corridors",
-      paint: { "line-color": "#ff6d00", "line-width": 1.2, "line-dasharray": [2, 2] },
+      paint: { "line-color": LAYER_COLORS.corridor, "line-width": 1.2, "line-dasharray": [2, 2] },
     },
     "survey-line",
   );
@@ -188,10 +198,9 @@ export function addRoadLayers(map, rd) {
 }
 
 /**
- * TASMAC shops: points in view, and the line from the selected plot to its nearest operating shop. They sit
- * just under the text labels. A failure here must never stop the map.
- * Text labels get their own copy of the data, as the survey labels do: when the font server cannot be
- * reached, a source that feeds a text layer fails to load, and the dots and lines must not depend on that.
+ * TASMAC shops in view, and the line from the selected plot to its nearest operating shop, under the text labels.
+ * Text labels get their own copy of the data: when the font server cannot be reached, a source that feeds a text
+ * layer fails to load, and the dots and lines must not depend on that.
  */
 export function addTasmacLayers(map) {
   map.addSource("tasmac", { type: "geojson", data: EMPTY });
@@ -207,7 +216,7 @@ export function addTasmacLayers(map) {
       paint: {
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 3, 15, 5.5, 18, 8],
         // purple = trading, grey = closed / not trading / unknown; faded = position in doubt
-        "circle-color": ["match", ["get", "status"], "trading", "#7b1fa2", "#9e9e9e"],
+        "circle-color": ["match", ["get", "status"], "trading", LAYER_COLORS.tasmac, "#9e9e9e"],
         "circle-opacity": ["case", ["==", ["get", "conf"], "ok"], 0.95, 0.5],
         "circle-stroke-color": "#ffffff",
         "circle-stroke-width": 1.4,
@@ -220,7 +229,7 @@ export function addTasmacLayers(map) {
       id: "tasmac-label",
       type: "symbol",
       source: "tasmac-labels",
-      minzoom: 15.5,
+      minzoom: SURVEY_LABEL_ZOOM,
       layout: {
         "text-field": ["concat", "TASMAC ", ["get", "no"]],
         "text-font": ["Open Sans Bold"],
@@ -238,7 +247,7 @@ export function addTasmacLayers(map) {
       type: "line",
       source: "tasmac-link",
       filter: ["==", ["geometry-type"], "LineString"],
-      paint: { "line-color": "#7b1fa2", "line-width": 2.5, "line-dasharray": [2, 1.5] },
+      paint: { "line-color": LAYER_COLORS.tasmac, "line-width": 2.5, "line-dasharray": [2, 1.5] },
     },
     "survey-label",
   );
@@ -250,7 +259,7 @@ export function addTasmacLayers(map) {
       filter: ["==", ["geometry-type"], "Point"],
       paint: {
         "circle-radius": 8,
-        "circle-color": "#7b1fa2",
+        "circle-color": LAYER_COLORS.tasmac,
         "circle-stroke-color": "#ffffff",
         "circle-stroke-width": 2.5,
       },

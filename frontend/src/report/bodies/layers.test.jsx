@@ -1,4 +1,4 @@
-// Parity tests (vs legacy/report.js) for the map-layer bodies: water, nearby, nuisance, facilities, power, burial.
+// The map-layer bodies: water, nearby, nuisance, facilities, power, burial (markup as legacy, text as snapshot).
 import { render, cleanup } from "@testing-library/react";
 import { WaterBody, NearbyBody, NuisanceBody, FacilitiesBody, PowerBody, BurialBody } from "../bodies.jsx";
 import { L, same, plotBase, noGeom } from "./legacyKit.js";
@@ -86,8 +86,7 @@ describe("FacilitiesBody", () => {
   it("not checked", () => same(L.facilitiesBody({}, {}), <FacilitiesBody f={{}} p={{}} />));
   it("sorted, with empty categories", () => same(L.facilitiesBody(f, {}), <FacilitiesBody f={f} p={{}} />));
   it("adds OSM colleges after schools", () => {
-    // Divergence: the legacy passed "...<small>(OpenStreetMap)</small>" as a kv KEY, which kv() escapes, so the
-    // tags showed as literal text. The port renders the intended <small>.
+    // The legacy escaped this <small> into literal text; the component renders it.
     const legacy = L.facilitiesBody(f, withCol).replace(
       "&lt;small&gt;(OpenStreetMap)&lt;/small&gt;",
       "<small>(OpenStreetMap)</small>",
@@ -97,7 +96,7 @@ describe("FacilitiesBody", () => {
     const keys = [...c.querySelectorAll("dt")].map((d) => d.textContent);
     expect(keys[0]).toBe("High School");
     expect(keys[1]).toBe("Colleges / universities (OpenStreetMap)");
-    expect(c.textContent).toContain("(name not mapped) · 2.00 km");
+    expect(c.textContent).toContain("(name not mapped) · 2 km");
   });
   it("only empty categories", () => {
     const g = { tngis: { facilities: { A: [] } } };

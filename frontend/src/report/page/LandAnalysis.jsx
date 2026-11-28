@@ -1,31 +1,33 @@
 import { Icon } from "../bodies/ui/Icon.jsx";
-import { verdictClass } from "../logic.js";
-import { T } from "./T.jsx";
+import { Tag } from "../bodies/ui/Tag.jsx";
 import { Toc } from "./Toc.jsx";
 
-// "Land analysis": risk-level / passed / open tags and the "To confirm" list.
-export function LandAnalysis({ level, clearCount, openCount, toConfirm }) {
+// "What the records show": the summary paragraph, the check counts (from the registry) and the details to confirm.
+export function LandAnalysis({ summary, counts, toConfirm }) {
   return (
     <section className="rsec">
       <div className="sh">
         <div className="si">
-          <Icon n="spark" />
+          <Icon n="doc" />
         </div>
         <div className="st">
-          <div className="eyebrow">What the records show</div>
+          <div className="eyebrow">Summary</div>
           <h2>
-            Land <em>analysis</em>
+            What the records <em>show</em>
           </h2>
         </div>
         <div className="sb">
-          {T(level + " risk", verdictClass(level))}
-          {T(clearCount + " passed")}
-          {T(openCount + " open", "warn")}
+          <Tag cls="ok">{counts.clear} clear</Tag>
+          <Tag cls={counts.issues ? "warn" : "ok"}>{counts.issues} to resolve or confirm</Tag>
+          <Tag cls="grey">{counts.notChecked} not checked</Tag>
         </div>
       </div>
       <div className="sc">
+        <p className="lead" id="rSum">
+          {summary}
+        </p>
         <h4>
-          To confirm{" "}
+          Details to confirm{" "}
           <span className="cnt" id="rTocN">
             {toConfirm.length}
           </span>

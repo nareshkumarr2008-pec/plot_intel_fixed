@@ -1,15 +1,16 @@
 import { Card } from "../../bodies/ui/Card.jsx";
 import { Kv } from "../../bodies/ui/Kv.jsx";
 import { NotChecked } from "../../bodies/ui/NotChecked.jsx";
-import { T } from "../T.jsx";
+import { StatusTag } from "../StatusTag.jsx";
+import { surveyLabel } from "../../logic/plot.js";
 
 // Property identification for a plot that is only known from an uploaded document.
-export function PropertyOffMap({ p }) {
+export function PropertyOffMap({ p, c }) {
   return (
-    <Card ic="plot" title="Property identification" sub="From the uploaded document" badge={T("Not on map", "grey")}>
+    <Card ic="plot" title="Property identification" sub="From the uploaded document" badge={<StatusTag c={c} />}>
       <Kv
         rows={[
-          ["Survey number", p.survey_no + (p.subdiv ? "/" + p.subdiv : "")],
+          ["Survey number", surveyLabel(p)],
           ["All surveys in the document", p.all_surveys && p.all_surveys.includes(",") ? p.all_surveys : ""],
           [
             "Village",
@@ -23,7 +24,7 @@ export function PropertyOffMap({ p }) {
           ["Registration office", p.sro ? p.sro + " SRO" : ""],
         ]}
       />
-      <NotChecked what="boundary, area and neighbouring surveys – this plot's district is not loaded on the PlotChoice map" />
+      <NotChecked what="boundary, area and neighbouring surveys, because this district is not on the PlotChoice map" />
     </Card>
   );
 }

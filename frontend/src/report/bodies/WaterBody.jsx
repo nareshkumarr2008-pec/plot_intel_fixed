@@ -1,4 +1,5 @@
 import { fmtIN as fmt } from "../../lib/format.js";
+import { distanceText } from "../logic/distanceText.js";
 import { Kv } from "./ui/Kv.jsx";
 import { NotChecked } from "./ui/NotChecked.jsx";
 import { Src } from "./ui/Src.jsx";
@@ -11,8 +12,7 @@ export function WaterBody({ p }) {
     return (
       <NotChecked
         what={
-          "water bodies – the water bodies map is not loaded on this server (tools/build_water.py)" +
-          (p.geometry ? "" : "; this plot is not on the map")
+          "the water bodies map is not available for this area" + (p.geometry ? "" : ", and this plot is not on the map")
         }
       />
     );
@@ -33,10 +33,10 @@ export function WaterBody({ p }) {
               : "None",
           ],
           [
-            `Within ${W.near_m} m`,
-            (W.near || []).length ? br(W.near.map((x) => `${nm(x)}: ${x.distance_m} m`)) : "None",
+            `Within ${distanceText(W.near_m)}`,
+            (W.near || []).length ? br(W.near.map((x) => `${nm(x)}: ${distanceText(x.distance_m)}`)) : "None",
           ],
-          ["Nearest", W.nearest ? `${nm(W.nearest)}, ${W.nearest.distance_m} m` : "None within 500 m"],
+          ["Nearest", W.nearest ? `${nm(W.nearest)}, ${distanceText(W.nearest.distance_m)}` : "None within 500 m"],
         ]}
       />
       {(W.inside || []).length && W.inside.every((x) => x.pct < 10) ? (
@@ -45,7 +45,7 @@ export function WaterBody({ p }) {
         </Src>
       ) : null}
       <Src>
-        {`Source: ${s(W.source)}. This is a map check, not a government record: small, dry or filled-in tanks can be missing and edges can be 5–20 m off. The A-Register / TSLR classification is the official answer.`}
+        {`Source: ${s(W.source)}. This is a map check, not a government record: small, dry or filled-in tanks can be missing and edges can be 5–20 m off. The A-Register or TSLR classification is the official answer.`}
       </Src>
     </>
   );

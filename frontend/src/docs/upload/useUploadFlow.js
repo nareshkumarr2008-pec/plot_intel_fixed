@@ -1,11 +1,9 @@
-// State machine of the upload dialog: read the document, find/choose the plot, store the facts, hand over.
+// State machine of the upload dialog: read the document, find or choose the plot, store the facts, hand over.
 //
-// Hand-over to the EC dialog (the host shows one dialog at a time, so the upload dialog unmounts):
-//   plot on the map      -> openDialog("ec", { forReport: true })             facts live in the store
-//   plot NOT on the map  -> openDialog("ec", { forReport: true, parcel, facts, onFacts })
-//        parcel = the stand-in plot (id null, no geometry), facts = factsFromUpload(r, parcel),
-//        onFacts(newFacts) = called by EcDialog whenever it changes the facts (kept in a closure here, since the
-//        dialog is gone by then). EcDialog ends with openReport({force: true, parcel, facts}).
+// Hand-over to the EC dialog (only one dialog is shown at a time, so this one unmounts):
+//   plot on the map      -> openDialog("ec", {forReport: true}); the facts live in the store
+//   plot not on the map  -> openDialog("ec", {forReport: true, parcel, facts}); parcel is the stand-in plot (no id,
+//                           no geometry) and the EC dialog opens the report with its own copy of the facts.
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api.js";
 import { useStore } from "../../store/useStore.js";
@@ -14,18 +12,19 @@ import { useDocStatus } from "../Modal.jsx";
 import { docPlace, locatePlot, docOnlyParcel, factsFromUpload } from "../uploadLogic.js";
 import { readB64 } from "./readB64.js";
 
+const MAX_BYTES = 15 * 1024 * 1024;
 const closeByUser = () => useStore.getState().closeDialog({ byUser: true });
 
 export function useUploadFlow(fromHeader) {
   const st = useDocStatus();
   const mounted = useRef(true);
   const timer = useRef(null);
-  const plot = useRef(fromHeader ? null : useStore.getState().parcel); // legacy `let p`
+  const plot = useRef(fromHeader ? null : useStore.getState().parcel);
   const [file, setFile] = useState(null);
   const [kind, setKind] = useState("auto");
   const [find, setFind] = useState(null); // {doc, candidates, r}: "Which plot is this?"
   const [result, setResult] = useState(null); // {p, r, foundMsg, hasEC}
-  const [autoMsg, setAutoMsg] = useState(null); // green "Patta read. Opening the EC search..." replaces the status line
+  const [autoMsg, setAutoMsg] = useState(null); // "Patta read. Opening the EC search…" replaces the status line
 
   useEffect(() => {
     mounted.current = true;
@@ -54,7 +53,7 @@ export function useUploadFlow(fromHeader) {
     } else {
       st.ok(foundMsg || `Patta read from ${r.filename}`);
       if (!hasEC) {
-        // run fully: the Patta has the village and survey, so go straight on to the EC (only the captcha is manual)
+        // the Patta names the village and survey, so the EC search can start; only the captcha is left
         setAutoMsg(`Patta read. Opening the EC search for survey ${p.survey_no}…`);
         clearTimeout(timer.current);
         timer.current = setTimeout(() => mounted.current && goEC(), 1800);
@@ -65,18 +64,11 @@ export function useUploadFlow(fromHeader) {
   // report without a map plot: everything comes from the document
   const docOnlyReport = (doc, r) => {
     const parcel = docOnlyParcel(doc, r);
-    let facts = factsFromUpload(r, parcel);
+    const facts = factsFromUpload(r, parcel);
     closeByUser();
     if (r.kind === "patta") {
-      // the Patta names the revenue village + district: find its SRO and fetch the EC, then the report opens
-      useStore.getState().openDialog("ec", {
-        forReport: true,
-        parcel,
-        facts,
-        onFacts: (f) => {
-          facts = f;
-        },
-      });
+      // the Patta names the revenue village and district: find its SRO and fetch the EC, then the report opens
+      useStore.getState().openDialog("ec", { forReport: true, parcel, facts });
       return;
     }
     openReport({ force: true, parcel, facts });
@@ -84,7 +76,7 @@ export function useUploadFlow(fromHeader) {
 
   const upload = async () => {
     if (!file) return;
-    if (file.size > 15 * 1024 * 1024) return st.err("The file is larger than 15 MB.");
+    if (file.size > MAX_BYTES) return st.err("The file is larger than 15 MB.");
     clearTimeout(timer.current);
     setResult(null);
     setFind(null);
@@ -101,7 +93,7 @@ export function useUploadFlow(fromHeader) {
       if (plot.current) return applyUpload(plot.current, r);
       // no plot yet -> find it from what the document says
       const doc = docPlace(r);
-      st.busy(`Finding ${doc.village || "the village"} · survey ${doc.survey || "?"} on the map…`);
+      st.busy(`Finding ${doc.village || "the village"}, survey ${doc.survey || "(not read)"}, on the map…`);
       const found = await locatePlot(doc);
       if (!mounted.current) return;
       st.clear();

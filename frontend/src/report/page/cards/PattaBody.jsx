@@ -1,16 +1,12 @@
 import { Kv } from "../../bodies/ui/Kv.jsx";
 import { NotChecked } from "../../bodies/ui/NotChecked.jsx";
-import { dmy } from "../../logic.js";
+import { pattaSurveyMismatch } from "../../logic.js";
+import { dateTime } from "../../logic/dates.js";
 
-// Body of the Patta / Chitta card: provenance, key fields, raw rows, TNGIS guideline text, view link.
 export function PattaBody({ p, f }) {
-  if (!f.patta) return <NotChecked what="patta / chitta (eservices.tn.gov.in limits how often it can be read)" />;
+  if (!f.patta) return <NotChecked what="the patta was not read from eservices.tn.gov.in or uploaded" />;
   const fl = Object.entries(f.patta.fields || {});
-  const pm =
-    (f.patta.surveys || []).length &&
-    !f.patta.surveys.some(
-      (x) => String(x).split("/")[0].trim().toUpperCase() === String(p.survey_no).trim().toUpperCase(),
-    );
+  const pm = pattaSurveyMismatch(f.patta, p);
   const prow = (f.patta.rows || []).filter((r) => Array.isArray(r) && r.length > 2).length
     ? f.patta.rows.filter((r) => r.length > 2)
     : null;
@@ -19,20 +15,20 @@ export function PattaBody({ p, f }) {
       {pm ? (
         <div className="alert warn">
           <b>
-            This Patta lists survey {f.patta.surveys.join(", ")}, but this plot is survey {p.survey_no}.
+            This patta lists survey {f.patta.surveys.join(", ")}, but this plot is survey {p.survey_no}.
           </b>{" "}
-          Check the right Patta was used.
+          Check that the right patta was used.
         </div>
       ) : null}
       <div className="src">
         {f.patta.source === "upload"
-          ? `Source: Patta uploaded by the user (“${f.patta.filename || "file"}”)`
+          ? `Source: patta uploaded by the user (“${f.patta.filename || "file"}”)`
           : f.patta.source === "tslr"
-            ? "Source: TSLR extract – Town Survey Land Register (eservices.tn.gov.in)"
+            ? "Source: TSLR extract, Town Survey Land Register (eservices.tn.gov.in)"
             : f.patta.source === "tngis"
-              ? "Source: TNGIS Tamil Nilam – GI Viewer (Revenue records)"
+              ? "Source: TNGIS GI Viewer (revenue records)"
               : "Source: Revenue Department (eservices.tn.gov.in)"}{" "}
-        · read {dmy(f.patta.when)}
+        · checked {dateTime(f.patta.when)}
       </div>
       {fl.length ? <Kv rows={fl.map(([k, v]) => [k, String(v ?? "")])} /> : null}
       {prow ? (
@@ -54,7 +50,7 @@ export function PattaBody({ p, f }) {
       {f.patta.view_url ? (
         <div className="noprint">
           <a className="text-link" href={f.patta.view_url} target="_blank" rel="noreferrer">
-            Open the Patta view
+            Open the patta
           </a>
         </div>
       ) : null}

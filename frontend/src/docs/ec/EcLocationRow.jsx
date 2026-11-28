@@ -9,7 +9,7 @@ export default function EcLocationRow({ H, dists, sros, villages, sel, auto, onZ
         <ListSelect id="eZ" list={H} value={sel.z} auto={auto.z} onChange={onZone} />
       </label>
       <label>
-        Reg. district
+        Registration district
         <ListSelect id="eD" list={dists} value={sel.d} auto={auto.d} onChange={onDistrict} />
       </label>
       <label>

@@ -3,7 +3,7 @@ import { useRef } from "react";
 import { useStore } from "../../store/useStore.js";
 
 export function useEcFacts({ p, parcelProp, factsProp, onFacts }) {
-  const target = !!parcelProp; // legacy ecTarget: the plot is not on the map
+  const target = !!parcelProp; // the plot is not on the map
   const targetFacts = useRef(factsProp || {});
   const putFacts = (patch) => {
     if (target) {

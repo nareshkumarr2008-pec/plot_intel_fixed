@@ -9,7 +9,7 @@ export function GvBody({ p, f }) {
   const g = gvFacts(f);
   if (!g)
     return (
-      <NotChecked what="guideline value – the GI Viewer's G-Value or the “Guideline value” button (tnreginet, no captcha)" />
+      <NotChecked what="the guideline value was not read from tnreginet.gov.in or the TNGIS GI Viewer" />
     );
   const v = gvParse(g.text) || gvParse(g.alt);
   const sd = g.sd ?? 7,

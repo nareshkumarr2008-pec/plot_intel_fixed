@@ -1,16 +1,10 @@
 import { Card } from "../../bodies/ui/Card.jsx";
 import { GvBody } from "../../bodies/GvBody.jsx";
-import { gvFacts } from "../../logic.js";
-import { T } from "../T.jsx";
+import { StatusTag } from "../StatusTag.jsx";
 
-export function GvCard({ p, f }) {
+export function GvCard({ p, f, c }) {
   return (
-    <Card
-      ic="coin"
-      title="Guideline value & registration cost"
-      sub="Government rate for this survey"
-      badge={gvFacts(f) ? T("Read", "ok") : T("Not checked", "grey")}
-    >
+    <Card ic="coin" title="Guideline value and registration cost" sub="Government rate for this survey" badge={<StatusTag c={c} />}>
       <GvBody p={p} f={f} />
     </Card>
   );

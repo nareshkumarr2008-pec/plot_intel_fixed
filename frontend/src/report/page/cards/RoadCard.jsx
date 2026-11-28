@@ -1,19 +1,11 @@
 import { Card } from "../../bodies/ui/Card.jsx";
-import { T } from "../T.jsx";
+import { StatusTag } from "../StatusTag.jsx";
 import { RoadBody } from "./RoadBody.jsx";
 
-export function RoadCard({ p }) {
-  const rw = p.road_widening;
-  const badge = rw
-    ? rw.status === "clear"
-      ? T("Clear", "ok")
-      : rw.status === "corridor"
-        ? T("Corridor", "warn")
-        : T("Notified", "bad")
-    : T("Not checked", "grey");
+export function RoadCard({ p, c }) {
   return (
-    <Card ic="road" title="Road widening check" sub="National highways and acquisition notices" badge={badge}>
-      <RoadBody rw={rw} onMap={!!p.geometry} />
+    <Card ic="road" title="Road widening check" sub="National highways: widening corridor model" badge={<StatusTag c={c} />}>
+      <RoadBody rw={p.road_widening} onMap={!!p.geometry} source={c.source} />
     </Card>
   );
 }

@@ -1,17 +1,7 @@
-// Pure-ish logic of the "Upload an EC or Patta" flow (legacy docs.js: sameSurvey, docPlace, locatePlot,
-// findAndShow, docOnlyReport's parcel, factsFromUpload). The dialog (UploadDialog.jsx) only renders.
+// Logic of the "Upload an EC or Patta" flow: read the place from the document, find the plot, build the facts.
 import { DS } from "../lib/dataSource.js";
-import { sim } from "../lib/names.js";
-import { useStore } from "../store/useStore.js";
-
-/** same normalisation as names.js `sim` uses (it is not exported there): lower-case letters only, y->i, no doubles */
-export const nameKey = (s) =>
-  String(s || "")
-    .toLowerCase()
-    .replace(/\(.*?\)/g, "")
-    .replace(/[^a-z]/g, "")
-    .replace(/y/g, "i")
-    .replace(/(.)\1+/g, "$1");
+import { nameKey, sim } from "../lib/names.js";
+import { showParcel } from "../map/navigation.js";
 
 /** true when the document lists no surveys, or one of them (ignoring the /subdivision) is `s` */
 export const sameSurvey = (list, s) =>
@@ -42,7 +32,7 @@ export function docPlace(r) {
   };
 }
 
-/** score the map's villages against the document's village name, best first (legacy locatePlot) */
+/** score the map's villages against the document's village name, best first */
 export function scoreVillages(list, doc) {
   const q = nameKey(doc.village).slice(0, 5) || doc.village.slice(0, 4);
   return list
@@ -58,7 +48,7 @@ export function scoreVillages(list, doc) {
 }
 
 /** the village to take without asking, or null when the person has to choose */
-export function confidentVillage(scored, doc) {
+function confidentVillage(scored, doc) {
   const best = scored[0];
   return best &&
     best.score >= 0.9 &&
@@ -82,11 +72,7 @@ export async function findAndShow(villageCode, survey) {
   } catch {
     parcel = null;
   }
-  if (!parcel) return null;
-  const [lat, lng] = parcel.centroid; // centroid is [lat, lng]
-  const s = useStore.getState();
-  s.mapApi?.flyTo({ center: [lng, lat], zoom: 17.5 });
-  s.selectParcel(parcel, lng, lat);
+  if (parcel) showParcel(parcel);
   return parcel;
 }
 

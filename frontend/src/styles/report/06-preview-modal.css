@@ -1,4 +1,4 @@
-/* ---------- preview modal on the map page (Form / Field dialog) ---------- */
+/* preview dialog on the map page */
 #rModal {
   display: none;
   position: fixed;
@@ -6,33 +6,27 @@
   z-index: 5000;
   align-items: center;
   justify-content: center;
-  background: #0c1420bf;
+  background: var(--scrim);
   backdrop-filter: blur(5px);
-  font:
-    400 16px/1.6 "Inter Variable",
-    "Noto Sans Tamil Variable",
-    "Segoe UI",
-    system-ui,
-    Arial,
-    sans-serif;
-  color: #20221f;
+  font: 400 16px/1.6 var(--sans);
+  color: var(--ink);
 }
 #rModal .rm-box {
   width: min(1070px, calc(100% - 36px));
   height: 90svh;
   display: flex;
   flex-direction: column;
-  background: #f5f3ee;
-  border: 1px solid #d6d5cd;
-  box-shadow: 0 30px 100px #0005;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: 0 30px 100px color-mix(in srgb, var(--ink) 33%, transparent);
 }
 #rModal .rm-head {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 14px 18px;
-  border-bottom: 1px solid #d6d5cd;
-  background: #fffefa;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
 }
 #rModal .rm-t {
   margin-right: auto;
@@ -45,11 +39,11 @@
   font-weight: 700;
 }
 #rModal .rm-brand span {
-  color: #304be0;
+  color: var(--blue);
 }
 #rModal .rm-sub {
   font-size: 13px;
-  color: #5a5b55;
+  color: var(--muted);
   margin-top: 4px;
   white-space: nowrap;
   overflow: hidden;
@@ -67,10 +61,7 @@
   align-items: center;
   gap: 6px;
   font-size: 13px;
-  color: #5a5b55;
-}
-#rModal .rm-ai.done {
-  color: #304be0;
+  color: var(--muted);
 }
 #rModal .ic {
   width: 16px;
@@ -90,12 +81,7 @@
   padding: 10px 18px;
   border: 1px solid;
   border-radius: 0;
-  font:
-    600 14px/1.4 "Inter Variable",
-    "Segoe UI",
-    system-ui,
-    Arial,
-    sans-serif;
+  font: 600 14px/1.4 var(--sans);
   cursor: pointer;
   transition: transform 0.2s;
   white-space: nowrap;
@@ -104,38 +90,38 @@
   transform: translateY(-2px);
 }
 #rModal .rm-btn.blue {
-  background: #304be0;
-  border-color: #304be0;
-  color: #fff;
+  background: var(--blue);
+  border-color: var(--blue);
+  color: var(--on-blue);
 }
 #rModal .rm-btn.line {
   background: transparent;
-  border-color: #d6d5cd;
-  color: #20221f;
+  border-color: var(--line);
+  color: var(--ink);
 }
 #rModal .rm-x {
   width: 42px;
   height: 42px;
   border-radius: 50%;
-  border: 1px solid #d6d5cd;
+  border: 1px solid var(--line);
   background: transparent;
   display: grid;
   place-items: center;
   cursor: pointer;
-  color: #20221f;
+  color: var(--ink);
 }
 #rModal .rm-x:hover {
-  background: #eae8e1;
+  background: var(--soft);
 }
 #rModal button:focus-visible {
-  outline: 3px solid #304be0;
+  outline: 3px solid var(--blue-text);
   outline-offset: 4px;
 }
 #rModal iframe {
   flex: 1;
   width: 100%;
   border: 0;
-  background: #f5f3ee;
+  background: var(--paper);
 }
 body.rmOpen {
   overflow: hidden;

@@ -1,4 +1,4 @@
-// The loan table + verdict of an EC (legacy checkLoans markup).
+// The loan verdict and loan table of an EC.
 import { ReportButton } from "../shared.jsx";
 import LoanTable from "./LoanTable.jsx";
 import AllDocsTable from "./AllDocsTable.jsx";
@@ -7,7 +7,7 @@ export default function LoanBox({ loans }) {
   if (loans.status === "loading")
     return (
       <div className="dstatus">
-        <span className="spin" />
+        <span className="spin" aria-hidden="true" />
         Checking this EC for loans…
       </div>
     );
@@ -27,14 +27,14 @@ export default function LoanBox({ loans }) {
         <b>{v.verdict}</b>
         <div className="m">
           Read by {v.method}
-          {v.note ? " · " + v.note : ""}. A loan counts as closed only when a receipt/release in this EC names its
-          document number. Loans registered before the EC period, or not registered at all, won't show.
+          {v.note ? " · " + v.note : ""}. A loan counts as closed only when a receipt or release in this EC names its
+          document number. Loans registered before the EC period, or never registered, do not appear.
         </div>
       </div>
       {v.loans.length > 0 && <LoanTable loans={v.loans} />}
       {v.unmatched && (
         <div className="dhint">
-          Receipts/releases that name no loan in this EC (they may close an older loan): {v.unmatched}
+          Receipts or releases that name no loan in this EC (they may close an older loan): {v.unmatched}
         </div>
       )}
       <div className="ecbtns">

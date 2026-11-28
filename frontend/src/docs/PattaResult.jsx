@@ -1,7 +1,7 @@
-// Result blocks of the Patta / A-Register / TSLR dialogs (were renderPatta / renderAreg in docs.js).
-// Also used by the upload dialog.
+// Result blocks of the Patta, A-Register and TSLR dialogs.
 import { enc } from "../lib/api.js";
-import { AREG_TXT } from "./tiles.js";
+import { TONE } from "../lib/status.js";
+import { AREG_TXT, aregTone } from "./tiles.js";
 import { ReportButton } from "./shared.jsx";
 import { restrictedLabels, wordsText } from "./eservices.logic.js";
 
@@ -13,7 +13,6 @@ export function PattaResult({ r, sid }) {
     rows = r.rows || [];
   let rowsTable = null;
   if (rows.length && Array.isArray(rows[0])) {
-    // fetcher returns rows as lists of cells
     const multi = rows.filter((x) => x.length > 2); // 2-cell rows are already in the fields table
     if (multi.length)
       rowsTable = (
@@ -81,7 +80,7 @@ export function PattaResult({ r, sid }) {
         </a>
       )}
       <div className="dhint">
-        Owner details shown for this request only. Confirm against the official extract before acting.
+        Owner details are shown for this request only. Confirm them against the official extract before acting.
       </div>
     </>
   );
@@ -97,14 +96,14 @@ export function AregResult({ r, sid, tslr = false }) {
   const words = wordsText(L);
   const head =
     L.verdict === "restricted" ? (
-      <div className="loanbox bad">
+      <div className={`loanbox ${TONE.adverse}`}>
         <b>Flag: {restrictedLabels(L).join(", ")}</b>
         <div className="m">
           This kind of land usually cannot be sold privately. Open the extract below and confirm before going further.
         </div>
       </div>
     ) : L.verdict === "private" ? (
-      <div className="loanbox good">
+      <div className={`loanbox ${TONE.clear}`}>
         <b>Private (ryotwari) land</b>
         <div className="m">
           No temple, water-body or poramboke words found in the extract.
@@ -112,7 +111,7 @@ export function AregResult({ r, sid, tslr = false }) {
         </div>
       </div>
     ) : (
-      <div className="loanbox">
+      <div className={`loanbox ${aregTone(L.verdict)}`}>
         <b>{AREG_TXT[L.verdict] || "Land type unclear"}</b>
         <div className="m">
           {labels.length ? labels.join(", ") + ". " : ""}Read the extract below to confirm the land classification.

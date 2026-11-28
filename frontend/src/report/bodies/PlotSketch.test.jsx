@@ -1,4 +1,4 @@
-// Parity tests (vs legacy/report.js) for the plot sketch.
+// The plot sketch: the same SVG as the legacy builder.
 import { render, cleanup, waitFor } from "@testing-library/react";
 import { PlotSketch } from "../bodies.jsx";
 import { L, sig, geom, plotBase } from "./legacyKit.js";

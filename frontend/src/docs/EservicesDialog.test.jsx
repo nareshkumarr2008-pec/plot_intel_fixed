@@ -37,8 +37,8 @@ describe("EservicesDialog (areg)", () => {
   });
   it("fills the form, sends the OTP, saves the areg fact and shows the result", async () => {
     render(<EservicesDialog kind="areg" />);
-    expect(screen.getByText("A-Register – land type")).toBeTruthy();
-    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/eservices form filled/));
+    expect(screen.getByText("A-Register: land type")).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/eservices form is filled/));
     expect(calls[1][0]).toBe("/api/docs/areg/start-search");
     expect(calls[1][1]).toMatchObject({ survey_no: "12", sub_division: "-", district_code: "1" });
 

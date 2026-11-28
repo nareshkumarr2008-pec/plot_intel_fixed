@@ -1,7 +1,7 @@
-// What the "Documents and checks" tiles say once something is known about the plot. Pure functions of the
-// plot's facts; the tiles re-render from the store, nothing sets DOM classes any more.
-//
-// A tile is {cls, text}: cls is appended to "act ready" (e.g. "on bad", "on good", "on warn", "").
+// What the record tiles of the plot panel say once something is known about the plot: {tone, text}, where tone is
+// a lib/status.js value ("" while nothing has been fetched).
+import { TONE } from "../lib/status.js";
+import { VERDICT_CLASS, ecourtsStatus } from "./ecourtsLogic.js";
 
 export const AREG_TXT = {
   restricted: "Restricted land",
@@ -10,28 +10,44 @@ export const AREG_TXT = {
   unknown: "Land type unclear",
 };
 
+/** A-Register verdict -> tone; anything not clearly private or restricted needs a person to confirm */
+export const AREG_TONE = { restricted: TONE.adverse, private: TONE.clear };
+export const aregTone = (verdict) => AREG_TONE[verdict] || TONE.confirm;
+
 export function loanTile(F) {
-  if (!F?.loans) return { cls: "", text: "Loans in EC" };
+  if (!F?.loans) return { tone: "", text: "Loans in EC" };
   const n = F.loans.open_loans || 0;
   return n
-    ? { cls: "on bad", text: `${n} open loan${n > 1 ? "s" : ""}` }
-    : { cls: "on good", text: "No open loans" };
+    ? { tone: TONE.adverse, text: `${n} open loan${n > 1 ? "s" : ""}` }
+    : { tone: TONE.clear, text: "No open loans" };
 }
 
 export function aregTile(F) {
   const L = F?.areg?.land;
-  if (!L) return { cls: "", text: "Land type" };
-  return {
-    cls: `on ${L.verdict === "restricted" ? "bad" : L.verdict === "private" ? "good" : ""}`.trim(),
-    text: AREG_TXT[L.verdict] || "A-Register",
-  };
+  if (!L) return { tone: "", text: "Land type" };
+  return { tone: aregTone(L.verdict), text: AREG_TXT[L.verdict] || "A-Register" };
 }
+
+const WAQF = {
+  waqf: { tone: TONE.adverse, text: "Waqf land" },
+  check: { tone: TONE.confirm, text: "Waqf: confirm" },
+};
 
 export function waqfTile(F) {
   const r = F?.waqf;
-  if (!r) return { cls: "", text: "Waqf land" };
-  return {
-    cls: `on ${r.status === "waqf" ? "bad" : r.status === "check" ? "warn" : ""}`.trim(),
-    text: r.status === "waqf" ? "Waqf land!" : r.status === "check" ? "Waqf: check" : "Not Waqf-listed",
-  };
+  if (!r) return { tone: "", text: "Waqf land" };
+  return WAQF[r.status] || { tone: TONE.clear, text: "Not Waqf-listed" };
+}
+
+const ECOURTS_TXT = {
+  not_searched: "Court cases (eCourts)",
+  pending_case: "Pending case found",
+  possible_match: "Court case: confirm",
+  no_match: "No matching case",
+};
+
+/** eCourts party-name searches: no tone until searched, then the verdict's tone */
+export function ecourtsTile(F) {
+  const st = ecourtsStatus(F?.ecourts);
+  return { tone: st === "not_searched" ? "" : VERDICT_CLASS[st], text: ECOURTS_TXT[st] };
 }

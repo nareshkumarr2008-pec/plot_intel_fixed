@@ -18,7 +18,7 @@ export const gvFacts = (f) => {
     return {
       from: "tngis",
       text: f.tngis.guideline,
-      source: "TNGIS Tamil Nilam – GI Viewer (G-Value)",
+      source: "TNGIS GI Viewer (G-Value)",
     };
   return null;
 };

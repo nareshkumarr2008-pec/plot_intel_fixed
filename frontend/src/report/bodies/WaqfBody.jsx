@@ -1,4 +1,5 @@
-import { dmy } from "../logic.js";
+import { dateTime } from "../logic/dates.js";
+import { nOf } from "../logic/plural.js";
 import { Kv } from "./ui/Kv.jsx";
 import { NotChecked } from "./ui/NotChecked.jsx";
 import { Src } from "./ui/Src.jsx";
@@ -6,7 +7,7 @@ import { s } from "./ui/s.js";
 
 export function WaqfBody({ f }) {
   const Q = f.waqf;
-  if (!Q) return <NotChecked what="the Waqf Board lands list – use the “Waqf land” button (one captcha)" />;
+  if (!Q) return <NotChecked what="the Waqf Board lands list was not searched for this survey" />;
   const list = (Q.matches || []).length ? Q.matches : Q.check || [];
   return (
     <>
@@ -21,8 +22,8 @@ export function WaqfBody({ f }) {
             "Result",
             {
               waqf: "Listed as Waqf land",
-              check: "Possible entry – check",
-              clear: "Not in the Waqf Lands List",
+              check: "Possible entry: check it",
+              clear: "Not in the Waqf Board lands list",
             }[Q.status] || "–",
           ],
           [
@@ -31,7 +32,7 @@ export function WaqfBody({ f }) {
           ],
           [
             "Coverage",
-            `${Q.institutions_checked} of ${Q.institutions_found} Waqf institution(s) in the ${s(Q.scope)}, ${Q.land_rows_read} land entries read${Q.capped ? " (list was long; not all checked)" : ""}`,
+            `${Q.institutions_checked} of ${nOf(Q.institutions_found, "Waqf institution")} in the ${s(Q.scope)}, ${nOf(Q.land_rows_read, "land entry", "land entries")} read${Q.capped ? " (list was long; not all checked)" : ""}`,
           ],
           ...list.map((m) => [
             s(m.waqf_name_en || m.waqf_name || "Waqf institution"),
@@ -40,7 +41,7 @@ export function WaqfBody({ f }) {
         ]}
       />
       <Src>
-        {`Source: ${s(Q.source)} · checked ${dmy(Q.when)}. Only lands the Waqf Board has published are covered.`}
+        {`Source: ${s(Q.source)} · checked ${dateTime(Q.when)}. Only lands the Waqf Board has published are covered.`}
       </Src>
     </>
   );

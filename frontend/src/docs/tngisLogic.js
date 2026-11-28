@@ -1,4 +1,4 @@
-// Pure pieces of the TNGIS GI Viewer step (were fileUrl / saveTngis / tngisOnLoad in docs.js).
+// Pure pieces of the TNGIS GI Viewer step.
 import { enc } from "../lib/api.js";
 
 /** link to a file the GI Viewer lookup saved on our server ("" when there is none) */
@@ -48,7 +48,7 @@ export function tngisFacts(r, when = new Date().toISOString()) {
 }
 
 /**
- * The "have we been logged in to the GI Viewer?" check made once after the app loads (legacy tngisOnLoad).
+ * The "have we been logged in to the GI Viewer?" check made once after the app loads.
  * Returns what happened: "off" (not configured / fetcher not running), "in", or "asked" / "out" (not logged in;
  * "asked" = we opened the login dialog, which happens once per browser session).
  */

@@ -1,4 +1,4 @@
-// rows: [[key, value], ...]; rows whose value is undefined / "" are dropped (as the legacy did)
+// rows: [[key, value], ...]; rows without a value (undefined, null, false or "") are left out.
 export function Kv({ rows }) {
   return (
     <dl className="kv">

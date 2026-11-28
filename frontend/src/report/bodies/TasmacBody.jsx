@@ -1,4 +1,5 @@
-import { kmText } from "../../lib/format.js";
+import { distanceText } from "../logic/distanceText.js";
+import { nOf } from "../logic/plural.js";
 import { Kv } from "./ui/Kv.jsx";
 import { NotChecked } from "./ui/NotChecked.jsx";
 import { Src } from "./ui/Src.jsx";
@@ -9,10 +10,10 @@ export function TasmacBody({ p }) {
   const T = p.tasmac;
   if (!T || T.status === "not_loaded")
     return (
-      <NotChecked what="TASMAC shop distance: the TASMAC shop list is not loaded on this server (tools/build_tasmac.py)" />
+      <NotChecked what="the TASMAC shop list is not available for this area" />
     );
   const n = T.nearest;
-  const where = (x) => (x.on_plot ? "on the plot" : `${kmText(x.distance_m)} ${s(x.direction)}`);
+  const where = (x) => (x.on_plot ? "on the plot" : `${distanceText(x.distance_m)} ${s(x.direction)}`);
   const shop = (x) => (
     <>
       {`Shop ${s(x.no)}${x.mall ? " (mall)" : ""} · ${s(x.taluk)} taluk`}
@@ -25,17 +26,17 @@ export function TasmacBody({ p }) {
     </>
   );
   const w = T.within,
-    o = T.other.within_1000,
+    o = T.other?.within_1000,
     u = T.unlocated_trading_in_district;
   const notCounted = [
-    o ? `${o} closed, not-trading or unconfirmed shop${o === 1 ? "" : "s"} within 1 km` : "",
-    u ? `${u} operating shop${u === 1 ? "" : "s"} in this district with no published position` : "",
+    o ? `${nOf(o, "closed, not-trading or unconfirmed shop")} within 1 km` : "",
+    u ? `${nOf(u, "operating shop")} in this district with no published position` : "",
   ].filter(Boolean);
   return (
     <>
       {n && n.conf !== "ok" ? (
         <div className="alert">
-          <b>The mapped position of the nearest shop is in doubt:</b> {n.warn.map((x) => s(x)).join("; ")}. Its distance
+          <b>The mapped position of the nearest shop is in doubt:</b> {(n.warn || []).map(s).join("; ")}. Its distance
           may be wrong; confirm on site.
         </div>
       ) : null}
@@ -48,7 +49,7 @@ export function TasmacBody({ p }) {
                 <b>{where(n)}</b> · {shop(n)}
               </>
             ) : (
-              `None within ${T.look_m / 1000} km`
+              `None within ${distanceText(T.look_m)}`
             ),
           ],
           ...(T.nearby || []).slice(1).map((x, i) => [
@@ -61,14 +62,15 @@ export function TasmacBody({ p }) {
           [
             "Operating shops within",
             <>
-              500 m: <b>{w["500"]}</b> · 1 km: <b>{w["1000"]}</b> · 2 km: <b>{w["2000"]}</b> · 5 km: <b>{w["5000"]}</b>
+              500 m: <b>{w?.["500"] ?? "–"}</b> · 1 km: <b>{w?.["1000"] ?? "–"}</b> · 2 km: <b>{w?.["2000"] ?? "–"}</b> · 5 km:{" "}
+              <b>{w?.["5000"] ?? "–"}</b>
             </>,
           ],
           ["Not counted", notCounted.length ? br(notCounted) : undefined],
           [
             "Positions in doubt",
             T.uncertain
-              ? `${T.uncertain} shop${T.uncertain === 1 ? "" : "s"} within ${T.uncertain_m / 1000} km ${T.uncertain === 1 ? "has" : "have"} a position in doubt, so the counts above may be off`
+              ? `${nOf(T.uncertain, "shop")} within ${distanceText(T.uncertain_m)} ${T.uncertain === 1 ? "has" : "have"} a position in doubt, so the counts above may be off`
               : undefined,
           ],
         ]}

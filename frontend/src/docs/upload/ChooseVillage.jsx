@@ -1,4 +1,4 @@
-// could not decide by itself: let the person pick the village (and fix the survey)
+// The plot could not be matched with confidence: the person chooses the village and can correct the survey.
 import { useEffect, useRef, useState } from "react";
 import { DS } from "../../lib/dataSource.js";
 import { findAndShow } from "../uploadLogic.js";
@@ -42,7 +42,7 @@ export default function ChooseVillage({ find, st, mounted, onDocOnly, onFound, o
     st.clear();
     if (!parcel)
       return st.err(
-        `Survey ${s} was not found in that village. In Chennai city the map's survey number is the block number.`,
+        `Survey ${s} is not in that village. In Chennai city the map's survey number is the block number.`,
       );
     onPlot(parcel);
     onFound(parcel);
@@ -67,7 +67,7 @@ export default function ChooseVillage({ find, st, mounted, onDocOnly, onFound, o
       <div className="drow">
         <label style={{ flex: 2 }}>
           Search village or taluk
-          <input id="uQ" placeholder="e.g. Velachery, Mylapore, Alandur" value={q} onChange={(e) => onQ(e.target.value)} />
+          <input id="uQ" placeholder="For example Velachery, Mylapore, Alandur" value={q} onChange={(e) => onQ(e.target.value)} />
         </label>
       </div>
       <div className="drow">
@@ -82,12 +82,12 @@ export default function ChooseVillage({ find, st, mounted, onDocOnly, onFound, o
                 </option>
               ))
             ) : (
-              <option value="">{empty || "Type above to search…"}</option>
+              <option value="">{empty || "Type above to search"}</option>
             )}
           </select>
         </label>
         <label style={{ flex: 1 }}>
-          Survey no
+          Survey number
           <input id="uSv" value={sv} onChange={(e) => setSv(e.target.value)} />
         </label>
         <button type="button" className="dbtn" id="uLoc" onClick={locate}>
@@ -97,8 +97,8 @@ export default function ChooseVillage({ find, st, mounted, onDocOnly, onFound, o
       <div className="ecbtns">
         <button type="button" className="dbtn link" id="uDocOnly" onClick={onDocOnly}>
           {r.kind === "patta"
-            ? "Fetch the EC and make the report (without the map)"
-            : "Make the report from the document only"}
+            ? "Fetch the EC and prepare the report (without the map)"
+            : "Prepare the report from the document only"}
         </button>
       </div>
     </>

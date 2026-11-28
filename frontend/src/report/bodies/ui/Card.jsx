@@ -1,6 +1,6 @@
 import { Icon } from "./Icon.jsx";
 
-// section: eyebrow + editorial H2 (last word in Georgia italic) + optional status tag
+// A report section: eyebrow, heading (its last word in the accent colour) and an optional status tag.
 export function Card({ ic, title, sub, badge, children }) {
   const w = String(title).split(" "),
     last = w.pop();

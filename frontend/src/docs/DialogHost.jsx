@@ -1,9 +1,15 @@
-// Renders the one open dialog. Each dialog is a file `docs/<Name>Dialog.jsx` with a default export;
-// the store's openDialog(kind, props) picks it from KINDS. Keyed by an open counter so re-opening a
-// dialog starts it fresh (the old code rebuilt the modal HTML every time).
+// Renders the one open dialog. Each dialog is a file `docs/<Name>Dialog.jsx` with a default export, picked from
+// KINDS by the store's openDialog(kind, props). Keyed by an open counter, so re-opening a dialog starts it fresh.
+// Dialogs load on first use, so they stay out of the first page load.
+import { Suspense, lazy } from "react";
 import { useStore } from "../store/useStore.js";
 
-const files = import.meta.glob("./*Dialog.jsx", { eager: true });
+const files = import.meta.glob("./*Dialog.jsx");
+const loaded = {};
+const dialogFor = (kind) => {
+  const load = files[`./${KINDS[kind]}.jsx`];
+  return load ? (loaded[kind] ??= lazy(load)) : null;
+};
 
 export const KINDS = {
   ec: "EcDialog", //               EC + loan check (captcha)           props: forReport, parcel?, facts?
@@ -12,17 +18,22 @@ export const KINDS = {
   tngis: "TngisDialog", //         Patta + FMB + ULPIN from GI Viewer  props: loginOnly, forReport
   guideline: "GuidelineDialog", // guideline value (no captcha)        props: forReport
   waqf: "WaqfDialog", //           Waqf Board lands (captcha)          props: forReport
+  ecourts: "EcourtsDialog", //     court cases by party name (captcha) props: none
   upload: "UploadDialog", //       upload an EC / Patta PDF            props: fromHeader
-  runReport: "RunReportDialog", // "Land report - what to fetch"
+  runReport: "RunReportDialog", // land report: what to fetch
 };
 
 export default function DialogHost() {
   const dialog = useStore((s) => s.dialog);
   if (!dialog) return null;
-  const Comp = files[`./${KINDS[dialog.kind]}.jsx`]?.default;
+  const Comp = dialogFor(dialog.kind);
   if (!Comp) {
     console.warn(`No dialog component for kind "${dialog.kind}"`);
     return null;
   }
-  return <Comp key={dialog.n} {...dialog.props} />;
+  return (
+    <Suspense fallback={null}>
+      <Comp key={dialog.n} {...dialog.props} />
+    </Suspense>
+  );
 }

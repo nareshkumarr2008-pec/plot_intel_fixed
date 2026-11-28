@@ -164,8 +164,8 @@ describe("loan table", () => {
     expect(c.claimant).toBe("");
     expect(loanRow({ doc_no: "3" })).toMatchObject({ cls: "", status: "" });
   });
-  it("closed without closed_by throws (legacy shows 'Loan check failed')", () => {
-    expect(() => loanRow({ status: "closed" })).toThrow();
+  it("closed without closed_by still renders the row instead of failing the whole loan check", () => {
+    expect(loanRow({ status: "closed" }).status).toBe("closed");
   });
   it("view with open loans", () => {
     const v = loanView({

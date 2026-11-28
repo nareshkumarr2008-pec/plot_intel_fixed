@@ -6,8 +6,8 @@ import {
   locatePlot,
   docOnlyParcel,
   factsFromUpload,
-  nameKey,
 } from "./uploadLogic.js";
+import { nameKey } from "../lib/names.js";
 
 describe("sameSurvey", () => {
   it("accepts empty / missing lists", () => {

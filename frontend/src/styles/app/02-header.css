@@ -93,20 +93,76 @@ header .hd-up .ico {
   background: var(--surface);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
-  display: none;
   font-size: 13px;
   z-index: 6;
 }
-#vList div {
+#vList button,
+#vList .none {
+  display: block;
+  width: 100%;
+  height: auto;
   padding: 10px 12px;
-  cursor: pointer;
+  border: 0;
   border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
 }
-#vList div:hover {
+header #vList button:hover,
+header #vList button:focus-visible {
+  transform: none;
   background: var(--tint);
+}
+#vList button:focus-visible {
+  outline-offset: -3px;
 }
 #vList small {
   color: var(--muted);
+}
+
+/* parent-survey notice under the search box */
+.survey-notice {
+  position: absolute;
+  top: 48px;
+  right: 0;
+  width: min(380px, calc(100vw - 32px));
+  padding: 12px 34px 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--blue-text);
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink);
+  z-index: 6;
+}
+.survey-notice p {
+  margin: 0;
+}
+.survey-notice .live {
+  margin-top: 6px;
+}
+.survey-notice small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+header .survey-notice .close {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 16px;
+}
+header .survey-notice .close:hover {
+  transform: none;
+  color: var(--ink);
 }
 
 footer {

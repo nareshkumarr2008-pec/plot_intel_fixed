@@ -1,6 +1,5 @@
-// The land report "run fully" chain: EC + loans (captcha), TNGIS, guideline value, Waqf, then Patta /
-// A-Register / TSLR (OTP) - one dialog after another - then the report. Road widening etc. come with the
-// plot from the map, so they need no step. Each step can be skipped by leaving it unticked.
+// The land-report run: EC and loans (captcha), TNGIS, guideline value, Waqf, then Patta, A-Register or TSLR (OTP),
+// one dialog after another, then the report. The map checks come with the plot, so they need no step.
 //
 // A dialog opened by the chain gets the prop `forReport: true`. When it has finished (or the user chose to
 // continue) it calls advance(), which opens the next step or, at the end, the report.
@@ -57,5 +56,5 @@ export function advance() {
   const props = { forReport: true };
   if (step === "gv") s.openDialog("guideline", props);
   else if (step === "patta" || step === "areg") s.openDialog("eservices", { ...props, kind: step });
-  else s.openDialog(step, props); // ec, tslr, waqf, tngis
+  else s.openDialog(step, props);
 }

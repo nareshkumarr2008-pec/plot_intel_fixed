@@ -1,24 +1,12 @@
-// "run fully" banner: shown when the land-report chain opened the dialog.
 import { advance, stepLabel } from "../chain.js";
+import { RunBanner } from "../shared.jsx";
 
 export default function EservicesRunBanner({ chain, isAreg }) {
+  const what = isAreg ? "A-Register (temple, water body, poramboke)" : "Patta / Chitta";
   return (
-    <div className="rprun">
-      <b>
-        {stepLabel(chain)} · {isAreg ? "A-Register (temple / water body / poramboke)" : "Patta / Chitta"}
-      </b>{" "}
-      The form fills by itself and the OTP goes to your saved mobile number. Type the OTP; the next step starts by
-      itself.{" "}
-      <a
-        href="#"
-        id="xSkip"
-        onClick={(ev) => {
-          ev.preventDefault();
-          advance();
-        }}
-      >
-        Skip this step
-      </a>
-    </div>
+    <RunBanner label={`${stepLabel(chain)} · ${what}`} onSkip={advance}>
+      The form is filled for you and the OTP goes to your saved mobile number. Type the OTP; the next step starts on
+      its own.
+    </RunBanner>
   );
 }

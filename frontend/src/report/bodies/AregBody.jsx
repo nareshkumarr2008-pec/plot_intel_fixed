@@ -1,4 +1,5 @@
-import { dmy, restrictedLabels } from "../logic.js";
+import { restrictedLabels } from "../logic.js";
+import { dateTime } from "../logic/dates.js";
 import { Kv } from "./ui/Kv.jsx";
 import { NotChecked } from "./ui/NotChecked.jsx";
 import { Src } from "./ui/Src.jsx";
@@ -6,7 +7,7 @@ import { Src } from "./ui/Src.jsx";
 export function AregBody({ f }) {
   if (!f.areg)
     return (
-      <NotChecked what="land classification – fetch the A-Register (tile “Land type”) to see whether this is private, temple, water-body or poramboke land" />
+      <NotChecked what="the A-Register was not read, so it is not known whether this is private, temple, water-body or poramboke land" />
     );
   const A = f.areg.land || {},
     r = restrictedLabels(A);
@@ -18,7 +19,7 @@ export function AregBody({ f }) {
         </div>
       ) : null}
       <Src>
-        {`Source: ${f.areg.source === "tslr" ? "TSLR extract (town land)" : "A-Register"}, Revenue Department (eservices.tn.gov.in) · read ${dmy(f.areg.when)}`}
+        {`Source: ${f.areg.source === "tslr" ? "TSLR extract (town land)" : "A-Register"}, Revenue Department (eservices.tn.gov.in) · checked ${dateTime(f.areg.when)}`}
       </Src>
       <Kv
         rows={[
@@ -38,7 +39,7 @@ export function AregBody({ f }) {
         ]}
       />
       <Src>
-        Read by matching words in the extract (e.g. கோவில், ஏரி, புறம்போக்கு). The irrigation source column is ignored. Confirm on the
+        Read by matching words in the extract, for example கோவில், ஏரி, புறம்போக்கு. The irrigation source column is ignored. Confirm on the
         extract itself.
       </Src>
     </>

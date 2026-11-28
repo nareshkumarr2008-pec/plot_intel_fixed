@@ -1,4 +1,5 @@
 import { fmtIN as fmt } from "../../lib/format.js";
+import { distanceText } from "../logic/distanceText.js";
 import { Kv } from "./ui/Kv.jsx";
 import { NotChecked } from "./ui/NotChecked.jsx";
 import { Src } from "./ui/Src.jsx";
@@ -9,7 +10,7 @@ export function BurialBody({ p }) {
   const B = p.burial;
   if (!B || B.status === "not_loaded")
     return (
-      <NotChecked what="burial grounds – the burial ground map is not loaded on this server (tools/build_osm_layers.py)" />
+      <NotChecked what="the burial ground map is not available for this area" />
     );
   const nm = (x) => (x.name ? `${x.name} (${x.kind})` : s(x.kind));
   return (
@@ -28,9 +29,9 @@ export function BurialBody({ p }) {
               : "None",
           ],
           [
-            `Within ${B.near_m} m`,
+            `Within ${distanceText(B.near_m)}`,
             (B.near || []).length
-              ? br(B.near.map((x) => `${nm(x)}: ${x.distance_m ? x.distance_m + " m" : "touches the plot"}`))
+              ? br(B.near.map((x) => `${nm(x)}: ${x.distance_m ? distanceText(x.distance_m) : "touches the plot"}`))
               : "None",
           ],
         ]}

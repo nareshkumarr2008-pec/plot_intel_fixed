@@ -3,12 +3,12 @@ export default function SurveyBox({ show, surveyOnly, changeProps }) {
   return (
     <div className="dgrid3" id="xSurveyBox" style={show ? undefined : { display: "none" }}>
       <label>
-        Survey no
+        Survey number
         <input id="xS" {...changeProps("survey")} />
       </label>
       <label>
-        Sub-div
-        <input id="xSub" placeholder={surveyOnly ? "- for none" : "if any"} {...changeProps("sub")} />
+        Sub-division
+        <input id="xSub" placeholder={surveyOnly ? "- if none" : "If any"} {...changeProps("sub")} />
       </label>
       <span></span>
     </div>

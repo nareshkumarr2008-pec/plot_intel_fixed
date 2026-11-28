@@ -2,6 +2,7 @@
 // submit it, save the record to the plot's facts and (land report) go on to the next step.
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api.js";
+import { fmtWhen } from "../../lib/format.js";
 import { useStore } from "../../store/useStore.js";
 import { checkFetcher, rememberSub } from "../shared.jsx";
 import { advance } from "../chain.js";
@@ -15,7 +16,7 @@ import {
   fmbFact,
   pattaFact,
 } from "../eservices.logic.js";
-import { saveMobile } from "./saveMobile.js";
+import { saveMobile } from "./savedMobile.js";
 import { useEserviceStatus } from "./useEserviceStatus.js";
 import { useEserviceInputs } from "./useEserviceInputs.js";
 
@@ -33,6 +34,7 @@ export function useEservicesFlow({ p, kind, forReport }) {
   const started = useRef(false);
   const sid = useRef(null);
   const filled = useRef(null); // promise of the background form fill
+  const fillSeq = useRef(0); // a newer fill (the survey or sub-division was edited) makes older answers stale
   const timer = useRef(null);
   const otpInput = useRef(null);
   const [otpFocus, setOtpFocus] = useState(0);
@@ -53,7 +55,6 @@ export function useEservicesFlow({ p, kind, forReport }) {
     S.rich({ kind: "otp", who: maskMobile(mob), r });
   };
 
-  // "Survey 374 has sub-divisions on eservices: 1, 2, 3. Enter one…" -> one button per sub-division
   const offerSubdivs = (msg) => {
     const list = parseSubdivs(msg);
     if (!list.length) return;
@@ -64,22 +65,26 @@ export function useEservicesFlow({ p, kind, forReport }) {
     startFill();
   };
 
-  // Start filling eservices straight away (district, taluk, village, survey). Only Get OTP needs the mobile.
+  // The form is filled on eservices straight away; only Get OTP needs the mobile number.
   const startFill = () => {
     if (!p.district || !p.taluk || !p.village) {
-      S.err("This plot has no district/taluk/village on the map.");
+      S.err("This plot has no district, taluk or village on the map.");
       return null;
     }
     if (by() === "survey" && !vref.current.survey.trim()) return null;
     sid.current = null;
-    S.busy("Opening eservices.tn.gov.in and choosing district / taluk / village… type your mobile number meanwhile");
+    const mine = ++fillSeq.current;
+    const stale = () => mine !== fillSeq.current;
+    S.busy("Opening eservices.tn.gov.in and choosing the district, taluk and village. Type your mobile number meanwhile.");
     const pr = api(`/api/docs/${kind}/start-search`, body())
       .then((r) => {
+        if (stale()) return filled.current;
         sid.current = r.session_id;
-        S.ok("eservices form filled. Enter your mobile number and press Get OTP.");
+        S.ok("The eservices form is filled. Enter your mobile number and press Get OTP.");
         return true;
       })
       .catch((e) => {
+        if (stale()) return filled.current;
         S.err(e.message);
         filled.current = null;
         offerSubdivs(e.message);
@@ -98,7 +103,7 @@ export function useEservicesFlow({ p, kind, forReport }) {
     try {
       if (!filled.current) startFill();
       if (filled.current) {
-        S.busy("Waiting for the eservices form to finish filling…");
+        S.busy("Waiting for the eservices form to be filled…");
         await filled.current;
       }
       let res;
@@ -106,18 +111,18 @@ export function useEservicesFlow({ p, kind, forReport }) {
         S.busy("Requesting OTP…");
         res = await api(`/api/docs/${kind}/send-otp`, { session_id: sid.current, mobile_no: mob });
       } else {
-        S.busy("Opening eservices.tn.gov.in and requesting OTP… (up to a minute)");
+        S.busy("Opening eservices.tn.gov.in and requesting the OTP. This can take a minute.");
         res = await api(`/api/docs/${kind}/start-search`, body(mob));
         sid.current = res.session_id;
       }
       otpAsked(mob, res);
     } catch (e) {
       if (/session expired|not found/i.test(e.message) && sid.current) {
-        // old eservices session was closed: start over once
+        // the portal closed the earlier session: start over once
         sid.current = null;
         filled.current = null;
         try {
-          S.busy("The earlier eservices session had closed. Opening a new one and requesting the OTP…");
+          S.busy("The earlier eservices session has closed. Opening a new one and requesting the OTP…");
           const res = await api(`/api/docs/${kind}/start-search`, body(mob));
           sid.current = res.session_id;
           otpAsked(mob, res);
@@ -140,7 +145,7 @@ export function useEservicesFlow({ p, kind, forReport }) {
       const r = await api(`/api/docs/${kind}/submit-otp`, { session_id: sid.current, otp_text: otp });
       if (alive.current) setOtpShown(false);
       if (r.status !== "success") return S.err(r.message || "No record found. Start again.");
-      S.ok(`Fetched from eservices.tn.gov.in · ${new Date().toLocaleString()}`);
+      S.ok(`Fetched from eservices.tn.gov.in · ${fmtWhen()}`);
       rememberSub(p, vref.current.sub);
       const when = new Date().toISOString();
       const store = useStore.getState();
@@ -148,7 +153,7 @@ export function useEservicesFlow({ p, kind, forReport }) {
         store.setFact(p, "areg", aregFact(r, when));
         if (alive.current) setResult({ r, sid: sid.current });
         if (forReport && useStore.getState().chain) {
-          S.rich({ kind: "next", text: "A-Register read. Next step…" });
+          S.rich({ kind: "next", text: "A-Register read. Opening the next step…" });
           timer.current = setTimeout(() => advance(), 1200);
         }
         return;
@@ -156,7 +161,7 @@ export function useEservicesFlow({ p, kind, forReport }) {
       store.setFact(p, isFmb ? "fmb" : "patta", isFmb ? fmbFact(r, when) : pattaFact(r, when));
       if (alive.current) setResult({ r, sid: sid.current });
       if (forReport && !isFmb && useStore.getState().chain) {
-        S.rich({ kind: "next", text: "Patta read. Next step…" });
+        S.rich({ kind: "next", text: "Patta read. Opening the next step…" });
         timer.current = setTimeout(() => advance(), 900);
       }
     } catch (e) {
@@ -164,7 +169,7 @@ export function useEservicesFlow({ p, kind, forReport }) {
     }
   };
 
-  // dialog opened: check the fetcher, fill the form, and (land report) send the OTP to the saved number
+  // on open: check the fetcher, fill the form and, in a land-report run, send the OTP to the saved number
   useEffect(() => {
     if (started.current || !p) return;
     started.current = true; // once, even under StrictMode's double effect

@@ -1,17 +1,17 @@
-// "Layers and tools": basemap chips + layer checkboxes (state in the store, applied by <MapView>).
-import { BASEMAPS } from "../map/layers.js";
+// "Layers and tools": basemap choice and layer checkboxes. State lives in the store; <MapView> applies it.
+import { BASEMAPS, LAYER_COLORS } from "../map/layers.js";
 import { useStore } from "../store/useStore.js";
 
 const LAYERS = [
-  ["village", "Village boundary", { background: "#c6ff00" }],
-  ["survey", "Survey boundary", { background: "#ff1493" }],
-  ["roads", "Road widening (NH 60 m corridor)", { background: "#ff6d00", height: 8, opacity: 0.6 }],
+  ["village", "Village boundary", { background: LAYER_COLORS.village }],
+  ["survey", "Survey boundary", { background: LAYER_COLORS.survey }],
+  ["roads", "Road widening (NH 60 m corridor)", { background: LAYER_COLORS.corridor, height: 8, opacity: 0.6 }],
   [
     "tasmac",
     "TASMAC shops (zoom in)",
-    { background: "#7b1fa2", width: 10, height: 10, borderRadius: "50%", margin: "0 4px" },
+    { background: LAYER_COLORS.tasmac, width: 10, height: 10, borderRadius: "50%", margin: "0 4px" },
   ],
-  ["labels", "Survey numbers / village names", { background: "#ff6d00" }],
+  ["labels", "Survey numbers and village names", { background: LAYER_COLORS.surveyLabel }],
 ];
 
 export default function ToolsPanel() {
@@ -23,12 +23,21 @@ export default function ToolsPanel() {
       <h3>
         Layers and <em>tools</em>
       </h3>
-      <div className="sec">Basemaps</div>
-      <div className="chips" id="basemaps">
+      <div className="sec" id="basemapsTitle">
+        Basemap
+      </div>
+      <div className="chips" id="basemaps" role="group" aria-labelledby="basemapsTitle">
         {Object.keys(BASEMAPS).map((n) => (
-          <span key={n} className={"chip" + (n === basemap ? " on" : "")} data-name={n} onClick={() => setBasemap(n)}>
+          <button
+            type="button"
+            key={n}
+            className={"chip" + (n === basemap ? " on" : "")}
+            data-name={n}
+            aria-pressed={n === basemap}
+            onClick={() => setBasemap(n)}
+          >
             {n}
-          </span>
+          </button>
         ))}
       </div>
       <div className="sec">Layers</div>
@@ -40,7 +49,7 @@ export default function ToolsPanel() {
             checked={layerOn[key]}
             onChange={(e) => setLayerOn(key, e.target.checked)}
           />
-          <span className="sw" style={sw}></span>
+          <span className="sw" style={sw} aria-hidden="true"></span>
           {label}
         </label>
       ))}

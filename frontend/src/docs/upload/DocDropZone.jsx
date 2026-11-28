@@ -1,4 +1,4 @@
-// "Choose a file or drop it here" (#uDrop).
+// "Choose a file or drop it here".
 import { useState } from "react";
 
 export default function DocDropZone({ onPick }) {

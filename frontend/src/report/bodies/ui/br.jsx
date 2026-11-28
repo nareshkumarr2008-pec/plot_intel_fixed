@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 
-// legacy `a.join("<br>")`
+/** The items separated by line breaks. */
 export const br = (items) =>
   items.map((it, i) => (
     <Fragment key={i}>

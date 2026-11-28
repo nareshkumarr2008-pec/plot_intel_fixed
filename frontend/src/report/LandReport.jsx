@@ -1,35 +1,35 @@
-// The land-report preview modal (was LandReport.modal()/open()/close() in legacy/report.js).
-//
-// The report is a complete page of its own. It is rendered into an <iframe> (so report.css cannot leak into the
-// map page and vice versa) with a React portal. "Open in new window" copies the iframe's serialized document into
-// window.open; "Download PDF" calls print() on the iframe window.
+// The land-report preview modal. The report is rendered through a portal into an <iframe>, so report.css and the
+// map page's styles cannot leak into each other. "Open in new window" copies the iframe's serialised document;
+// "Download PDF" prints the iframe window.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useStore } from "../store/useStore.js";
 import { Icon } from "./bodies.jsx";
-import { score, summaryRequest, summaryErrorMessage } from "./logic.js";
-import ReportPage, { initialTheme, reportTitle } from "./ReportPage.jsx";
-import css from "../styles/reportCssText.js"; // report.css is split into parts; this joins them for the iframe
-
-const EXTRA_CSS = "\nhtml,body{margin:0;background:#f5f3ee}#landReport{display:block}body.inModal #landReport .rbar{display:none}";
+import {
+  reportModel,
+  reportTitle,
+  summaryRequest,
+  summaryErrorMessage,
+  SUMMARY_OFF_TEXT,
+  SUMMARY_PENDING_TEXT,
+  SUMMARY_READY_TEXT,
+} from "./logic.js";
+import ReportPage from "./ReportPage.jsx";
+import css from "../styles/reportCssText.js";
 
 const escHtml = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-/** Skeleton document of the iframe: the report CSS inlined, legacy body classes, an empty body for the portal. */
+/** Skeleton document of the iframe: the report CSS inlined and an empty body for the portal. */
 export function frameDocument(docTitle) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><base href="${escHtml(location.origin)}/">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${escHtml(docTitle)}</title>
-<style>${css}${EXTRA_CSS}</style></head><body class="reportOpen inModal"></body></html>`;
+<style>${css}</style></head><body class="reportOpen inModal"></body></html>`;
 }
 
-// Static snapshot (new window): there is no React there, so the theme toggle and the print button are wired by this
-// small inline script, exactly like the legacy page did. The "Download PDF" button of the report bar is shown there.
-const SNAPSHOT_SCRIPT = `(function(){var r=document.getElementById("landReport"),b=document.getElementById("rTheme");
-function set(t){r.dataset.theme=t;if(b){b.setAttribute("aria-pressed",t==="dark");b.setAttribute("aria-label",t==="dark"?"Switch to light theme":"Switch to dark theme");}}
-set(r.dataset.theme);if(b)b.onclick=function(){var t=r.dataset.theme==="dark"?"light":"dark";set(t);try{localStorage.setItem("ff-atlas-theme",t)}catch(e){}};
-var p=document.querySelector(".rbar .btn-blue");if(p)p.onclick=function(){window.print()};})();`;
+// The new window has no React, so its "Download PDF" button is wired by this inline script.
+const SNAPSHOT_SCRIPT = `(function(){var b=document.querySelector(".rbar .btn-blue");if(b)b.onclick=function(){window.print()};})();`;
 
-/** Serialized report document with the `inModal` class removed and the inline script added (legacy snapshot()). */
+/** Serialised report document without the `inModal` class (which hides the report bar), plus the print script. */
 export function snapshot(doc) {
   if (!doc || !doc.documentElement) return "";
   const root = doc.documentElement.cloneNode(true);
@@ -53,8 +53,8 @@ const idOf = (o) => {
 function ReportModal({ report }) {
   const { parcel: p, facts } = report;
   const [now] = useState(() => new Date()); // date and LV-<date>-<id> are fixed for this open
-  const title = reportTitle(p);
-  const docTitle = `PlotChoice – Land report – ${title}`;
+  const title = reportTitle(p, facts);
+  const docTitle = `PlotChoice land report, ${title}`;
   const frameRef = useRef(null);
   const [body, setBody] = useState(null); // iframe <body>, once loaded
   const [ai, setAi] = useState(null); // null | {j} | {error}
@@ -64,7 +64,6 @@ function ReportModal({ report }) {
 
   const close = useCallback(() => useStore.getState().setReport(null), []);
 
-  // page scroll lock (body.rmOpen) + Esc on the map page
   useEffect(() => {
     document.body.classList.add("rmOpen");
     const onKey = (e) => {
@@ -77,9 +76,8 @@ function ReportModal({ report }) {
     };
   }, [close]);
 
-  // Write the skeleton (report CSS, legacy body classes) into the iframe document and use its <body> as the portal
-  // target; Esc inside the iframe closes too. Runs on mount and on every iframe load event, because some browsers
-  // replace the initial about:blank document once after insertion (then the skeleton is written again).
+  // Runs on mount and on every load event: some browsers replace the initial about:blank document once after
+  // insertion, and the skeleton must then be written again.
   const prepare = useCallback(() => {
     const doc = frameRef.current?.contentDocument;
     if (!doc) return;
@@ -101,15 +99,16 @@ function ReportModal({ report }) {
     prepare();
   }, [prepare]);
 
-  // AI summary: cancelled when the report is closed (unmount) or replaced by another one (new key -> new mount)
+  // Cancelled when the report is closed or replaced (a new report is a new mount).
   useEffect(() => {
     const ac = new AbortController();
+    const model = reportModel(p, facts, now);
     (async () => {
       try {
         const r = await fetch("/api/docs/report/summary", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(summaryRequest(p, facts || {}, score(p, facts || {}))),
+          body: JSON.stringify(summaryRequest(p, model.f, model.sc)),
           signal: ac.signal,
         });
         const j = await r.json().catch(() => ({}));
@@ -124,7 +123,7 @@ function ReportModal({ report }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // restore the tab title after printing even when the modal closes within the 1 s
+  // Restore the tab title even when the modal closes within a second of printing.
   useEffect(
     () => () => {
       if (titleTimer.current) {
@@ -164,7 +163,7 @@ function ReportModal({ report }) {
   };
 
   const aiCls = ai?.j ? "rm-ai done" : ai ? "rm-ai off" : "rm-ai";
-  const aiText = ai?.j ? `Summary written by ${ai.j.written_by}` : ai ? "AI summary unavailable – standard wording" : "AI is writing the summary…";
+  const aiText = ai?.j ? SUMMARY_READY_TEXT : ai ? SUMMARY_OFF_TEXT : SUMMARY_PENDING_TEXT;
 
   return (
     <div
@@ -185,7 +184,7 @@ function ReportModal({ report }) {
             </div>
           </div>
           <span className={aiCls} id="rmAi" title={ai?.error}>
-            <Icon n="spark" /> {aiText}
+            {aiText}
           </span>
           <button type="button" className="rm-btn line" id="rmOpen" onClick={openWindow}>
             <Icon n="open" />
@@ -209,8 +208,6 @@ function ReportModal({ report }) {
 export default function LandReportHost() {
   const report = useStore((s) => s.report);
   if (!report) return null;
-  // one mount per open: a new report object (reopen / another plot) resets the iframe, the clock and the AI request
+  // A new report object (reopened, or another plot) remounts: new iframe, new clock, new summary request.
   return <ReportModal key={idOf(report)} report={report} />;
 }
-
-export { initialTheme };

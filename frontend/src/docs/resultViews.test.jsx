@@ -18,7 +18,7 @@ describe("result views", () => {
     expect(html).toContain("opened survey 9, not the one");
     expect(html).toContain("&lt;b&gt;x&lt;/b&gt;");
     expect(html).toContain("Get it from tnreginet instead");
-    expect(html).toContain("Nearby government facilities (1 categories, 2 places)");
+    expect(html).toContain("Nearby government facilities (1 category, 2 places)");
     expect(html).toContain("/api/docs/tngis/file/f.pdf");
   });
   it("GuidelineResult", () => {

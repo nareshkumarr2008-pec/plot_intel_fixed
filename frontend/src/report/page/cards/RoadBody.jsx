@@ -1,5 +1,6 @@
 import { fmtIN as fmt } from "../../../lib/format.js";
 import { NotChecked } from "../../bodies/ui/NotChecked.jsx";
+import { distanceText } from "../../logic/distanceText.js";
 
 function RoadStatus({ rw }) {
   if (rw.status === "notified")
@@ -8,7 +9,7 @@ function RoadStatus({ rw }) {
         <div className="alert bad">
           <b>Notified for road acquisition</b>
         </div>
-        {rw.notices.map((n, i) => (
+        {(rw.notices || []).map((n, i) => (
           <div className="row" key={i}>
             Survey <b>{n.survey_no}</b> · {n.project || ""} · {n.act_section || ""} · {n.notification_no || ""} (
             {n.date || ""})
@@ -58,22 +59,22 @@ function RoadStatus({ rw }) {
       </div>
       {rw.nearest_nh ? (
         <div className="row">
-          Nearest national highway: {rw.nearest_nh.road}, {(rw.nearest_nh.distance_m / 1000).toFixed(1)} km away
+          Nearest national highway: {rw.nearest_nh.road}, {distanceText(rw.nearest_nh.distance_m)} away
         </div>
       ) : null}
     </>
   );
 }
 
-// Body of the road-widening card: acquisition notices, modelled corridor, or clear.
-export function RoadBody({ rw, onMap }) {
+// `source` is the road check's record; it says whether acquisition notices were loaded.
+export function RoadBody({ rw, onMap, source }) {
   if (!rw)
     return (
       <NotChecked
         what={
           onMap
             ? "road widening"
-            : "road widening – it needs the plot's boundary on the map, and this district is not loaded"
+            : "road widening, because it needs the plot boundary and this district is not on the map"
         }
       />
     );
@@ -81,7 +82,7 @@ export function RoadBody({ rw, onMap }) {
     <>
       <RoadStatus rw={rw} />
       <div className="src">
-        Checked: {(rw.sources_checked || []).join(" · ")}. State highways and master-plan roads are not included yet.
+        Source: {source}. State highways and master-plan roads are not included.
       </div>
     </>
   );

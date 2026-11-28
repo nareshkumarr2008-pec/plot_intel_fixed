@@ -1,48 +1,64 @@
-// The document dialog shell (was #docModal + open()/close()/busy()/err()/ok() in docs.js).
-//
-//   <Modal title="Patta / Chitta" busy={status.isBusy}> ...body... </Modal>
-//
-// While `busy`, every button / input / select inside the body is disabled (a <fieldset disabled>),
-// matching the old busy() helper. Closing (X, backdrop) is "by user": it also stops a running
-// land-report chain. Esc just closes (as before).
-import { useEffect, useId, useMemo, useState } from "react";
+// The document dialog shell. While `busy`, every control in the body is disabled (a <fieldset disabled>).
+// Closing it (close button, backdrop or Esc) is "by user", which also stops a running land-report run.
+// Focus moves into the dialog on open, Tab stays inside it, and focus returns to where it was on close.
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useStore } from "../store/useStore.js";
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])';
+
+const closeByUser = () => useStore.getState().closeDialog({ byUser: true });
+
+/** keep Tab and Shift+Tab inside `box` */
+export function trapTab(e, box) {
+  if (e.key !== "Tab" || !box) return;
+  const items = [...box.querySelectorAll(FOCUSABLE)].filter((el) => !el.closest('[style*="display: none"]'));
+  if (!items.length) return;
+  const first = items[0],
+    last = items.at(-1);
+  if (e.shiftKey && (document.activeElement === first || !box.contains(document.activeElement))) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault();
+    first.focus();
+  }
+}
 
 export function Modal({ title, children, busy = false, wide = false }) {
   const titleId = useId();
-  const closeByUser = () => useStore.getState().closeDialog({ byUser: true });
+  const boxRef = useRef(null);
+  const [opener] = useState(() => document.activeElement); // read before an autoFocus child takes the focus
   useEffect(() => {
-    const onKey = (e) => e.key === "Escape" && useStore.getState().closeDialog();
+    if (!boxRef.current.contains(document.activeElement)) boxRef.current.focus();
+    const onKey = (e) => {
+      if (e.key === "Escape") closeByUser();
+      else trapTab(e, boxRef.current);
+    };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, []);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      if (opener?.isConnected) opener.focus?.();
+    };
+  }, [opener]);
   return (
-    <div
-      id="docModal"
-      style={{ display: "flex" }}
-      onMouseDown={(e) => e.target === e.currentTarget && closeByUser()}
-    >
+    <div id="docModal" style={{ display: "flex" }} onMouseDown={(e) => e.target === e.currentTarget && closeByUser()}>
       <div
         className="box"
+        ref={boxRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        tabIndex={-1}
         style={wide ? { width: 980 } : undefined}
       >
         <div className="hd">
           <b id={titleId}>{title}</b>
-          <span
-            id="docClose"
-            role="button"
-            tabIndex={0}
-            aria-label="Close"
-            onClick={closeByUser}
-            onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && closeByUser()}
-          >
-            <svg className="ico" viewBox="0 0 24 24">
+          <button type="button" id="docClose" aria-label="Close" onClick={closeByUser}>
+            <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M6 6l12 12M18 6 6 18" />
             </svg>
-          </span>
+          </button>
         </div>
         <div id="docBody">
           <fieldset className="docfs" disabled={busy}>
@@ -55,10 +71,9 @@ export function Modal({ title, children, busy = false, wide = false }) {
 }
 
 /**
- * Status line under a dialog (was #docStatus + busy()/err()/ok()).
- *   const st = useDocStatus();
- *   st.busy("Sending OTP…")  st.err(e.message)  st.ok("Patta read")  st.text("plain text")  st.clear()
- *   <DocStatus status={st} />        and give <Modal busy={st.isBusy}>
+ * Status line under a dialog:
+ *   const st = useDocStatus();  st.busy("Sending OTP…")  st.err(msg)  st.ok(msg)  st.text(msg)  st.clear()
+ *   <DocStatus status={st} />, and <Modal busy={st.isBusy}>
  */
 export function useDocStatus() {
   const [s, set] = useState({ kind: "", msg: "" });
@@ -82,11 +97,11 @@ export function DocStatus({ status, className = "" }) {
     <div id="docStatus" className={`dstatus ${className}`.trim()} role="status">
       {kind === "busy" && (
         <>
-          <span className="spin" /> {msg}
+          <span className="spin" aria-hidden="true" /> {msg}
         </>
       )}
       {kind === "err" && <span className="derr">{msg}</span>}
-      {kind === "ok" && <span className="dok">✓ {msg}</span>}
+      {kind === "ok" && <span className="dok">{msg}</span>}
       {kind === "text" && msg}
     </div>
   );

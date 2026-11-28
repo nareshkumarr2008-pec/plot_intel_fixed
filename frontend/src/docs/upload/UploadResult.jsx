@@ -1,4 +1,4 @@
-// what the document says, for the plot it was applied to (#uResult)
+// What the uploaded document says, for the plot it was applied to.
 import EcUploadResult from "./EcUploadResult.jsx";
 import PattaUploadResult from "./PattaUploadResult.jsx";
 

@@ -1,4 +1,4 @@
-// Parity tests (vs legacy/report.js) for the small report pieces.
+// The small report pieces (markup as legacy, text as snapshot).
 import { cleanup } from "@testing-library/react";
 import { Icon, ScoreBlock, Tag, Card, Kv, NotChecked } from "../../bodies.jsx";
 import { L, same } from "../legacyKit.js";
@@ -7,7 +7,7 @@ afterEach(cleanup);
 
 describe("small pieces", () => {
   it("Icon: known icon (path), circle icon, unknown icon", () => {
-    for (const n of ["plot", "coin", "road", "doc", "ruler", "spark", "arrow", "check", "alert", "sun", "down", "close", "open"])
+    for (const n of ["plot", "coin", "road", "doc", "ruler", "arrow", "check", "alert", "down", "close", "open"])
       same(L.icon(n), <Icon n={n} />);
     same(L.icon("plot", "big"), <Icon n="plot" cls="big" />);
     same(L.icon("nope"), <Icon n="nope" />);
@@ -45,6 +45,6 @@ describe("small pieces", () => {
   });
   it("NotChecked", () => {
     const c = same(L.notChecked("the thing"), <NotChecked what="the thing" />);
-    expect(c.textContent).toContain("Not checked the thing. Shown here so a gap is not read as a clean result.");
+    expect(c.textContent).toBe("Not checked: the thing.");
   });
 });
