@@ -1,18 +1,18 @@
 """TNGIS GI Viewer (your own login): /api/tngis/status, /login, /captcha, /submit-login, /lookup, /file/<name>."""
 import asyncio
-import os
 
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import APIRouter
 from pydantic import BaseModel
 
 from core.errors import FetchError, to_http_exception
+from core.http import file_response
 from services import tngis_service as T
 
 router = APIRouter(prefix="/api/tngis", tags=["tngis"])
 
 
 async def _run(fn, *args):
+    """Run in the TNGIS thread: the one logged-in browser lives there."""
     try:
         return await asyncio.get_running_loop().run_in_executor(T.EXEC, fn, *args)
     except FetchError as e:
@@ -65,7 +65,4 @@ async def logout():
 
 @router.get("/file/{name}")
 async def file(name: str):
-    path = T.file_path(name)
-    if not path or not os.path.exists(path):
-        raise HTTPException(status_code=404, detail="File not found.")
-    return FileResponse(path, content_disposition_type="inline")
+    return file_response(T.file_path(name), media_type=None)

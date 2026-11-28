@@ -28,7 +28,7 @@ _SUBMIT_JS = r"""() => {
 def submit_login(captcha_text):
     page = _ensure_browser()
     if not captcha_text.strip():
-        raise FetchError("Type the captcha.", 400)
+        raise FetchError("Type the captcha shown.", 400)
     box = page.get_by_placeholder(re.compile(r"captcha", re.I)).first
     box.fill(captcha_text.strip())
     S["dialogs"] = []
@@ -36,10 +36,9 @@ def submit_login(captcha_text):
         page.locator("[data-pc-submit='1']").first.click()
     else:
         box.press("Enter")                              # no button found next to the captcha: submit the form
-    # Logged in only when the login form (password + captcha) has stayed gone for ~2 s,
-    # or the page shows a logout / profile link. A quick redraw of the form is not a login.
+    # Logged in once the form has stayed gone for ~2 s or a logout link shows; a quick redraw is not a login.
     gone = 0
-    for _ in range(40):                                 # up to ~20 s
+    for _ in range(40):
         page.wait_for_timeout(500)
         msg = _visible_message(page)
         if msg and re.search(r"invalid|incorrect|wrong|failed|not\s+match|error|expired", msg, re.I):
@@ -53,5 +52,6 @@ def submit_login(captcha_text):
             _open_viewer(page)
             return {"status": "logged_in", **_status()}
     print("[tngis] login form still showing after 20 s", flush=True)
-    return {"status": "login_failed", "message": "The GI Viewer login did not go through (wrong captcha, or wrong mobile / password in fetcher/.env). Type the new captcha.",
+    return {"status": "login_failed", "message": ("The GI Viewer login did not go through: the captcha, or the mobile "
+                                                  "number or password in fetcher/.env, is wrong. Type the new captcha."),
             "captcha_image_base64": _safe_captcha(page)}

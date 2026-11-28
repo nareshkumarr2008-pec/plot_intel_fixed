@@ -30,13 +30,9 @@ _POPUP_TEXT_JS = """() => {
 }"""
 
 # Plain-text answers TNREGINET prints under the Search button.
-# NOTE: the old single-file module defined _NIL_RE twice; the second definition
-# (this one) replaced the first before any function ran, so it was the only one
-# ever in effect - the first (a "no documents registered ... ." pattern) was dead.
 _NIL_RE = re.compile(r"no\s+documents?\s+registered|no\s+records?\s+found|no\s+data\s+found|nil\s+encumbrance", re.I)
 _BAD_CAPTCHA_RE = re.compile(r"[^.\n]*(?:invalid|incorrect|wrong)[^.\n]*(?:captcha|code)[^.\n]*\.?"
                              r"|[^.\n]*(?:captcha|code)[^.\n]*(?:invalid|incorrect|wrong|mismatch)[^.\n]*\.?", re.I)
-# "Number of Schedules for provided search criteria is more than 200. Please provide the email address
-#  and EC pdf will be sent on the same." – TNREGINET won't show such a big EC on screen.
+# TNREGINET will not show an EC with more than 200 schedules on screen; it offers to email it instead.
 _TOO_MANY_RE = re.compile(r"more\s+than\s+\d+[^.]*|schedules?[^.]*more\s+than|ec\s+pdf\s+will\s+be\s+sent", re.I)
 _PORTAL_MSG_RE = re.compile(r"invalid|incorrect|wrong\s+captcha|not\s+available|please\s+(select|enter)|error", re.I)

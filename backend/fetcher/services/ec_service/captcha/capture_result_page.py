@@ -2,8 +2,7 @@ import base64
 
 
 def _capture_result_page(page) -> tuple:
-    """(screenshot_b64, body_text[:4000]) of TNREGINET's result page; whatever
-    could not be captured stays ""."""
+    """(screenshot_b64, body_text[:4000]) of the result page; anything not captured stays ""."""
     result_shot = ""
     result_text = ""
     try:

@@ -1,6 +1,7 @@
-def _page_lines(page) -> list:
-    try:
-        text = page.locator("body").inner_text(timeout=4000)
-    except Exception:
-        return []
-    return [" ".join(l.split()) for l in text.splitlines() if 3 < len(l.strip()) < 300]
+from .page_text import _body_text
+
+
+def _page_lines(page, text: str | None = None) -> list:
+    """Short visible lines of the page; pass `text` to reuse a body text already read."""
+    body = _body_text(page) if text is None else text
+    return [" ".join(l.split()) for l in body.splitlines() if 3 < len(l.strip()) < 300]

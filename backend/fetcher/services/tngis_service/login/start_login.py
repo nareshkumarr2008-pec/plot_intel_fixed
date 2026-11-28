@@ -22,7 +22,7 @@ def start_login():
         return {"status": "logged_in", **_status()}
     page.goto(VIEWER_URL, timeout=60000, wait_until="domcontentloaded")
     page.wait_for_timeout(1500)
-    # the home page opens a chooser (Existing User / New User); if not, the header has a login button
+    # The home page opens an Existing / New User chooser; otherwise the header has a login button.
     if not _wait_text(page, "Existing User", 6000):
         for t in ("Login", "Sign in", "Launch Viewer"):
             if _click_text(page, t, exact=False):
@@ -36,5 +36,6 @@ def start_login():
         page.get_by_placeholder(re.compile(r"Mobile", re.I)).first.fill(mob, timeout=10000)
         page.get_by_placeholder(re.compile(r"Password", re.I)).first.fill(pwd, timeout=5000)
     except PWTimeout:
-        raise FetchError(f"The GI Viewer login form did not appear (site changed or slow). Debug: {_debug('no_login_form')}", 502)
+        raise FetchError(f"The GI Viewer login form did not appear; the site may be slow or changed. "
+                         f"Debug: {_debug('no_login_form')}", 502)
     return {"status": "captcha", "captcha_image_base64": _captcha_image(page)}

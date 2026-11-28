@@ -8,9 +8,8 @@ _FIND_MAP_JS = """() => {
     let v; try { v = window[k]; } catch (e) { continue; }
     if (!v || typeof v !== 'object') continue;
     try {
-      const shown = el => { if (!el || el.offsetParent === null) return false; const r = el.getBoundingClientRect(); return r.width > 200 && r.height > 200; };
-      if (typeof v.getView === 'function' && typeof v.getTargetElement === 'function' && shown(v.getTargetElement())) { window.__pcMap = {kind: 'ol', map: v}; return 'ol'; }
-      if (typeof v.setView === 'function' && typeof v.getCenter === 'function' && typeof v.latLngToContainerPoint === 'function' && shown(v.getContainer())) { window.__pcMap = {kind: 'leaflet', map: v}; return 'leaflet'; }
+      if (typeof v.getView === 'function' && typeof v.getTargetElement === 'function' && shown0(v.getTargetElement())) { window.__pcMap = {kind: 'ol', map: v}; return 'ol'; }
+      if (typeof v.setView === 'function' && typeof v.getCenter === 'function' && typeof v.latLngToContainerPoint === 'function' && shown0(v.getContainer())) { window.__pcMap = {kind: 'leaflet', map: v}; return 'leaflet'; }
     } catch (e) {}
   }
   return '';

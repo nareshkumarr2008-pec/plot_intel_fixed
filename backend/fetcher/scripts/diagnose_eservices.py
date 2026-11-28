@@ -1,4 +1,4 @@
-"""Diagnose eservices.tn.gov.in in a VISIBLE browser: why don't the District/Taluk/Village lists fill?
+"""Diagnose, in a visible browser, why the eservices.tn.gov.in District/Taluk/Village lists do not fill.
 
   python scripts\\diagnose_eservices.py
 
@@ -7,7 +7,6 @@ Runs the View Patta form in up to three browser setups and reports which one get
   B  same, but hiding the "automated browser" signals
   C  your installed Google Chrome, hiding the automation signals
 For each it prints failed background requests and page errors. No personal data is entered.
-Send the whole printed output.
 """
 import os
 import time
@@ -97,7 +96,7 @@ def run(pw, name, launch_kwargs, stealth):
         page.screenshot(path=os.path.join(DEBUG, f"diag_{name.split()[0]}.png"), full_page=True)
     except Exception:
         pass
-    print(f"   RESULT: {'✓ LISTS WORK' if ok else '✗ lists did not fill'}")
+    print(f"   RESULT: {'lists filled' if ok else 'lists did not fill'}")
     browser.close()
     return ok
 

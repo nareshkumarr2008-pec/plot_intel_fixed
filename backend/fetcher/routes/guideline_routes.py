@@ -1,9 +1,8 @@
 """Guideline value from tnreginet (no captcha): POST /api/guideline/lookup"""
 from fastapi import APIRouter
-from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
-from core.errors import FetchError, to_http_exception
+from core.http import run_blocking
 from services import guideline_service
 
 router = APIRouter(prefix="/api/guideline", tags=["guideline"])
@@ -21,7 +20,4 @@ class LookupIn(BaseModel):
 
 @router.post("/lookup")
 async def lookup(payload: LookupIn):
-    try:
-        return await run_in_threadpool(guideline_service.lookup, payload.model_dump())
-    except FetchError as e:
-        raise to_http_exception(e)
+    return await run_blocking(guideline_service.lookup, payload.model_dump())

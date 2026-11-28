@@ -1,12 +1,8 @@
-import os
-
-from fastapi import APIRouter, HTTPException
-from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse
+from fastapi import APIRouter
 from pydantic import BaseModel
 
 from core import session_store
-from core.errors import FetchError, to_http_exception
+from core.http import file_response, run_blocking, run_step, start_flow
 from services import fmb_service
 
 router = APIRouter(prefix="/api/fmb", tags=["fmb"])
@@ -24,6 +20,11 @@ class StartSearchRequest(BaseModel):
     mobile_no: str = ""
 
 
+class SendOtpRequest(BaseModel):
+    session_id: str
+    mobile_no: str
+
+
 class SubmitOtpRequest(BaseModel):
     session_id: str
     otp_text: str = ""
@@ -36,56 +37,26 @@ async def hierarchy():
 
 @router.get("/villages")
 async def villages(district: str, taluk: str):
-    try:
-        return await run_in_threadpool(fmb_service.get_villages, district, taluk)
-    except FetchError as e:
-        raise to_http_exception(e)
+    return await run_blocking(fmb_service.get_villages, district, taluk)
 
 
 @router.post("/start-search")
 async def start_search(payload: StartSearchRequest):
-    session_store.cleanup_stale_sessions()
-    sid = session_store.create_session()
-    state = session_store.get_state(sid)
-    try:
-        result = await session_store.run_in_session(sid, fmb_service.start_search, state, payload.model_dump())
-    except FetchError as e:
-        session_store.close_session(sid)
-        raise to_http_exception(e)
-    return {"session_id": sid, **result}
-
-
-class SendOtpRequest(BaseModel):
-    session_id: str
-    mobile_no: str
+    return await start_flow(fmb_service.start_search, payload.model_dump())
 
 
 @router.post("/send-otp")
 async def send_otp(payload: SendOtpRequest):
-    try:
-        state = session_store.get_state(payload.session_id)
-        return await session_store.run_in_session(
-            payload.session_id, fmb_service.send_otp, state, payload.mobile_no.strip())
-    except FetchError as e:
-        raise to_http_exception(e)
+    return await run_step(payload.session_id, fmb_service.send_otp, payload.mobile_no.strip())
 
 
 @router.post("/submit-otp")
 async def submit_otp(payload: SubmitOtpRequest):
-    try:
-        state = session_store.get_state(payload.session_id)
-        result = await session_store.run_in_session(
-            payload.session_id, fmb_service.submit_otp, state, payload.otp_text.strip()
-        )
-    except FetchError as e:
-        raise to_http_exception(e)
+    result = await run_step(payload.session_id, fmb_service.submit_otp, payload.otp_text.strip())
     session_store.close_session(payload.session_id)
     return result
 
 
 @router.get("/results/{filename}")
 async def get_result(filename: str):
-    path = fmb_service.result_path(filename)
-    if not os.path.exists(path):
-        raise HTTPException(status_code=404, detail="File not found or already downloaded.")
-    return FileResponse(path, media_type="application/pdf", content_disposition_type="inline")
+    return file_response(fmb_service.result_path(filename))

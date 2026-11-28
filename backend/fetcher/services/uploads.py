@@ -1,25 +1,20 @@
-"""Read an EC or Patta that the user uploads (instead of fetching it from the portal).
+"""Read an EC or Patta the person uploads instead of fetching it from the portal.
 
-* EC   -> saved like a fetched EC, so the same loan check (ec_loans) and the same
-          /api/ec/download/<id> link work. We also read the header: SRO, village,
-          survey number(s) and search period.
-* Patta -> patta number, district/taluk/village, survey rows (survey, sub-division,
-          extent, land type) and owner lines, read from the PDF's text.
-
-Text PDFs (downloaded from tnreginet / eservices) are read here with plain rules –
-nothing leaves the computer. Scanned PDFs and photos have no text: they can only be
-read by AI (Gemini), and only when UPLOAD_USE_AI=true is set in fetcher/.env, because
-the document contains owners' names.
+An EC is saved like a fetched one, so the same loan check and /api/ec/download/<id> link work; its header
+gives SRO, village, survey numbers and search period. A Patta gives patta number, place, survey rows and
+owners. Text PDFs are read here by rules. Scans and photos contain owners' names, so they are sent to an
+AI reader only when UPLOAD_USE_AI=true.
 """
 import base64
-import json
 import os
 import re
 import uuid
+from datetime import datetime
 
 from core.errors import FetchError
 from services import ec_loans
 from services.ec_service import DOWNLOAD_DIR as EC_DIR
+from services.tamil import fix_order, has_tamil, to_latin
 
 MAX_BYTES = 15 * 1024 * 1024
 PDF_MIME = "application/pdf"
@@ -32,13 +27,11 @@ def _use_ai() -> bool:
     return os.environ.get("UPLOAD_USE_AI", "false").strip().lower() in ("1", "true", "yes")
 
 
-# ---------------- helpers ----------------
-
 def _decode(filename: str, data_b64: str) -> tuple[bytes, str]:
     try:
         raw = base64.b64decode(data_b64.split(",", 1)[-1], validate=False)
     except Exception:
-        raise FetchError("The file could not be read (bad upload).", 400)
+        raise FetchError("The uploaded file could not be read.", 400)
     if not raw:
         raise FetchError("The file is empty.", 400)
     if len(raw) > MAX_BYTES:
@@ -79,18 +72,15 @@ def _after(label_re: str, text: str, value_re: str = r"([^\n:]{1,80})") -> str:
     return NEXT_LABEL.sub("", v).strip(" ,/")       # stop at the next label on the same line
 
 
-# ---------------- EC ----------------
-
 DATE = r"(\d{1,2}-[A-Za-z]{3}-\d{4})"
 
 
 def read_ec_header(text: str) -> dict:
     """SRO, village, survey number(s), search period and nil-EC flag, from English or Tamil ECs."""
-    from services.tamil import fix_order, to_latin, has_tamil
     flat = re.sub(r"\s+", " ", fix_order(text))
     head = {"sro": "", "reg_village": "", "survey": "", "from": "", "to": "", "nil": False}
 
-    # --- Tamil EC: "சா.ப.அ: தியாகராய நகர்" · "கிராமம் சர்வே விவரம் <village> <surveys>" · "<d1> முதல் <d2> வரை"
+    # Tamil EC: "சா.ப.அ: <SRO>", "கிராமம் சர்வே விவரம் <village> <surveys>", "<d1> முதல் <d2> வரை".
     m = re.search(r"சா\.?\s*ப\.?\s*அ\.?\s*:\s*(.+?)\s+(?:சான்று எண்|மனு எண்|நாள்)", flat)
     if m:
         head["sro"] = m.group(1).strip()
@@ -107,7 +97,7 @@ def read_ec_header(text: str) -> dict:
     if m:
         head["from"], head["to"] = m.group(1), m.group(2)
 
-    # --- English EC labels (only fill what is still missing)
+    # English labels fill only what the Tamil reading left empty.
     if not (head["from"] and head["to"]):
         period = re.search(r"Search\s*Period[^\n]*?" + DATE + r"\s*(?:-|to|To)\s*" + DATE, flat, re.I) \
             or re.search(r"தேடுதல்\s*காலம்[^\n]*?" + DATE + r"\s*-\s*" + DATE, flat)
@@ -121,7 +111,6 @@ def read_ec_header(text: str) -> dict:
     if not head["reg_village"]:
         head["reg_village"] = _after(r"Village", flat).split("  ")[0]
     head["nil"] = bool(re.search(r"no\s+documents?\s+registered|nil\s+encumbrance|வில்லங்கம்\s+(?:எதுவும்\s+)?இல்லை", flat, re.I))
-    # English spellings for display and for matching against English lists
     for k in ("sro", "reg_village"):
         if has_tamil(head[k]):
             head[k + "_en"] = to_latin(head[k]).title()
@@ -129,7 +118,6 @@ def read_ec_header(text: str) -> dict:
 
 
 def _iso(d: str) -> str:
-    from datetime import datetime
     try:
         return datetime.strptime(d.title(), "%d-%b-%Y").date().isoformat()
     except ValueError:
@@ -139,17 +127,17 @@ def _iso(d: str) -> str:
 def analyse_ec(sid: str, raw: bytes, mime: str, filename: str) -> dict:
     path = os.path.join(EC_DIR, f"{sid}.pdf")
     if mime != PDF_MIME:
-        raise FetchError("An EC must be uploaded as the PDF from tnreginet.gov.in (photos of an EC are not supported yet).", 415)
+        raise FetchError("Upload the EC as the PDF downloaded from tnreginet.gov.in; photos of an EC are not supported.", 415)
     with open(path, "wb") as f:
         f.write(raw)
     text = _text_of(path)
     if len(text.strip()) < 50:
         if not _use_ai():
-            raise FetchError("This EC PDF is a scan (no text). Upload the PDF downloaded from tnreginet.gov.in, "
-                             "or set UPLOAD_USE_AI=true in fetcher/.env to read scans with Gemini.", 422)
-        entries = _ai_read(raw, mime, ec_loans.AI_PROMPT.replace("EC text:\n", "The EC is attached."))
-        loans = ec_loans.find_loans(ec_loans._json_from(json.dumps({"entries": entries})) if entries else [])
-        loans.update(method=getattr(_ai_read, "last_method", "ai") + " · scan", note="", text_chars=0)
+            raise FetchError("This EC PDF is a scan with no text. Upload the PDF downloaded from tnreginet.gov.in, "
+                             "or set UPLOAD_USE_AI=true in fetcher/.env to read scans with AI.", 422)
+        obj, method = _ai_read(raw, mime, ec_loans.AI_PROMPT.replace("EC text:\n", "The EC is attached."))
+        loans = ec_loans.find_loans(ec_loans.entries_from(obj.get("entries", [])))
+        loans.update(method=method + " · scan", note="", text_chars=0)
         head = {"sro": "", "reg_village": "", "survey": "", "from": "", "to": "", "nil": False}
     else:
         head = read_ec_header(text)
@@ -162,8 +150,6 @@ def analyse_ec(sid: str, raw: bytes, mime: str, filename: str) -> dict:
         "loans": loans,
     }
 
-
-# ---------------- Patta ----------------
 
 EXTENT_RE = re.compile(r"\b(\d{1,3})\s*[-.]\s*(\d{1,2}(?:\.\d{1,2})?)\b")      # hectare - ares (e.g. 0 - 38.50)
 SURVEY_ROW_RE = re.compile(r"^\s*(\d{1,4}[A-Z]?)\s*[/ ]\s*(\d{1,3}[A-Z]?\d?|-)\s+(.*)$", re.M)
@@ -209,8 +195,7 @@ NOT_NAME_HEAD_RE = re.compile(r"தந்தை|கணவர்|father|husband|r
 
 
 def owners_from_rows(rows: list) -> list:
-    """Patta pages show owners as a table: a header cell 'உரிமையாளர் பெயர்' / 'Name', names below it.
-    Returns the names in that column (father / husband columns are left out)."""
+    """Names in the owner column of a Patta table (header 'உரிமையாளர் பெயர்' / 'Name'), without father columns."""
     out = []
     for i, row in enumerate(rows or []):
         if not isinstance(row, list):
@@ -231,8 +216,7 @@ def owners_from_rows(rows: list) -> list:
 
 
 def patta_summary(raw_text: str, rows: list) -> dict:
-    """Fields the land report uses (Owner(s), Land type, survey rows) from a Patta fetched from eservices.
-    Same reader as an uploaded Patta, plus the owner column of the page's table."""
+    """Owner(s), land type and survey rows of a Patta fetched from eservices, for the land report."""
     out = read_patta_text(raw_text or "")
     if "Owner(s)" not in out["fields"]:
         names = owners_from_rows(rows)
@@ -261,60 +245,53 @@ def analyse_patta(sid: str, raw: bytes, mime: str, filename: str) -> dict:
     out = read_patta_text(text) if len(text.strip()) >= 50 else {"fields": {}, "rows": [], "surveys": []}
     if not out["fields"] and not out["rows"]:
         if not _use_ai():
-            raise FetchError("Could not read this Patta (scanned PDF or photo, or an unusual layout). "
-                             "Upload the Patta PDF from eservices.tn.gov.in, or set UPLOAD_USE_AI=true in fetcher/.env "
-                             "to read scans and photos with Gemini.", 422)
-        res = _ai_read(raw, mime, PATTA_PROMPT, want="object")
+            raise FetchError("This Patta could not be read (a scan, a photo or an unusual layout). Upload the Patta "
+                             "PDF from eservices.tn.gov.in, or set UPLOAD_USE_AI=true in fetcher/.env to read scans "
+                             "and photos with AI.", 422)
+        res, method = _ai_read(raw, mime, PATTA_PROMPT)
         out = {"fields": {k: str(v) for k, v in (res.get("fields") or {}).items() if v},
                "rows": [list(map(str, r)) for r in (res.get("rows") or []) if isinstance(r, list)]}
         out["surveys"] = [r[0] + ("" if len(r) < 2 or r[1] in ("-", "") else "/" + r[1]) for r in out["rows"][1:]]
-        method = getattr(_ai_read, "last_method", "ai")
     return {"kind": "patta", "filename": filename, "method": method, "patta": out}
 
 
-# ---------------- AI (only with UPLOAD_USE_AI=true) ----------------
+FILE_READERS = ("claude", "gemini")
 
-def _ai_read(raw: bytes, mime: str, prompt: str, want: str = "entries"):
-    """Read a scanned PDF / photo with the first provider in AI_ORDER that can read files (Claude, Gemini)."""
-    txt, errors, used = "", [], ""
-    for prov in [p for p in ec_loans.ai_order() if p in ("claude", "gemini")]:
-        key = os.environ[ec_loans.PROVIDER_KEYS[prov]]
-        try:
-            if prov == "claude":
-                txt, model = ec_loans.claude_generate(prompt + "\nReply with JSON only.", key, attachment=(raw, mime))
-            else:
-                txt, model = ec_loans.gemini_generate(
-                    [{"inline_data": {"mime_type": mime, "data": base64.b64encode(raw).decode()}}, {"text": prompt}], key)
-            used = ec_loans.method_label(prov, model)
-            print(f"[upload] read by {ec_loans.PROVIDER_NAMES[prov]} ({model})", flush=True)
-            break
-        except FetchError as e:
-            errors.append(f"{ec_loans.PROVIDER_NAMES[prov]}: {e}")
+
+def _read_file_with(prov: str, key: str, raw: bytes, mime: str, prompt: str) -> tuple[str, str]:
+    if prov == "claude":
+        return ec_loans.claude_generate(prompt + "\nReply with JSON only.", key, attachment=(raw, mime))
+    return ec_loans.gemini_generate(
+        [{"inline_data": {"mime_type": mime, "data": base64.b64encode(raw).decode()}}, {"text": prompt}], key)
+
+
+def _ai_read(raw: bytes, mime: str, prompt: str) -> tuple[dict, str]:
+    """(JSON object, method label) from the first AI provider in AI_ORDER that reads files (Claude, Gemini)."""
+    providers = [p for p in ec_loans.ai_order() if p in FILE_READERS]
+    txt, model, prov, errors = ec_loans.first_reply(lambda p, key: _read_file_with(p, key, raw, mime, prompt),
+                                                    providers)
     if not txt:
-        raise FetchError("AI could not read the document: " + ("; ".join(errors) or
+        raise FetchError("The AI reader could not read the document: " + ("; ".join(errors) or
                          "UPLOAD_USE_AI is on but no ANTHROPIC_API_KEY or GEMINI_API_KEY is set in fetcher/.env."), 503)
-    _ai_read.last_method = used
-    m = re.search(r"\{.*\}", txt, re.S)
-    if not m:
-        raise FetchError("AI could not read the document.", 502)
-    obj = json.loads(m.group(0))
-    return obj.get("entries", []) if want == "entries" else obj
+    print(f"[upload] read by {ec_loans.PROVIDER_NAMES[prov]} ({model})", flush=True)
+    return ec_loans.json_object(txt), ec_loans.method_label(prov, model)
 
 
-# ---------------- entry point ----------------
+def _probe_text(sid: str, raw: bytes) -> str:
+    tmp = os.path.join(UPLOAD_DIR, f"{sid}.probe.pdf")
+    with open(tmp, "wb") as f:
+        f.write(raw)
+    try:
+        return _text_of(tmp)
+    finally:
+        os.remove(tmp)
+
 
 def analyse_upload(kind: str, filename: str, data_b64: str) -> dict:
     raw, mime = _decode(filename or "upload", data_b64)
     sid = str(uuid.uuid4())
     if kind not in ("ec", "patta"):
-        text = ""
-        if mime == PDF_MIME:
-            tmp = os.path.join(UPLOAD_DIR, f"{sid}.probe.pdf")
-            with open(tmp, "wb") as f:
-                f.write(raw)
-            text = _text_of(tmp)
-            os.remove(tmp)
-        kind = detect_kind(text)
+        kind = detect_kind(_probe_text(sid, raw) if mime == PDF_MIME else "")
         if not kind:
             raise FetchError("Could not tell whether this is an EC or a Patta. Choose the type and upload again.", 422)
     print(f"[upload] {kind}: {filename} ({len(raw) // 1024} KB)", flush=True)

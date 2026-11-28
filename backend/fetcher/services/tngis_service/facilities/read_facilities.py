@@ -7,7 +7,7 @@ from .js import _FAC_LABELS_JS, _FAC_TEXT_JS
 from .known_facilities import KNOWN_FACILITIES
 
 
-def _read_facilities(page, keep=25):      # keep every row the viewer lists (it shows a handful per category)
+def _read_facilities(page, keep=25):
     """Open N-Facility, click every category, read the nearest few (name, km) of each."""
     if not (_click_text(page, "N-Facility", exact=True) or _click_text(page, "N-Facility")):
         raise RuntimeError("N-Facility icon not found")
@@ -22,7 +22,7 @@ def _read_facilities(page, keep=25):      # keep every row the viewer lists (it 
     result, last_rows = {}, None
     for i, label in enumerate(labels):
         try:
-            if use_marks:     # click the picture itself (works even when the carousel has scrolled it out of view)
+            if use_marks:     # clicking the picture works even when the carousel has scrolled it away
                 page.locator(f"[data-pc-fac='{i}']").first.evaluate("e => (e.querySelector('img') || e).click()")
             elif not _click_text(page, label, exact=True):
                 continue
@@ -30,7 +30,7 @@ def _read_facilities(page, keep=25):      # keep every row the viewer lists (it 
             continue
         rows = []
         want = re.sub(r"\s+", " ", label).lower()
-        for _ in range(16):                                  # up to ~8 s for the list to change
+        for _ in range(16):
             page.wait_for_timeout(500)
             txt = page.evaluate(_FAC_TEXT_JS)
             heading_ok = f"({want})" in re.sub(r"\s+", " ", txt).lower()

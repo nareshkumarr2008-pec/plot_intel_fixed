@@ -16,6 +16,8 @@ REAPER_INTERVAL_SECONDS = 60
 DOWNLOAD_RETENTION_SECONDS = int(os.environ.get("DOWNLOAD_RETENTION_SECONDS", str(15 * 60)))
 DOWNLOADS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "downloads")
 
+SESSION_GONE = "This search session has expired. Start the search again."
+
 _sessions: dict[str, dict[str, Any]] = {}
 _lock = threading.Lock()
 
@@ -24,7 +26,7 @@ def create_session() -> str:
     sid = str(uuid.uuid4())
     with _lock:
         if len(_sessions) >= MAX_SESSIONS:
-            raise FetchError("Too many searches in progress right now. Please try again in a minute.", 503)
+            raise FetchError("Too many searches are in progress. Try again in a minute.", 503)
         executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix=f"pw-{sid[:8]}")
         _sessions[sid] = {
             "executor": executor,
@@ -43,7 +45,7 @@ def _get(sid: str) -> Optional[dict[str, Any]]:
 def get_state(sid: str) -> dict[str, Any]:
     session = _get(sid)
     if session is None:
-        raise FetchError("Session expired or not found. Please restart the search.", 404)
+        raise FetchError(SESSION_GONE, 404)
     return session["state"]
 
 
@@ -51,15 +53,10 @@ async def run_in_session(sid: str, fn: Callable, *args) -> Any:
     with _lock:
         session = _sessions.get(sid)
         if session is None:
-            raise FetchError("Session expired or not found. Please restart the search.", 404)
+            raise FetchError(SESSION_GONE, 404)
         if session["busy"]:
-            # A duplicate/overlapping request for this session is already
-            # running - letting a second one queue in behind it on the same
-            # single-thread executor risks it executing AFTER the first one
-            # has already closed the browser (e.g. on success), which fails
-            # with a confusing "Target page ... has been closed" error rather
-            # than a clear "already in progress" one.
-            raise FetchError("This search is already being processed. Please wait.", 409)
+            # A queued duplicate could run after the first request has closed the browser.
+            raise FetchError("This search is already being processed. Wait for it to finish.", 409)
         session["busy"] = True
 
     try:
@@ -109,7 +106,7 @@ def cleanup_stale_sessions() -> None:
 
 
 def sweep_downloads(max_age_seconds: int = DOWNLOAD_RETENTION_SECONDS) -> int:
-    """Delete fetched PDFs/screenshots older than max_age_seconds."""
+    """Delete fetched documents older than max_age_seconds; returns how many were removed."""
     removed, cutoff = 0, time.time() - max_age_seconds
     for root, _dirs, files in os.walk(DOWNLOADS_DIR):
         for name in files:
@@ -124,14 +121,13 @@ def sweep_downloads(max_age_seconds: int = DOWNLOAD_RETENTION_SECONDS) -> int:
 
 
 def start_reaper(interval: int = REAPER_INTERVAL_SECONDS) -> "asyncio.Task":
-    """Background task: close abandoned sessions (user closed the tab) and old downloads.
-    Call once at app startup (see main.py)."""
+    """Start the background task that closes abandoned sessions and deletes old downloads."""
     async def _reaper() -> None:
         while True:
             await asyncio.sleep(interval)
             try:
                 await asyncio.to_thread(cleanup_stale_sessions)
                 await asyncio.to_thread(sweep_downloads)
-            except Exception as e:  # noqa: BLE001 - never let the reaper die
+            except Exception as e:  # noqa: BLE001  the reaper must keep running
                 print(f"[session-reaper] {e}")
     return asyncio.get_running_loop().create_task(_reaper())

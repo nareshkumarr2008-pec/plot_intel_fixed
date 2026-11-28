@@ -1,10 +1,8 @@
 """Upload an EC or Patta file and read it (see services/uploads.py)."""
-import asyncio
-
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from core.errors import FetchError, to_http_exception
+from core.http import run_blocking
 from services import uploads
 
 router = APIRouter(prefix="/api/upload", tags=["upload"])
@@ -18,8 +16,5 @@ class UploadRequest(BaseModel):
 
 @router.post("/file")
 async def upload_file(payload: UploadRequest):
-    try:
-        return await asyncio.get_running_loop().run_in_executor(
-            None, uploads.analyse_upload, payload.kind.strip().lower(), payload.filename, payload.data_base64)
-    except FetchError as e:
-        raise to_http_exception(e)
+    return await run_blocking(uploads.analyse_upload, payload.kind.strip().lower(), payload.filename,
+                              payload.data_base64)

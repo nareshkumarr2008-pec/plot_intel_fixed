@@ -1,8 +1,8 @@
 import re
 
+from services.eservices_shared.name_key import _name_key as _spelling_key
+
 
 def _name_key(s: str) -> str:
-    # Original English matching - unchanged.
-    s = re.sub(r"\(.*?\)", " ", (s or "").lower())
-    s = re.sub(r"[^a-z]", "", s).replace("y", "i")          # Vilathuppatty ~ Vilathuppatti
-    return re.sub(r"(.)\1+", r"\1", s)                     # Illuppur ~ Iluppur
+    """Spelling-insensitive key for an English place name, ignoring any bracketed part."""
+    return _spelling_key(re.sub(r"\(.*?\)", " ", (s or "").lower()))

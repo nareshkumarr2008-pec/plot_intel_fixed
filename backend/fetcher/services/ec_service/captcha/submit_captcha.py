@@ -31,7 +31,6 @@ def submit_captcha(state: dict, sid: str, captcha_text: str) -> dict:
         page.locator(CAPTCHA_INPUT).fill(captcha_text)
         page.locator(SEARCH_BUTTON).click()
 
-        # Wait for either the real result link or a message from the portal.
         early_response, found, messages = _poll_for_result(page, state, alerts, on_dialog, before_lines)
         if early_response is not None:
             return early_response
@@ -44,4 +43,4 @@ def submit_captcha(state: dict, sid: str, captcha_text: str) -> dict:
     except FetchError:
         raise
     except Exception as e:
-        raise FetchError(f"Failed while submitting captcha: {e}", 500)
+        raise FetchError(f"tnreginet.gov.in: the EC search failed after the captcha was submitted: {e}", 500)

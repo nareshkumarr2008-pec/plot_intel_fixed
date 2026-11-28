@@ -21,7 +21,8 @@ from .read_patta import _read_patta
 from .set_location import _set_location
 
 
-def lookup(payload):
+def lookup(payload: dict) -> dict:
+    """Parcel information, Patta, FMB, guideline value and nearby facilities for one plot from the GI Viewer."""
     if not S["logged_in"]:
         return {"status": "need_login", **_status()}
     page = _ensure_browser()
@@ -34,9 +35,8 @@ def lookup(payload):
         S["logged_in"] = False
         return {"status": "need_login", "message": "The GI Viewer login has expired. Log in again (one captcha).", **_status()}
 
-    _close_popups(page)                                 # previous plot's box / panels
+    _close_popups(page)
 
-    # 1) Land Parcel Information
     info_text = _open_parcel(page, lat, lon)
     if not info_text:
         if _login_form_open(page):
@@ -52,23 +52,17 @@ def lookup(payload):
 
     out = {"status": "success", "info": info, "source": "TNGIS Tamil Nilam – GI Viewer", "when": time.time()}
 
-    # 2) Patta: Ownership Details / Land Details / Patta View
     _read_patta(page, out)
-
-    # 3) FMB
     _read_fmb(page, out)
-    # 4) Guideline value
     _read_gvalue(page, out)
-
-    # 5) N-Facility: nearest government facilities in every category
     try:
         out["facilities"] = _read_facilities(page)
     except Exception as e:  # noqa: BLE001
-        out["facilities_error"] = f"N-Facility could not be read: {e}"
+        out["facilities_error"] = f"The GI Viewer's N-Facility list could not be read: {e}"
         print(f"[tngis] N-Facility failed: {e}", flush=True)
 
     joined = " ".join([out.get("land_details_text", ""), " ".join(" ".join(r) for r in out.get("land_details_rows", []))])
-    out["land"] = a_register_service.classify(joined)     # temple / poramboke / water body words, if Land Details shows them
+    out["land"] = a_register_service.classify(joined)
     print(f"[tngis] ULPIN {info.get('ulpin')!r} survey {info.get('survey')}/{info.get('subdiv')} · "
           f"owners {len(out.get('owners', []))} · fmb {'yes' if out.get('fmb') else 'no'}", flush=True)
     return out

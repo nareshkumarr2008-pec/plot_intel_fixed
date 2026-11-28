@@ -1,6 +1,8 @@
 """read_with_rules: read the EC text with plain rules (no AI)."""
 import re
 
+from services.tamil import fix_order
+
 from .patterns import AMOUNT_RE, CONSID_RE, DATE_RE, DOC_RE, NOT_A_ROW_RE, PREV_RE, SHORT_DOC_RE
 from .words import ALL_WORDS
 
@@ -23,11 +25,10 @@ def _refs_from_prev_label(block: str) -> list[str]:
 
 
 def read_with_rules(text: str) -> list[dict]:
-    """Cut the EC text into one block per registered document and read each block.
-    Works for English and Tamil TNREGINET ECs. Each row starts with the document number
-    (e.g. 1234/2015) followed closely by its dates. Document numbers written after
-    'previous document' / certificate labels are references, not rows."""
-    from services.tamil import fix_order
+    """One entry per registered document in an English or Tamil EC.
+
+    A row starts with its document number (1234/2015) followed closely by a date; numbers written after a
+    'previous document' label are references, not rows."""
     flat = re.sub(r"\s+", " ", fix_order(text))
     nums = list(DOC_RE.finditer(flat))
     starts, first_seen = [], set()
@@ -37,7 +38,7 @@ def read_with_rules(text: str) -> list[dict]:
         before = flat[max(0, m.start() - 60): m.start()]
         if NOT_A_ROW_RE.search(before):
             continue                                   # "முந்தைய ஆவண எண்: 1399/1987" is a reference
-        # a row start: a date follows BEFORE any other document number, and it isn't a repeat
+        # A row starts where a date follows before the next document number, and only once per number.
         if doc not in first_seen and DATE_RE.search(flat[m.end(): min(stop, m.end() + 150)]):
             starts.append(m)
             first_seen.add(doc)
@@ -46,8 +47,8 @@ def read_with_rules(text: str) -> list[dict]:
         end = starts[i + 1].start() if i + 1 < len(starts) else min(len(flat), m.end() + 2500)
         block = flat[m.start(): end][:3000]
         low = block.lower()
-        # the document type is the FIRST type word after the number (longer phrase wins a tie)
-        hits = [(low.find(w), -len(w), w) for w in ALL_WORDS if w in low]
+        # The document type is the first type word after the number; the longer phrase wins a tie.
+        hits = [(at, -len(w), w) for w in ALL_WORDS if (at := low.find(w)) >= 0]
         if not hits:
             continue
         nature = min(hits)[2]

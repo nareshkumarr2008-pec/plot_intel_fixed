@@ -1,23 +1,19 @@
 """read_with_groq: read EC text with Groq."""
 from .ai_prompt import AI_PROMPT
+from .groq_generate import groq_generate
 from .json_from import _json_from
 from .model_for import model_for
-from .post import _post
+
+PIECE_CHARS = 5000          # the free plan allows about 8K tokens a minute
+OVERLAP_CHARS = 300
 
 
 def read_with_groq(text: str, key: str) -> tuple[list[dict], str]:
-    model = model_for("groq")
-    entries, size = [], 5000           # free plan: ~8K tokens per minute, so small pieces
-    pieces = [text[i:i + size + 300] for i in range(0, max(len(text), 1), size)]
+    pieces = [text[i:i + PIECE_CHARS + OVERLAP_CHARS] for i in range(0, max(len(text), 1), PIECE_CHARS)]
+    uniq: dict[str, dict] = {}
     for n, piece in enumerate(pieces, 1):
         print(f"[ec-loans] Groq piece {n}/{len(pieces)}", flush=True)
-        resp = _post("https://api.groq.com/openai/v1/chat/completions",
-                     {"model": model, "temperature": 0, "max_tokens": 3000,
-                      "response_format": {"type": "json_object"},
-                      "messages": [{"role": "user", "content": AI_PROMPT + piece}]},
-                     {"Authorization": f"Bearer {key}"})
-        entries += _json_from(resp["choices"][0]["message"]["content"])
-    uniq = {}
-    for e in entries:
-        uniq.setdefault(e["doc_no"].replace(" ", ""), e)
-    return list(uniq.values()), model
+        reply, _ = groq_generate(AI_PROMPT + piece, key)
+        for e in _json_from(reply):
+            uniq.setdefault(e["doc_no"].replace(" ", ""), e)
+    return list(uniq.values()), model_for("groq")

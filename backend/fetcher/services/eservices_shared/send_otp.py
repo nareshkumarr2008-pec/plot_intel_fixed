@@ -7,12 +7,10 @@ from .otp_patterns import OTP_LIMIT_RE, OTP_OK_RE, TIMER_RE, _OTP_TEXT_JS
 
 
 def send_otp(page, mobile_no: str, dialogs: list | None = None) -> dict:
-    """Type the mobile number on the already-filled eservices form and press Get OTP.
-    Waits up to ~10 s for eservices' answer (pop-up, message on the page, or the OTP box appearing).
-    - not-OK pop-up (e.g. 'Please Enter Subdivision Number')  -> FetchError
-    - OTP limit for this number ('maximum attempts…')          -> FetchError 429
-    Returns {"otp_confirmed": bool, "otp_message": str}: confirmed=False means eservices said
-    nothing, so the SMS may not have been sent (the UI tells the person)."""
+    """Type the mobile number on the filled form, press Get OTP and read the portal's answer for ~10 s.
+
+    A refusal raises FetchError (429 for the per-number OTP limit). otp_confirmed is False when the
+    portal said nothing, so the SMS may not have been sent."""
     if not re.fullmatch(r"\d{10}", mobile_no or ""):
         raise FetchError("Enter a 10-digit mobile number.", 400)
     box = page.get_by_role("textbox", name=re.compile(r"Mobile", re.I))
@@ -28,11 +26,11 @@ def send_otp(page, mobile_no: str, dialogs: list | None = None) -> dict:
     page.get_by_role("button", name=re.compile(r"Get\s*OTP", re.I)).first.click()
     print("[eservices] Get OTP clicked", flush=True)
     msg, box_seen, timer, page_msg = "", False, False, ""
-    for _ in range(20):                                    # up to ~10 s
+    for _ in range(20):
         page.wait_for_timeout(500)
         new = [m for m in (dialogs or [])[seen:] if m and m.strip()]
         if new:
-            msg = new[-1]                                  # a pop-up is eservices' real answer
+            msg = new[-1]                                  # a pop-up is the portal's definitive answer
             break
         try:
             st = page.evaluate(_OTP_TEXT_JS)
@@ -54,11 +52,11 @@ def send_otp(page, mobile_no: str, dialogs: list | None = None) -> dict:
         return {"otp_confirmed": True, "otp_message": page_msg if OTP_OK_RE.search(page_msg or "") else "OTP sent (timer started)"}
     if msg and OTP_LIMIT_RE.search(msg):
         print(f"[eservices] OTP limit - portal says: {msg!r}", flush=True)
-        raise FetchError(f"eservices says: {msg} – this mobile number has used up its OTPs for now. "
-                         f"Try again later, or use another mobile number.", 429)
+        raise FetchError(f"eservices.tn.gov.in says: {msg}. This mobile number has reached its OTP limit; "
+                         f"try again later or use another number.", 429)
     if msg and not OTP_OK_RE.search(msg) and not TIMER_RE.fullmatch(msg.strip()):
         print(f"[eservices] OTP not sent - portal says: {msg!r}", flush=True)
-        raise FetchError(f"eservices says: {msg}", 400)
+        raise FetchError(f"eservices.tn.gov.in says: {msg}", 400)
     if msg:
         print(f"[eservices] portal says: {msg!r}", flush=True)
         return {"otp_confirmed": True, "otp_message": msg}

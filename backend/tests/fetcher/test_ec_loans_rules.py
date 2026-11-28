@@ -1,3 +1,5 @@
+import sys
+
 import _targets
 import pytest
 from fixtures.ec_pdf import EC_LINES, make_pdf
@@ -60,13 +62,50 @@ def test_analyse_end_to_end_uses_rules(ec_pdf, monkeypatch):
     assert set(out) == {"verdict", "open_loans", "loans", "unmatched_closers", "entries", "method", "note", "text_chars"}
 
 
-def test_analyse_ai_on_without_keys_falls_back(ec_pdf, monkeypatch):
+def _never_post(*args, **kwargs):
+    raise AssertionError("a test called a real AI provider")
+
+
+@pytest.fixture
+def ai_on(monkeypatch):
     monkeypatch.setenv("EC_USE_AI", "true")
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    for name in loans.PROVIDER_KEYS.values():
+        monkeypatch.delenv(name, raising=False)
+    for module in ("post", "claude_generate", "gemini_generate", "groq_generate"):
+        monkeypatch.setattr(sys.modules[f"services.ec_loans.{module}"], "_post", _never_post)
+
+
+def test_analyse_ai_on_without_keys_falls_back(ec_pdf, ai_on):
     out = loans.analyse(ec_pdf)
     assert out["method"] == "rules"
     assert out["note"] == "EC_USE_AI is on but no AI key is set (ANTHROPIC_API_KEY / GEMINI_API_KEY / GROQ_API_KEY); used rules."
+
+
+def test_analyse_falls_back_to_rules_when_the_ai_reply_is_not_json(ec_pdf, ai_on, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setenv("AI_ORDER", "claude")
+    monkeypatch.setitem(sys.modules["services.ec_loans.analyse"].READERS, "claude",
+                        lambda text, key: (loans._json_from('{"entries": [oops]}'), "test-model"))
+    out = loans.analyse(ec_pdf)
+    assert out["method"] == "rules" and out["open_loans"] == 1
+    assert out["note"].startswith("AI unavailable (Claude: The AI reply was not valid JSON.)")
+
+
+def test_unmatched_closer_is_not_hidden_by_a_longer_document_number():
+    out = loans.find_loans([{"doc_no": "5/2001", "nature": "mortgage", "refers_to": []},
+                            {"doc_no": "11/2010", "nature": "release", "refers_to": ["5/2001"]},
+                            {"doc_no": "1/2010", "nature": "receipt", "refers_to": ["99/1999"]}])
+    assert out["unmatched_closers"] == ["1/2010"]
+
+
+def test_date_matching_handles_undated_documents():
+    out = loans.find_loans([{"doc_no": "5/2001", "nature": "mortgage", "refers_to": []},
+                            {"doc_no": "LOAN-A", "nature": "mortgage", "refers_to": []},
+                            {"doc_no": "R-1", "nature": "receipt", "refers_to": []},
+                            {"doc_no": "9/2010", "nature": "receipt", "refers_to": []}])
+    status = {l["doc_no"]: l["closed_by"] for l in out["loans"]}
+    assert status == {"5/2001": ["R-1 (matched by date)"], "LOAN-A": []}
+    assert out["unmatched_closers"] == ["9/2010"]
 
 
 def test_verdicts():

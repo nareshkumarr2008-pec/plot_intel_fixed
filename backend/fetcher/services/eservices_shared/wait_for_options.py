@@ -14,9 +14,7 @@ _COUNT_JS = """(el) => Array.from(el.options).filter(o => o.value && o.value !==
 
 
 def wait_for_options(page, select_locator, what: str, timeout_ms: int = OPTIONS_TIMEOUT_MS) -> None:
-    """Wait until the dropdown has real options. Like a person would, it also clicks
-    the dropdown open now and then (some pages fill a list only when it is opened),
-    and reloads the form once if the district list stays empty."""
+    """Wait until the dropdown has real options, opening it now and then and reloading once if districts stay empty."""
     start = time.time()
     reloaded = False
     last_nudge = 0.0
@@ -33,7 +31,7 @@ def wait_for_options(page, select_locator, what: str, timeout_ms: int = OPTIONS_
         now = time.time()
         if now - last_nudge > 5:
             last_nudge = now
-            try:   # open the dropdown and close it again
+            try:   # some portal lists fill only when opened
                 select_locator.click(timeout=2000)
                 page.keyboard.press("Escape")
             except Exception:
@@ -55,5 +53,5 @@ def wait_for_options(page, select_locator, what: str, timeout_ms: int = OPTIONS_
     shot = save_debug(pages, f"no_{what}_list")
     seen = diag_summary(page)
     print(f"[eservices] {what} list empty. browser log: {seen or 'nothing unusual'}", flush=True)
-    raise FetchError(f"eservices.tn.gov.in didn't fill the {what} list within {timeout_ms // 1000}s. "
+    raise FetchError(f"eservices.tn.gov.in did not fill the {what} list within {timeout_ms // 1000} s. "
                      f"Browser saw: {seen or 'no errors'}. Debug: {shot}", 504)

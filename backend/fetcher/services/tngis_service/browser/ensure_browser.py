@@ -8,9 +8,8 @@ from .capture import _capture
 from .close import _close
 
 
-# The viewer keeps its map object private. This runs before the viewer's own scripts and notes the
-# map when it is created (OpenLayers: on its first render; Leaflet: through its init hook), so PlotChoice
-# can move the map to the plot – the same as a person panning there. Nothing on the page is changed.
+# The viewer keeps its map private; this init script notes the map object when it is created so the map can be
+# moved to the plot, as a person would pan there.
 _MAP_HOOK = r"""(() => {
   const hookOl = ol => { try { for (const C of [ol.PluggableMap, ol.Map]) { if (!C || !C.prototype || C.prototype.__pc) continue;
       const P = C.prototype, orig = P.render; P.__pc = 1; P.render = function () { window.__pcOlMap = this; return orig.apply(this, arguments); }; } } catch (e) {} };
@@ -31,8 +30,7 @@ def _ensure_browser():
             _close()
     S["pw"] = sync_playwright().start()
     S["browser"] = eservices_shared.launch_browser(S["pw"], PLAYWRIGHT_HEADLESS)
-    # Location permission answered up front (no "Know your location?" popup). The location given is the
-    # plot being checked (set in lookup), so the viewer's own "my location" button goes to that plot.
+    # Granting geolocation avoids the permission prompt; lookup sets it to the plot so "my location" goes there.
     S["context"] = S["browser"].new_context(viewport={"width": 1440, "height": 900}, permissions=["geolocation"],
                                             geolocation={"latitude": 11.1, "longitude": 78.6}, ignore_https_errors=False)
     S["context"].on("response", _capture)
