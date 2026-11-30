@@ -9,10 +9,12 @@ import json
 import math
 import os
 
+import numpy as np
 import shapely
 from shapely import transform
 from shapely.geometry import mapping, shape
 
+import geo_cache
 from survey_numbers import norm_survey
 
 ROW_STANDARD_M = 60.0
@@ -46,8 +48,10 @@ def _rounded_geojson(g) -> dict:
 
 
 class RoadWidening:
-    def __init__(self, data_dir: str, rows: list[dict], geoms, tree, shared: "RoadWidening | None" = None):
-        """shared: an instance whose highway lines, corridors and notices are reused instead of being rebuilt."""
+    def __init__(self, data_dir: str, rows, geoms, tree, shared: "RoadWidening | None" = None,
+                 hits: "dict[int, list[dict]] | None" = None):
+        """shared: an instance whose highway lines, corridors and notices are reused instead of being rebuilt.
+        hits: the plots' corridor overlaps when already known (parcel_store caches them)."""
         self.rows = rows
         if shared is not None:
             self.highways, self.lines_m, self.corridor_fc = shared.highways, shared.lines_m, shared.corridor_fc
@@ -56,7 +60,7 @@ class RoadWidening:
         else:
             self._build_corridors(data_dir)
             self.notices, self.notice_rows = self._load_notices(data_dir)
-        self.hits = self._corridor_hits(geoms, tree)
+        self.hits = hits if hits is not None else self._corridor_hits(geoms, tree)
 
     def _build_corridors(self, data_dir: str) -> None:
         hw_path = os.path.join(data_dir, "highways.geojson")
@@ -69,30 +73,52 @@ class RoadWidening:
         pieces = [(j, piece) for j, (_, line) in enumerate(self.lines_m) for piece in _pieces(line)]
         self._piece_line = [j for j, _ in pieces]
         self._line_tree = shapely.STRtree([piece for _, piece in pieces])
-        self._buffers = []                     # (name, line_m, c60_m, c45_m, c60_deg)
-        features = []
-        for name, line in self.lines_m:
-            c60, c45 = line.buffer(ROW_STANDARD_M / 2), line.buffer(ROW_MIN_M / 2)
-            c60_deg = to_deg(c60)
-            self._buffers.append((name, line, c60, c45, c60_deg))
-            features.append({"type": "Feature", "properties": {"name": name, "row_m": ROW_STANDARD_M},
-                             "geometry": _rounded_geojson(c60_deg.simplify(0.00002))})
-        self.corridor_fc = {"type": "FeatureCollection", "features": features}
+
+        def build() -> dict:
+            """The right-of-way buffers (8 s for the statewide highways), cached in data/_cache."""
+            cols = {"g:c60": [], "g:c45": [], "g:c60_deg": [], "j:feature": []}
+            for name, line in self.lines_m:
+                c60, c45 = line.buffer(ROW_STANDARD_M / 2), line.buffer(ROW_MIN_M / 2)
+                c60_deg = to_deg(c60)
+                cols["g:c60"].append(c60)
+                cols["g:c45"].append(c45)
+                cols["g:c60_deg"].append(c60_deg)
+                cols["j:feature"].append({"type": "Feature", "properties": {"name": name, "row_m": ROW_STANDARD_M},
+                                          "geometry": _rounded_geojson(c60_deg.simplify(0.00002))})
+            return cols
+
+        key = f"corridors|{ROW_STANDARD_M}|{ROW_MIN_M}|{_KX!r}|{_KY!r}"
+        cols = geo_cache.load(data_dir, "road_corridors", [hw_path], build, key) if self.lines_m else build()
+        # (name, line_m, c60_m, c45_m, c60_deg)
+        self._buffers = [(name, line, c60, c45, c60_deg) for (name, line), c60, c45, c60_deg
+                         in zip(self.lines_m, cols["g:c60"], cols["g:c45"], cols["g:c60_deg"])]
+        self.corridor_fc = {"type": "FeatureCollection", "features": list(cols["j:feature"])}
 
     def _corridor_hits(self, geoms, tree) -> dict[int, list[dict]]:
+        """Plots overlapping each corridor, with the overlap areas. The shape operations run on all of a
+        corridor's candidates at once (one GEOS call per step instead of one per plot)."""
         hits: dict[int, list[dict]] = {}
+        geoms = np.asarray(geoms, dtype=object)
         for name, line, c60, c45, c60_deg in self._buffers:
-            for i in tree.query(c60_deg, predicate="intersects"):
-                pm = to_m(geoms[i])
-                a60 = pm.intersection(c60).area
-                if a60 < 1:
-                    continue
+            idx = tree.query(c60_deg, predicate="intersects")
+            if not len(idx):
+                continue
+            pm = to_m(geoms[idx])
+            a60 = shapely.area(shapely.intersection(pm, c60))
+            keep = a60 >= 1
+            if not keep.any():
+                continue
+            idx, pm, a60 = idx[keep], pm[keep], a60[keep]
+            dist = shapely.distance(pm, line)
+            a45 = shapely.area(shapely.intersection(pm, c45))
+            area = shapely.area(pm)
+            for i, d, x60, x45, ar in zip(idx.tolist(), dist.tolist(), a60.tolist(), a45.tolist(), area.tolist()):
                 hits.setdefault(int(i), []).append({
                     "road": name,
-                    "distance_m": round(pm.distance(line), 1),
-                    "area_60_m2": round(a60, 1),
-                    "area_45_m2": round(pm.intersection(c45).area, 1),
-                    "pct_60": round(100 * a60 / pm.area, 1) if pm.area else 0,
+                    "distance_m": round(d, 1),
+                    "area_60_m2": round(x60, 1),
+                    "area_45_m2": round(x45, 1),
+                    "pct_60": round(100 * x60 / ar, 1) if ar else 0,
                 })
         return hits
 
@@ -113,6 +139,8 @@ class RoadWidening:
         return notices, len(rows)
 
     def _key(self, i: int) -> tuple[str, str]:
+        if hasattr(self.rows, "value"):                    # parcel_store.Rows: read two values, not the whole row
+            return self.rows.value(i, "lgd_village_code"), norm_survey(self.rows.value(i, "survey_number"))
         r = self.rows[i]
         return r["lgd_village_code"], norm_survey(r["survey_number"])
 

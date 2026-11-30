@@ -2,7 +2,7 @@ import os
 
 from .corridor_m import _corridor_m
 from .deg import _deg, _deg_box
-from .load_fc import _load_fc
+from .load_fc import read_fc_lazy
 
 TOWER_TOLERANCE_M = 5
 
@@ -16,7 +16,9 @@ class PowerLines:
     LOOK_M = 100
 
     def __init__(self, data_dir):
-        self.geoms, self.props, self.tree, self.source = _load_fc(os.path.join(data_dir, "power_lines.geojson"))
+        # shapes kept as WKB and decoded per candidate, like the water bodies (154 MB as shapes)
+        self.geoms, self.props, self.tree, meta = read_fc_lazy(os.path.join(data_dir, "power_lines.geojson"))
+        self.source = meta.get("source", "")
 
     def stats(self):
         n = sum(1 for p in self.props if p.get("kind") != "tower")
