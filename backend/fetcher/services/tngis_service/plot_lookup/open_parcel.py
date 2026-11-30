@@ -32,8 +32,10 @@ def _open_parcel(page, lat, lon):
             page.mouse.click(pt["x"], pt["y"])
             if _wait_text(page, "Land Parcel Information", 15000):
                 info_text = _panel_text(page, "Land Parcel Information", ["Survey", "District"])
+                S["map_hint"] = "map"
     if not info_text and lat is not None:
         info_text = _via_my_location(page)              # fallback: the viewer's own "my location" button
         if info_text:
             S["map_mode"] = "locate"
+            S["map_hint"] = "locate"                    # next time, don't spend time looking for the map object
     return info_text

@@ -1,4 +1,5 @@
-// The report's sections, in page order, for "Download separately", and the original portal PDFs kept in the facts.
+// The report's sections for "Download separately" (menu order: records, then site checks; the guideline value is
+// a record here though it closes the page), and the original portal PDFs kept in the facts.
 
 export const SECTIONS = [
   { id: "property", label: "Property and boundaries", group: "records" },

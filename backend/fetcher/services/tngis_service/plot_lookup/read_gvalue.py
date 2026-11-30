@@ -1,5 +1,6 @@
 import re
 
+from ..browser.capture import capture_off, capture_on
 from ..browser.click_text import _click_text
 from ..browser.debug import _debug
 from ..files.save_view import _save_view
@@ -9,8 +10,15 @@ from ..state import S
 
 def _read_gvalue(page, out):
     """Step 4: the text that appears after clicking G-Value, and any PDF or image it opens."""
-    S["captured"].clear()
     before = set(_visible_lines(page))
+    capture_on()
+    try:
+        _gvalue_steps(page, out, before)
+    finally:
+        capture_off()
+
+
+def _gvalue_steps(page, out, before):
     if _click_text(page, "G-Value", exact=True) or _click_text(page, "Guideline", exact=False):
         new = []
         for _ in range(20):

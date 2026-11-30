@@ -42,7 +42,8 @@ def outgoing() -> list[str]:
 def findings(commits: list[str]) -> list[str]:
     out = []
     for c in commits:
-        for path in git("diff-tree", "--no-commit-id", "--name-only", "--diff-filter=AM", "-r", c).splitlines():
+        # --root: a repository's first commit has no parent and would otherwise list no files
+        for path in git("diff-tree", "--root", "--no-commit-id", "--name-only", "--diff-filter=AM", "-r", c).splitlines():
             if SECRET_FILE.search(path) and not SAFE_FILE.search(path):
                 out.append(f"{c[:7]} {path}: file of a kind that holds secrets")
         path, line_no = "", 0

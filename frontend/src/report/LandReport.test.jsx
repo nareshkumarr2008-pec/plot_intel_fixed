@@ -203,6 +203,59 @@ describe("LandReportHost", () => {
     expect(document.querySelector(".rm-pop")).toBeNull();
   });
 
+  it("printing one section adds its print CSS only until the print dialog closes", async () => {
+    render(<LandReportHost />);
+    act(() => useStore.getState().setReport({ parcel: onMap(), facts: ecFacts() }));
+    const frame = document.querySelector("#rmFrame");
+    await waitFor(() => expect(frame.contentDocument.querySelector('[data-sec="ec"]')).toBeTruthy());
+    frame.contentWindow.print = vi.fn();
+    fireEvent.click(document.querySelector("#rmSep"));
+    fireEvent.click([...document.querySelectorAll(".rm-pop button.rm-pi")].find((b) => b.textContent === "Encumbrance certificate"));
+    const solo = () => [...frame.contentDocument.head.querySelectorAll("style")].filter((s) => s.textContent.includes("data-sec"));
+    expect(solo()).toHaveLength(1);
+    expect(document.title).toBe("PlotChoice land report, Survey 12/3, Kovur, Encumbrance certificate");
+    frame.contentWindow.dispatchEvent(new Event("afterprint"));
+    expect(solo()).toHaveLength(0);
+    // the full report afterwards prints everything
+    fireEvent.click(document.querySelector("#rmPdf"));
+    expect(solo()).toHaveLength(0);
+    expect(frame.contentWindow.print).toHaveBeenCalledTimes(2);
+  });
+
+  it("the menu has no 'Original documents' group when no PDF was fetched, and closes on an outside click", async () => {
+    render(<LandReportHost />);
+    act(() => useStore.getState().setReport({ parcel: onMap(), facts: {} }));
+    const frame = document.querySelector("#rmFrame");
+    await waitFor(() => expect(frame.contentDocument.querySelector("[data-sec]")).toBeTruthy());
+    fireEvent.click(document.querySelector("#rmSep"));
+    expect(document.querySelector("#rmSep").getAttribute("aria-expanded")).toBe("true");
+    const heads = [...document.querySelectorAll(".rm-pop .rm-ph")].map((h) => h.textContent);
+    expect(heads).toEqual(["Report sections: records", "Report sections: site checks"]);
+    expect(document.querySelector(".rm-pop a")).toBeNull();
+    fireEvent.mouseDown(document.querySelector("#rmTitle"));
+    expect(document.querySelector(".rm-pop")).toBeNull();
+  });
+
+  it("the menu lists the portal PDFs saved with the plot (Patta from eservices, A-Register, EC)", async () => {
+    render(<LandReportHost />);
+    const facts = {
+      ...ecFacts(),
+      ec: { ...ecFacts().ec, download_url: "/api/docs/ec/download/e1" },
+      patta: { when: "T", fields: {}, rows: [], surveys: [], pdf_url: "/api/docs/patta/download/p1" },
+      areg: { when: "T", land: {}, fields: {}, pdf_url: "/api/docs/areg/download/a1" },
+    };
+    act(() => useStore.getState().setReport({ parcel: onMap(), facts }));
+    fireEvent.click(document.querySelector("#rmSep"));
+    const links = [...document.querySelectorAll(".rm-pop a.rm-pi")].map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("download")]);
+    expect(links).toEqual([
+      ["Patta / Chitta (PDF)", "/api/docs/patta/download/p1", "Patta-Chitta_survey-12-3_Kovur.pdf"],
+      ["A-Register extract (PDF)", "/api/docs/areg/download/a1", "A-Register-extract_survey-12-3_Kovur.pdf"],
+      ["Encumbrance certificate (PDF)", "/api/docs/ec/download/e1", "Encumbrance-certificate_survey-12-3_Kovur.pdf"],
+    ]);
+    fireEvent.click(document.querySelector(".rm-pop a.rm-pi"));
+    expect(document.querySelector(".rm-pop")).toBeNull();
+  });
+
   it("shows an unavailable state when the summary request fails", async () => {
     globalThis.fetch = vi.fn(async () => ({ ok: false, status: 503, json: async () => ({ detail: "no key" }) }));
     render(<LandReportHost />);
