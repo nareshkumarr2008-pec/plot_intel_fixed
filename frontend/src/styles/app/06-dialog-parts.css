@@ -164,7 +164,7 @@
     --hh: auto;
   }
   header .hd-up {
-    width: 100%;
+    flex: 1 1 calc(50% - 7px);            /* Tools and Upload share one row (header gap is 14px) */
     justify-content: center;
   }
   header {
@@ -183,7 +183,7 @@
     min-width: 0;
   }
   #map {
-    top: 112px;
+    top: var(--header-h, 112px);          /* the header's measured height (Header.jsx), so it never covers buttons */
   }
   #info {
     top: auto;

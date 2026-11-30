@@ -156,15 +156,43 @@ function DemoTag() {
   );
 }
 
+/** Keep --header-h equal to the header's height: on phones the header wraps to several rows and the map starts
+ * below it (a fixed top let the map cover the header's last buttons). */
+function useHeaderHeight(ref) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+    const set = () => document.documentElement.style.setProperty("--header-h", `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+}
+
 export default function Header() {
+  const ref = useRef(null);
+  useHeaderHeight(ref);
   return (
-    <header>
+    <header ref={ref}>
       <h1>
         Plot<span>Choice</span>
       </h1>
       <DemoTag />
       <DistrictSelect />
       <VillageSearch />
+      <button
+        type="button"
+        className="hd-up hd-tools"
+        id="hdTools"
+        title="Calculators, unit converters, SRO and owner lookup, glossary"
+        onClick={() => useStore.getState().openDialog("tools", {})}
+      >
+        <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h10" />
+        </svg>
+        Tools
+      </button>
       <button
         type="button"
         className="hd-up"

@@ -17,7 +17,13 @@ export default function TngisBadge() {
       tngisOnLoad({
         api,
         setTngis: (patch) => live && useStore.getState().setTngis(patch),
-        openLogin: () => live && useStore.getState().openDialog("tngis", { loginOnly: true }),
+        // never on top of a dialog the person has opened meanwhile (it would replace it)
+        openLogin: () => {
+          if (!live) return undefined;
+          if (useStore.getState().dialog) return false;
+          useStore.getState().openDialog("tngis", { loginOnly: true });
+          return true;
+        },
         storage: window.sessionStorage,
       });
     }, CHECK_DELAY_MS);

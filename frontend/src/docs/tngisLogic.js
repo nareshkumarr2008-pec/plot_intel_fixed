@@ -70,7 +70,15 @@ export async function tngisOnLoad({ api, setTngis, openLogin, storage }) {
     } catch {
       /* off */
     }
-    openLogin();
+    if (openLogin() === false) {
+      // another dialog is open (the person got there first): do not replace it; ask again on the next load
+      try {
+        storage.removeItem("pc_tngis_asked");
+      } catch {
+        /* off */
+      }
+      return "busy";
+    }
     return "asked";
   } catch {
     return "off"; // fetcher not running: nothing to show

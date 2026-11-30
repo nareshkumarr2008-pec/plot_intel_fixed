@@ -21,6 +21,7 @@ export const KINDS = {
   ecourts: "EcourtsDialog", //     court cases by party name (captcha) props: none
   upload: "UploadDialog", //       upload an EC / Patta PDF            props: fromHeader
   runReport: "RunReportDialog", // land report: what to fetch
+  tools: "ToolsDialog", //         calculators, converters, lookups     props: tool?
 };
 
 export default function DialogHost() {
