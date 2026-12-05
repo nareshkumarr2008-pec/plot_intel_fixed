@@ -8,4 +8,6 @@ export { burialCheck } from "./checks/burialCheck.jsx";
 export { nearbyCheck } from "./checks/nearbyCheck.jsx";
 export { tasmacCheck } from "./checks/tasmacCheck.jsx";
 export { floodCheck } from "./checks/floodCheck.jsx";
+export { soilCheck } from "./checks/soilCheck.jsx";
+export { shapeCheck } from "./checks/shapeCheck.jsx";
 export { railwayCheck, aerodromeCheck, quarryCheck, defenceCheck } from "./checks/zoneChecks.jsx";

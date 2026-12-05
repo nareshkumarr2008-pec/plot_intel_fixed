@@ -2,12 +2,13 @@
 import { useState } from "react";
 import { Modal } from "./Modal.jsx";
 import { AreaConverter, LengthConverter, PriceConverter } from "../tools/ui/Converters.jsx";
-import { BuildingValue, CapitalGains, StampDuty } from "../tools/ui/Calculators.jsx";
+import { ApartmentValue, BuildingValue, CapitalGains, StampDuty } from "../tools/ui/Calculators.jsx";
 import { FindOwner, FindSro, Glossary } from "../tools/ui/Lookups.jsx";
 
 export const TOOLS = [
   { id: "stamp", group: "Calculators", title: "Stamp duty & registration fee", blurb: "Sale deed charges in Tamil Nadu", Comp: StampDuty },
   { id: "gains", group: "Calculators", title: "Capital gains", blurb: "Tax on selling land or a building", Comp: CapitalGains },
+  { id: "flat", group: "Calculators", title: "Flat (apartment) value", blurb: "Composite rate, or UDS + building, with stamp duty", Comp: ApartmentValue },
   { id: "building", group: "Calculators", title: "Building value", blurb: "Plinth area × rate, less depreciation", Comp: BuildingValue },
   { id: "area", group: "Converters", title: "Area units", blurb: "Cent, ground, acre, hectare, sq ft…", Comp: AreaConverter },
   { id: "length", group: "Converters", title: "Length units", blurb: "Feet, metre, chain, link…", Comp: LengthConverter },

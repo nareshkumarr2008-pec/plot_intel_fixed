@@ -1,5 +1,6 @@
 // Jump to a plot: fly the map there and open the plot panel.
 import { DS } from "../lib/dataSource.js";
+import { openMapPage } from "../lib/route.js";
 import { useStore } from "../store/useStore.js";
 
 export const PLOT_ZOOM = 17.5;
@@ -10,6 +11,7 @@ export function showParcel(p) {
   const s = useStore.getState();
   s.mapApi?.flyTo({ center: [lng, lat], zoom: PLOT_ZOOM });
   s.selectParcel(p, lng, lat);
+  openMapPage(); // a plot found from Tools on the home page is shown on the map
 }
 
 /**

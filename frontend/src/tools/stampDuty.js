@@ -1,16 +1,19 @@
 // Stamp duty and registration fee on a sale deed in Tamil Nadu (pure, no React).
 //
-// Rates checked in Nov 2026 against the TNREGINET calculator and several secondary sources: a sale deed (conveyance)
+// Default rates checked in Nov 2026 against the TNREGINET calculator and several secondary sources: a sale deed (conveyance)
 // pays 7% stamp duty and a 2% registration fee (reduced from 4% in April 2023; some websites still show 4%), on
 // the higher of the price in the deed and the guideline value of the property (land, plus any building).
 // Concessions (for example for women buyers, or settlement and gift deeds within a family) differ between sources,
 // so they are not calculated here: the person is told to confirm them with the Sub-Registrar.
 
+import DEFAULTS from "./data/saleDeed.json";
+
+/** Fallback rates (data/saleDeed.json). The live ones come from the fetcher: see saleDeedRates.js. */
 export const SALE_DEED = {
-  stampDutyPct: 7,
-  registrationFeePct: 2,
-  checked: "November 2026",
-  source: "TNREGINET (tnreginet.gov.in) stamp duty and registration fee details",
+  stampDutyPct: DEFAULTS.stampDutyPct,
+  registrationFeePct: DEFAULTS.registrationFeePct,
+  checked: DEFAULTS.checked,
+  source: DEFAULTS.source,
 };
 
 /**

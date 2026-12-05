@@ -2,9 +2,11 @@
 import { useState } from "react";
 import { fmtIN } from "../../lib/format.js";
 import { AREA_UNITS, parseAmount } from "../units.js";
-import { SALE_DEED, landGuidelineValue, saleDeedCharges } from "../stampDuty.js";
-import { CESS_PCT, LATEST_CII_FY, capitalGains, fyLabel } from "../capitalGains.js";
+import { landGuidelineValue, saleDeedCharges } from "../stampDuty.js";
+import { CESS_PCT, LATEST_CII_FY, TAX_RULES, capitalGains, fyLabel, rulesOutOfDate } from "../capitalGains.js";
+import { useSaleDeedRates } from "../saleDeedRates.js";
 import { buildingValue } from "../buildingValue.js";
+import { apartmentValue, udsShare } from "../apartment.js";
 
 const rs = (n) => `₹${fmtIN(n)}`;
 
@@ -34,12 +36,13 @@ export function StampDuty() {
   const p = parseAmount(price) ?? 0;
   const land =
     gvMode === "rate" ? landGuidelineValue(parseAmount(gvRate) ?? 0, parseAmount(area) ?? 0) : parseAmount(gvTotal) ?? 0;
-  const r = saleDeedCharges({ price: p, landGuideline: land, buildingValue: parseAmount(building) ?? 0 });
+  const rates = useSaleDeedRates();
+  const r = saleDeedCharges({ price: p, landGuideline: land, buildingValue: parseAmount(building) ?? 0 }, rates);
 
   return (
     <>
       <div className="dhint">
-        Sale deed in Tamil Nadu: {SALE_DEED.stampDutyPct}% stamp duty + {SALE_DEED.registrationFeePct}% registration fee,
+        Sale deed in Tamil Nadu: {rates.stampDutyPct}% stamp duty + {rates.registrationFeePct}% registration fee,
         on the higher of the price in the deed and the guideline value.
       </div>
       <Money id="sdPrice" label="Price in the sale deed (₹)" value={price} onChange={setPrice} placeholder="e.g. 4500000" />
@@ -85,11 +88,11 @@ export function StampDuty() {
               </td>
             </tr>
             <tr>
-              <th>Stamp duty ({SALE_DEED.stampDutyPct}%)</th>
+              <th>Stamp duty ({rates.stampDutyPct}%)</th>
               <td>{rs(r.stampDuty)}</td>
             </tr>
             <tr>
-              <th>Registration fee ({SALE_DEED.registrationFeePct}%)</th>
+              <th>Registration fee ({rates.registrationFeePct}%)</th>
               <td>{rs(r.registrationFee)}</td>
             </tr>
             <tr className="tl-sum">
@@ -103,9 +106,10 @@ export function StampDuty() {
         </table>
       )}
       <Disclaimer>
-        Rates checked {SALE_DEED.checked} ({SALE_DEED.source}). Concessions (for example for women buyers) and other deeds
+        Rates checked {rates.checked} ({rates.source}). Concessions (for example for women buyers) and other deeds
         (settlement, gift, release, partition) have different rates and caps: confirm with the Sub-Registrar. Fees for
         copies, e-stamping and the document writer are extra.
+        {!rates.live && " These are the built-in default rates: the document fetcher could not be reached to confirm the configured ones."}
       </Disclaimer>
     </>
   );
@@ -238,8 +242,15 @@ export function CapitalGains() {
       )}
       <Disclaimer>
         The 20%-with-indexation choice applies to property bought before 23 July 2024 and sold by a resident individual
-        or HUF. Cost Inflation Index up to FY {fyLabel(LATEST_CII_FY)} (384). Rules checked November 2026.
+        or HUF. Cost Inflation Index up to FY {fyLabel(LATEST_CII_FY)} ({TAX_RULES.cii[LATEST_CII_FY]}). Rules checked{" "}
+        {TAX_RULES.checked}.
       </Disclaimer>
+      {rulesOutOfDate() && (
+        <div className="dhint tl-note" id="cgStale" role="status">
+          These rules were last updated for FY {fyLabel(LATEST_CII_FY)}. A newer Cost Inflation Index or Budget change may
+          apply: confirm with a tax adviser.
+        </div>
+      )}
     </>
   );
 }
@@ -325,6 +336,132 @@ export function BuildingValue() {
       <Disclaimer>
         The official PWD plinth-area rates and depreciation table are set by the Registration Department; this tool does
         the arithmetic only. Add the result to the land's guideline value in the Stamp duty tool.
+      </Disclaimer>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- apartment (flat) value
+
+export function ApartmentValue() {
+  const rates = useSaleDeedRates();
+  const [method, setMethod] = useState("composite");
+  const [price, setPrice] = useState("");
+  const [compositeRate, setCompositeRate] = useState("");
+  const [area, setArea] = useState("");
+  const [landRate, setLandRate] = useState("");
+  const [uds, setUds] = useState("");
+  const [land, setLand] = useState("");
+  const [allFlats, setAllFlats] = useState("");
+  const [builtUp, setBuiltUp] = useState("");
+  const [bRate, setBRate] = useState("");
+  const [age, setAge] = useState("");
+  const [depr, setDepr] = useState("");
+
+  const n = (x) => parseAmount(x) ?? 0;
+  const workedUds = udsShare(n(land), n(builtUp), n(allFlats));
+  const udsUsed = n(uds) || workedUds || 0;
+  const v = apartmentValue(
+    method === "composite"
+      ? { method, compositeRate: n(compositeRate), area: n(area) }
+      : { method, landRate: n(landRate), uds: udsUsed, builtUp: n(builtUp), buildingRate: n(bRate), age: n(age), deprPerYear: n(depr) },
+  );
+  const charges = v.error ? null : saleDeedCharges({ price: n(price), landGuideline: v.value }, rates);
+
+  return (
+    <>
+      <div className="dhint">
+        The value a flat is registered at, and the stamp duty and registration fee on it. Take the rates from the
+        guideline value page on tnreginet.gov.in or from the Sub-Registrar: the composite rate is fixed for each street or
+        building.
+      </div>
+      <div className="tl-seg" role="radiogroup" aria-label="Work out the value from">
+        <label className="inl">
+          <input type="radio" name="apMethod" checked={method === "composite"} onChange={() => setMethod("composite")} /> Composite rate × area
+        </label>
+        <label className="inl">
+          <input type="radio" name="apMethod" checked={method === "uds"} onChange={() => setMethod("uds")} /> Land share (UDS) + building
+        </label>
+      </div>
+      {method === "composite" ? (
+        <div className="tl-row">
+          <Money id="apRate" label="Composite rate (₹ per sq ft)" value={compositeRate} onChange={setCompositeRate} placeholder="e.g. 9000" />
+          <Money id="apArea" label="Flat area (sq ft)" value={area} onChange={setArea} placeholder="e.g. 1100" hint="the area the rate is for (usually super built-up)" />
+        </div>
+      ) : (
+        <>
+          <div className="tl-row">
+            <Money id="apLandRate" label="Land guideline rate (₹ per sq ft)" value={landRate} onChange={setLandRate} />
+            <Money id="apUds" label="UDS (sq ft)" value={uds} onChange={setUds} hint="from the sale deed; or leave empty and work it out below" />
+          </div>
+          <div className="tl-row">
+            <Money id="apLand" label="Whole plot's land (sq ft)" value={land} onChange={setLand} />
+            <Money id="apAll" label="All flats' area (sq ft)" value={allFlats} onChange={setAllFlats} />
+          </div>
+          {!n(uds) && workedUds ? (
+            <div className="dhint" id="apUdsWorked">UDS worked out: {workedUds.toFixed(0)} sq ft (land × this flat ÷ all flats).</div>
+          ) : null}
+          <div className="tl-row">
+            <Money id="apBuilt" label="Flat built-up area (sq ft)" value={builtUp} onChange={setBuiltUp} />
+            <Money id="apBRate" label="Building rate (₹ per sq ft)" value={bRate} onChange={setBRate} />
+          </div>
+          <div className="tl-row">
+            <Money id="apAge" label="Building age (years)" value={age} onChange={setAge} />
+            <Money id="apDepr" label="Depreciation per year (%)" value={depr} onChange={setDepr} />
+          </div>
+        </>
+      )}
+      <Money id="apPrice" label="Price in the sale deed (₹, optional)" value={price} onChange={setPrice} />
+      {v.error ? (
+        <div className="dhint">{v.error}</div>
+      ) : (
+        <table className="dtab tl-res" id="apRes">
+          <tbody>
+            {v.landValue !== null && (
+              <tr>
+                <th>Land share ({udsUsed.toFixed(0)} sq ft)</th>
+                <td>{rs(v.landValue)}</td>
+              </tr>
+            )}
+            {v.buildingValue !== null && (
+              <tr>
+                <th>Building{v.deprPct ? ` (less ${v.deprPct.toFixed(1)}%)` : ""}</th>
+                <td>{rs(v.buildingValue)}</td>
+              </tr>
+            )}
+            <tr>
+              <th>Value for registration</th>
+              <td>
+                <b>{rs(v.value)}</b>
+              </td>
+            </tr>
+            <tr>
+              <th>Charged on</th>
+              <td>
+                {rs(charges.base)} <small>({!n(price) ? "no price entered" : charges.basedOn === "price" ? "the deed price" : "the value, which is higher"})</small>
+              </td>
+            </tr>
+            <tr>
+              <th>Stamp duty ({rates.stampDutyPct}%)</th>
+              <td>{rs(charges.stampDuty)}</td>
+            </tr>
+            <tr>
+              <th>Registration fee ({rates.registrationFeePct}%)</th>
+              <td>{rs(charges.registrationFee)}</td>
+            </tr>
+            <tr className="tl-sum">
+              <th>Total</th>
+              <td>
+                <b>{rs(charges.total)}</b>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      )}
+      <Disclaimer>
+        Arithmetic only: the app cannot look up a building's composite value, because tnreginet.gov.in has no public page
+        for it that the app can read. The first sale of a new flat by a builder can have different rules: confirm with the
+        Sub-Registrar.
       </Disclaimer>
     </>
   );

@@ -145,6 +145,30 @@ export function factsForAI(p, f, sc) {
             })),
           }
         : { status: p.groundwater?.status || "not checked" },
+    soil:
+      p.soil?.status === "ok"
+        ? {
+            group: p.soil.group,
+            common_name: p.soil.common,
+            texture: p.soil.texture,
+            clay_pct: p.soil.clay_pct,
+            risk_for_building: p.soil.risk,
+            estimate_distance_m: p.soil.distance_m,
+            note: "250 m SoilGrids estimate, not a soil test",
+          }
+        : { status: p.soil?.status || "not checked" },
+    plot_shape:
+      p.shape?.status === "ok"
+        ? {
+            shape: p.shape.label,
+            length_m: p.shape.length_m,
+            width_m: p.shape.width_m,
+            tilt_from_north_deg: p.shape.tilt_deg,
+            sides_face: p.shape.sides.map((x) => x.faces),
+            likely_road_side: p.shape.likely_front,
+            note: "from the map outline",
+          }
+        : { status: "not measured" },
     guideline_value: gv ? { text: gv.text, classification: gv.cls || "", from: gv.from } : { checked: false },
     waqf: f.waqf
       ? {

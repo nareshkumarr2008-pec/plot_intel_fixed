@@ -37,8 +37,9 @@ import shapely
 from shapely.geometry import Point, box
 
 import adjoining
+import plot_shape
 import fetcher_bridge
-from environment import (BurialGrounds, FloodHazard, Groundwater, MappedZones, Nearby, PowerLines, TasmacShops,
+from environment import (BurialGrounds, FloodHazard, Groundwater, MappedZones, Nearby, PowerLines, SoilType, TasmacShops,
                          WaterBodies)
 from parcel_store import Registry, Store
 from roads import RoadWidening
@@ -54,6 +55,7 @@ OUTLINE_DISTRICTS = 6
 OUTLINE_FEATURES = 4000
 VILLAGE_RESULTS = 40
 NEIGHBOUR_LIMIT = 20
+SHAPE_NEAR_DEG = 0.00002   # ~2 m: surveys this close count when finding the open (road) sides of a plot
 POST_LIMIT = 64_000
 UPLOAD_LIMIT = 22_000_000                                           # a 15 MB file as base64
 WORKERS = max(4, int(os.environ.get("HTTP_WORKERS", "32")))          # request threads (document calls can wait 150 s)
@@ -121,10 +123,11 @@ NEARBY = Nearby(DATA)
 TASMAC = TasmacShops(DATA)
 ZONES = MappedZones(DATA)
 FLOOD = FloodHazard(DATA)
+SOIL = SoilType(DATA)
 print(f"Nearby places: {NEARBY.stats()}")
 print(f"Water bodies: {WATER.stats()} · Groundwater: {GW.stats()} · Burial grounds: {BURIAL.stats()} · Power: {POWER.stats()}")
 print(f"TASMAC shops: {TASMAC.stats()}")
-print(f"OSM zones: {ZONES.stats()} · Flood hazard: {FLOOD.stats()}")
+print(f"OSM zones: {ZONES.stats()} · Flood hazard: {FLOOD.stats()} · Soil: {SOIL.stats()}")
 
 
 def area_m2(g) -> float:
@@ -176,6 +179,7 @@ def info(st: Store, i: int) -> dict:
     district = NAMES["district"].get(r["lgd_district_code"], r["lgd_district_code"])
     named = [(st.rows[j]["survey_number"], st.geoms[j]) for j in st.tree.query(g, predicate="touches")
              if j != i and st.rows[j]["lgd_village_code"] == r["lgd_village_code"]]
+    around = [st.geoms[j] for j in st.tree.query(g, predicate="dwithin", distance=SHAPE_NEAR_DEG) if j != i]
     neighbours = sorted({n for n, _ in named}, key=lambda s: (len(s), s))[:NEIGHBOUR_LIMIT]
     kept = set(neighbours)
     return {
@@ -192,6 +196,7 @@ def info(st: Store, i: int) -> dict:
         "area_sqm": round(area_m2(g), 1),
         "neighbours": neighbours,
         "boundaries": adjoining.by_side(g, [x for x in named if x[0] in kept]),
+        "shape": plot_shape.shape_of(g, around),
         "road_widening": st.rw.check(i, g),
         "water": WATER.check(g),
         "groundwater": GW.check(c.y, c.x),
@@ -200,6 +205,7 @@ def info(st: Store, i: int) -> dict:
         "nearby": NEARBY.check(g),
         "tasmac": TASMAC.check(g, district),
         "flood": FLOOD.check(g),
+        "soil": SOIL.check(c.y, c.x),
         **{name: ZONES.check(g, name) for name in ZONE_CHECKS},
         "geometry": round_geom(g),
     }

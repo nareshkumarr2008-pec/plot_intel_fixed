@@ -6,6 +6,12 @@ import { goTo } from "../map/navigation.js";
 import SurveyNotice from "./SurveyNotice.jsx";
 import { splitSurvey } from "./surveyNotice.js";
 import { rememberSub } from "../lib/subdiv.js";
+import { openHomePage } from "../lib/route.js";
+
+const goHome = (e) => {
+  e.preventDefault();
+  openHomePage();
+};
 
 const SEARCH_DELAY_MS = 200;
 const MIN_QUERY = 2;
@@ -176,7 +182,9 @@ export default function Header() {
   return (
     <header ref={ref}>
       <h1>
-        Plot<span>Choice</span>
+        <a href="#" className="hd-home" id="hdHome" title="Home page" onClick={goHome}>
+          Plot<span>Choice</span>
+        </a>
       </h1>
       <DemoTag />
       <DistrictSelect />

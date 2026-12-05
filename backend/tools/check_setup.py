@@ -116,7 +116,8 @@ for f, what, how in (("water_bodies.geojson", "Water body check", "python tools\
                      ("power_lines.geojson", "HT power line check", "python tools\\build_osm_layers.py"),
                      ("amenities.geojson", "Nearby places (schools, hospitals, transport, landfills)", "python tools\\build_osm_layers.py nearby"),
                      ("osm_zones.geojson", "Railway, aerodrome, quarry and defence land checks", "python tools\\build_all.py --only osm"),
-                     ("flood/chennai_flood_hazard.geojson", "Chennai flood hazard check", "python tools\\build_flood_hazard.py")):
+                     ("flood/chennai_flood_hazard.geojson", "Chennai flood hazard check", "python tools\\build_flood_hazard.py"),
+                     ("soil/soil_tn.npz", "Soil type check", "python tools\\build_soil.py")):
     if os.path.exists(os.path.join(data, f)):
         line(OK, f"{what}: data\\{f} present")
     else:

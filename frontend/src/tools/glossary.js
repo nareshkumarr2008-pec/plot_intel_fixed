@@ -1,5 +1,6 @@
 // Land and registration words used in Tamil Nadu records, in plain English (pure data + search, no React).
 // Each entry: term, tamil (the word in Tamil where there is one), group, meaning, and related terms.
+import { SALE_DEED } from "./stampDuty.js";
 
 export const GLOSSARY = [
   // revenue records
@@ -34,7 +35,7 @@ export const GLOSSARY = [
   { term: "Nil EC", tamil: "", group: "Registration", meaning: "An EC showing no registered document for the period searched (Form 16). Entries are shown in Form 15.", see: ["EC"] },
   { term: "Encumbrance", tamil: "வில்லங்கம்", group: "Registration", meaning: "A claim or charge on a property, such as a mortgage or lease, that reduces a buyer's clear title.", see: ["EC", "Mortgage"] },
   { term: "Guideline value", tamil: "வழிகாட்டி மதிப்பு", group: "Registration", meaning: "The minimum value fixed by the Registration Department for land in each area. Stamp duty is paid on the guideline value or the sale price, whichever is higher.", see: ["Stamp duty"] },
-  { term: "Stamp duty", tamil: "முத்திரைத் தீர்வை", group: "Registration", meaning: "Tax paid to the state on a document such as a sale deed. In Tamil Nadu a sale deed pays 7% stamp duty plus a 2% registration fee.", see: ["Guideline value"] },
+  { term: "Stamp duty", tamil: "முத்திரைத் தீர்வை", group: "Registration", meaning: `Tax paid to the state on a document such as a sale deed. In Tamil Nadu a sale deed pays ${SALE_DEED.stampDutyPct}% stamp duty plus a ${SALE_DEED.registrationFeePct}% registration fee.`, see: ["Guideline value"] },
   { term: "SRO", tamil: "சார் பதிவாளர் அலுவலகம்", group: "Registration", meaning: "Sub-Registrar's Office: where documents for properties in its area are registered and ECs are issued.", see: [] },
   { term: "Sale deed", tamil: "கிரய பத்திரம்", group: "Registration", meaning: "The registered document that transfers ownership from seller to buyer for a price.", see: ["Parent document"] },
   { term: "Settlement deed", tamil: "தான செட்டில்மென்ட்", group: "Registration", meaning: "A transfer of property, usually to family members, without a price. Family settlements pay lower stamp duty.", see: ["Gift deed"] },

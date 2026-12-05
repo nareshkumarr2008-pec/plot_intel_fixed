@@ -107,6 +107,7 @@ const CHECKS = [
   ["rw", "actRW", "Road widening", "National highway widening corridors and notices (map check)", <path d="M8 3 5 21M16 3l3 18M12 4v3M12 10v3M12 16v3" />],
   ["water", "actWater", "Water body", "Water bodies on or next to this survey (map check)", <path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z" />],
   ["gw", "actGW", "Groundwater", "Groundwater depth from the nearest CGWB wells", <path d="M4 8h16M12 8v12M9 17l3 3 3-3M7 4h10" />],
+  ["soil", "actSoil", "Soil type", "Soil group and texture from SoilGrids (estimate, not a soil test)", <path d="M3 18h18M3 14c3-2 6 2 9 0s6-2 9 0M7 21h2M15 21h2M11 10V3M8 6l3-3 3 3" />],
   ["power", "actPower", "HT power line", "HT power lines over or near this survey (map check)", <path d="M12 2 8 22M12 2l4 20M7 7h10M6 12h12M9.5 17h5" />],
   ["burial", "actBurial", "Burial ground", "Burial ground on or near this survey (map check)", <path d="M12 3v18M7 8h10M5 21h14" />],
   [

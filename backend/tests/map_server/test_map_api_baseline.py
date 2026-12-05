@@ -22,11 +22,12 @@ LAYERS = _targets.TESTS / "fixtures" / "layers"     # OSM layers and wells clipp
 
 def fixture_layers() -> dict:
     """The location-check layers built from small fixture files, so a data rebuild does not move the baseline."""
-    from environment import (BurialGrounds, FloodHazard, Groundwater, MappedZones, Nearby, PowerLines, TasmacShops,
-                             WaterBodies)
+    from environment import (BurialGrounds, FloodHazard, Groundwater, MappedZones, Nearby, PowerLines, SoilType,
+                             TasmacShops, WaterBodies)
     d = str(LAYERS)
     return {"WATER": WaterBodies(d), "GW": Groundwater(d), "BURIAL": BurialGrounds(d), "POWER": PowerLines(d),
-            "NEARBY": Nearby(d), "ZONES": MappedZones(d), "FLOOD": FloodHazard(d), "TASMAC": TasmacShops(d)}
+            "NEARBY": Nearby(d), "ZONES": MappedZones(d), "FLOOD": FloodHazard(d), "TASMAC": TasmacShops(d),
+            "SOIL": SoilType(d)}
 
 
 @pytest.fixture(scope="module")

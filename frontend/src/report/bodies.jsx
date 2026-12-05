@@ -16,5 +16,7 @@ export { PowerBody } from "./bodies/PowerBody.jsx";
 export { BurialBody } from "./bodies/BurialBody.jsx";
 export { TasmacBody } from "./bodies/TasmacBody.jsx";
 export { GwBody } from "./bodies/GwBody.jsx";
+export { SoilBody } from "./bodies/SoilBody.jsx";
+export { ShapeBody } from "./bodies/ShapeBody.jsx";
 export { OwnershipBody } from "./bodies/OwnershipBody.jsx";
 export { PlotSketch } from "./bodies/PlotSketch.jsx";

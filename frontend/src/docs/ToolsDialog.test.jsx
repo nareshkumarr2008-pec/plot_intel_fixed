@@ -8,6 +8,7 @@ const { default: ToolsDialog, TOOLS } = await import("./ToolsDialog.jsx");
 const { useStore } = await import("../store/useStore.js");
 const { DS } = await import("../lib/dataSource.js");
 const { goTo } = await import("../map/navigation.js");
+const { resetSaleDeedRates } = await import("../tools/saleDeedRates.js");
 
 const $ = (sel) => document.querySelector(sel);
 const type = (sel, value) => fireEvent.change($(sel), { target: { value } });
@@ -15,6 +16,7 @@ const resRow = (table, th) => [...$(table).querySelectorAll("tr")].find((tr) => 
 
 beforeEach(() => {
   useStore.setState({ parcel: null, dialog: null });
+  resetSaleDeedRates();
 });
 afterEach(() => {
   cleanup();
@@ -110,6 +112,26 @@ describe("calculators", () => {
     type("#cgPrice", "100");
     expect($(".derr").textContent).toContain("after the purchase date");
   });
+  it("flat value: composite rate, then UDS worked out from the plot", () => {
+    render(<ToolsDialog tool="flat" />);
+    type("#apRate", "9000");
+    type("#apArea", "1100");
+    type("#apPrice", "9000000");
+    expect(resRow("#apRes", "Value for registration").textContent).toContain("₹99,00,000");
+    expect(resRow("#apRes", "Stamp duty").querySelector("td").textContent).toBe("₹6,93,000");
+    expect(resRow("#apRes", "Total").textContent).toContain("₹8,91,000");
+    fireEvent.click(document.querySelectorAll('input[name="apMethod"]')[1]);
+    type("#apLandRate", "5000");
+    type("#apLand", "2400");
+    type("#apAll", "6000");
+    type("#apBuilt", "1000");
+    type("#apBRate", "2000");
+    expect($("#apUdsWorked").textContent).toContain("400 sq ft");
+    expect(resRow("#apRes", "Value for registration").textContent).toContain("₹40,00,000");
+    expect(resRow("#apRes", "Charged on").textContent).toContain("the deed price");
+    type("#apPrice", "");
+    expect(resRow("#apRes", "Charged on").textContent).toContain("no price entered");
+  });
   it("building value", () => {
     render(<ToolsDialog tool="building" />);
     type("#bvArea", "1000");
@@ -118,6 +140,47 @@ describe("calculators", () => {
     type("#bvAge", "10");
     type("#bvDepr", "1");
     expect(resRow("#bvRes", "Building value").textContent).toContain("₹18,00,000");
+  });
+});
+
+describe("calculators use the fetcher's configured rates", () => {
+  const answer = (j, ok = true) => vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok, status: ok ? 200 : 502, json: async () => j });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("stamp duty follows the rates the fetcher serves", async () => {
+    const f = answer({ stamp_duty_pct: 7, reg_fee_pct: 4, checked: "set in the fetcher's settings", source: "STAMP_DUTY_PCT / REG_FEE_PCT" });
+    render(<ToolsDialog tool="stamp" />);
+    type("#sdPrice", "6000000");
+    await waitFor(() => expect(resRow("#sdRes", "Registration fee").querySelector("td").textContent).toBe("₹2,40,000"));
+    expect(f).toHaveBeenCalledWith("/api/docs/guideline/rates", {});
+    expect(resRow("#sdRes", "Registration fee").textContent).toContain("(4%)");
+    expect(document.body.textContent).toContain("set in the fetcher's settings");
+    expect(document.body.textContent).not.toContain("built-in default rates");
+  });
+  it("falls back to the built-in rates, and says so, when the fetcher is down", async () => {
+    answer({ detail: "fetcher not reachable" }, false);
+    render(<ToolsDialog tool="stamp" />);
+    type("#sdPrice", "6000000");
+    await waitFor(() => expect(document.body.textContent).toContain("built-in default rates"));
+    expect(resRow("#sdRes", "Total").textContent).toContain("₹5,40,000");
+  });
+  it("ignores a nonsense answer", async () => {
+    answer({ stamp_duty_pct: "abc", reg_fee_pct: 400 });
+    render(<ToolsDialog tool="stamp" />);
+    type("#sdPrice", "6000000");
+    await waitFor(() => expect(document.body.textContent).toContain("built-in default rates"));
+    expect(resRow("#sdRes", "Stamp duty").textContent).toContain("(7%)");
+  });
+  it("capital gains warns once the rules file is behind the current financial year", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-04-02T10:00:00Z"));
+    render(<ToolsDialog tool="gains" />);
+    expect($("#cgStale").textContent).toContain("FY 2026-27");
+    cleanup();
+    vi.setSystemTime(new Date("2027-03-31T10:00:00Z"));
+    render(<ToolsDialog tool="gains" />);
+    expect($("#cgStale")).toBeNull();
+    vi.useRealTimers();
   });
 });
 

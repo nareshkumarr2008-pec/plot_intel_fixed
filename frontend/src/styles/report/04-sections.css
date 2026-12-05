@@ -556,3 +556,24 @@
 #landReport ul.locitems small {
   color: var(--muted);
 }
+
+/* Plot shape and facing */
+#landReport .shape-front {
+  margin: 10px 0 4px;
+  font-size: 13px;
+}
+#landReport .shape-front select {
+  font: inherit;
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+#landReport .shape-notes {
+  margin: 6px 0 8px;
+  padding-left: 18px;
+  line-height: 1.5;
+}
+#landReport .shape-notes li[data-tone="good"] {
+  color: var(--ok);
+}

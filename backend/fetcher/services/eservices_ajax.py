@@ -19,15 +19,13 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from html import unescape
 
-from core.config import ESERVICES_IGNORE_TLS
+from core.config import BROWSER_UA as UA, ESERVICES_IGNORE_TLS
 from core.errors import FetchError
 from services.eservices_shared.constants import ESERVICES_URL, RATE_LIMIT_MSG
 
 HOME = ESERVICES_URL
 BASE = HOME.rsplit("/", 1)[0] + "/"
 FORM_LINK_RE = re.compile(r'href=["\'](land/chittaCheckNewRural_en\.html\?[^"\']+)["\']', re.I)
-UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-      "(KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36")
 CODE_RE = re.compile(r"^[0-9A-Za-z/_\-]{1,12}$")
 
 

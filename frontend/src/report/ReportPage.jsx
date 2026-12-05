@@ -29,6 +29,8 @@ import { NearbyCard } from "./page/cards/NearbyCard.jsx";
 import { NuisanceCard } from "./page/cards/NuisanceCard.jsx";
 import { TasmacCard } from "./page/cards/TasmacCard.jsx";
 import { GwCard } from "./page/cards/GwCard.jsx";
+import { SoilCard } from "./page/cards/SoilCard.jsx";
+import { ShapeCard } from "./page/cards/ShapeCard.jsx";
 import { FmbCard } from "./page/cards/FmbCard.jsx";
 import { EcourtsCard } from "./page/cards/EcourtsCard.jsx";
 import { LocationCard } from "./page/cards/LocationCard.jsx";
@@ -73,6 +75,7 @@ export default function ReportPage({ parcel: p, facts, now, ai = null, onPrint }
         <Sec id="ec"><EcCard p={p} f={f} c={C.encumbrance} /></Sec>
         <Sec id="waqf"><WaqfCard f={f} c={C.waqf} /></Sec>
         <Sec id="ecourts"><EcourtsCard f={f} c={C.ecourts} /></Sec>
+        <Sec id="shape"><ShapeCard p={p} /></Sec>
         <Sec id="road"><RoadCard p={p} c={C.road} /></Sec>
         <Sec id="water"><WaterCard p={p} c={C.water} /></Sec>
         <Sec id="burial"><BurialCard p={p} c={C.burial} /></Sec>
@@ -81,6 +84,7 @@ export default function ReportPage({ parcel: p, facts, now, ai = null, onPrint }
         <Sec id="nuisance"><NuisanceCard p={p} c={C.nuisance} /></Sec>
         <Sec id="tasmac"><TasmacCard p={p} c={C.tasmac} /></Sec>
         <Sec id="groundwater"><GwCard p={p} c={C.groundwater} /></Sec>
+        <Sec id="soil"><SoilCard p={p} c={C.soil} /></Sec>
         <Sec id="nearby"><NearbyCard p={p} c={C.nearby} /></Sec>
         <Sec id="facilities"><FacilitiesCard p={p} f={f} c={C.facilities} /></Sec>
         <Sec id="guideline"><GvCard p={p} f={f} c={C.guideline} /></Sec>

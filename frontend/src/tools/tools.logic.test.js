@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { AREA_UNITS, LENGTH_UNITS, convert, convertAll, convertPrice, totalPrice, fmtNum, parseAmount } from "./units.js";
 import { SALE_DEED, saleDeedCharges, landGuidelineValue } from "./stampDuty.js";
-import { CII, LATEST_CII_FY, capitalGains, fyStart, fyLabel, isLongTerm } from "./capitalGains.js";
+import { CII, LATEST_CII_FY, TAX_RULES, capitalGains, fyStart, fyLabel, isLongTerm, rulesOutOfDate } from "./capitalGains.js";
+import { ratesFrom } from "./saleDeedRates.js";
+import { apartmentValue, udsShare } from "./apartment.js";
 import { buildingValue } from "./buildingValue.js";
 import { GLOSSARY, GROUPS, searchGlossary } from "./glossary.js";
 import { sroRows } from "./sro.js";
@@ -201,5 +203,40 @@ describe("find your SRO", () => {
   it("no matches", () => {
     expect(sroRows({ matches: [] })).toEqual([]);
     expect(sroRows(null)).toEqual([]);
+  });
+});
+
+describe("rules files", () => {
+  it("the rules file drives the calculator's numbers", () => {
+    expect(TAX_RULES.cii[String(LATEST_CII_FY)]).toBe(CII[LATEST_CII_FY]);
+    expect(TAX_RULES.ltcgRatePct).toBe(12.5);
+  });
+  it("rulesOutOfDate turns on in the first financial year without an index", () => {
+    expect(rulesOutOfDate(new Date("2027-03-31T12:00:00Z"))).toBe(false);
+    expect(rulesOutOfDate(new Date("2027-04-01T12:00:00Z"))).toBe(true);
+  });
+  it("ratesFrom accepts only sensible percentages", () => {
+    expect(ratesFrom({ stamp_duty_pct: 7, reg_fee_pct: 2 })).toMatchObject({ stampDutyPct: 7, registrationFeePct: 2, live: true });
+    expect(ratesFrom({ stamp_duty_pct: 7 })).toBeNull();
+    expect(ratesFrom({ stamp_duty_pct: -1, reg_fee_pct: 2 })).toBeNull();
+    expect(ratesFrom(null)).toBeNull();
+  });
+});
+
+describe("flat value", () => {
+  it("UDS splits the land in the ratio of the flat to all flats", () => {
+    expect(udsShare(2400, 1000, 6000)).toBe(400);
+    expect(udsShare(2400, 7000, 6000)).toBeNull();
+    expect(udsShare(0, 1000, 6000)).toBeNull();
+  });
+  it("composite rate × area", () => {
+    expect(apartmentValue({ method: "composite", compositeRate: 9000, area: 1100 })).toEqual({ landValue: null, buildingValue: null, value: 9900000 });
+    expect(apartmentValue({ method: "composite", compositeRate: 9000 }).error).toMatch(/area/);
+  });
+  it("land share plus depreciated building", () => {
+    const r = apartmentValue({ method: "uds", landRate: 5000, uds: 400, builtUp: 1000, buildingRate: 2000, age: 10, deprPerYear: 1 });
+    expect(r).toMatchObject({ landValue: 2000000, buildingValue: 1800000, deprPct: 10, value: 3800000 });
+    expect(apartmentValue({ method: "uds", landRate: 5000, uds: 400 }).value).toBe(2000000);
+    expect(apartmentValue({ method: "uds", landRate: 5000 }).error).toMatch(/UDS/);
   });
 });
