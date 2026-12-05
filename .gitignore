@@ -21,6 +21,8 @@ debug/
 backend/fetcher/downloads/
 backend/fetcher/debug/
 backend/fetcher/data/*_cache/
+# TNGIS browser profile: holds the GI Viewer login's session cookies
+backend/fetcher/tngis_profile/
 *.parquet
 
 # Build artefacts / archives

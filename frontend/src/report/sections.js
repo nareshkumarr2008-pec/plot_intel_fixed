@@ -1,4 +1,5 @@
-// The report's sections, in page order, for "Download separately", and the original portal PDFs kept in the facts.
+// The report's sections for "Download separately" (menu order: records, then site checks; the guideline value is
+// a record here though it closes the page), and the original portal PDFs kept in the facts.
 
 export const SECTIONS = [
   { id: "property", label: "Property and boundaries", group: "records" },
@@ -10,6 +11,7 @@ export const SECTIONS = [
   { id: "waqf", label: "Waqf Board lands", group: "records" },
   { id: "ecourts", label: "Court cases", group: "records" },
   { id: "guideline", label: "Guideline value", group: "records" },
+  { id: "shape", label: "Plot shape and facing", group: "site" },
   { id: "road", label: "Road access", group: "site" },
   { id: "water", label: "Water bodies", group: "site" },
   { id: "burial", label: "Burial grounds", group: "site" },
@@ -18,6 +20,7 @@ export const SECTIONS = [
   { id: "nuisance", label: "Nuisances nearby", group: "site" },
   { id: "tasmac", label: "TASMAC shops", group: "site" },
   { id: "groundwater", label: "Groundwater", group: "site" },
+  { id: "soil", label: "Soil type", group: "site" },
   { id: "nearby", label: "Nearby places", group: "site" },
   { id: "facilities", label: "Facilities", group: "site" },
 ];

@@ -5,7 +5,7 @@ For developers / servers (e.g. a fresh EC2 machine). The data is NOT in git; thi
   python tools/build_all.py                  # build whatever is missing, then run check_setup
   python tools/build_all.py --list           # what exists / what is missing, no changes
   python tools/build_all.py --dry-run        # show the commands that would run
-  python tools/build_all.py --only osm       # just one step (statewide | osm | groundwater | flood | tasmac)
+  python tools/build_all.py --only osm       # just one step (statewide | osm | groundwater | flood | soil | tasmac)
   python tools/build_all.py --skip osm       # everything except these
   python tools/build_all.py --force          # rebuild even if the output is already there
   python tools/build_all.py --tasmac         # also build the TASMAC shop list (off by default: read the terms
@@ -22,6 +22,7 @@ Steps (in order) and what they need:
   flood        Chennai flood hazard zones (OpenCity)                    a minute, downloads ~40 MB; when the portal's
                                                                         browser check refuses it, the step says how to
                                                                         download it by hand and the build goes on
+  soil         SoilGrids soil type and texture (ISRIC, CC BY 4.0)       about a minute, downloads ~10 MB
   tasmac       TASMAC shops (opt-in)                                    ~2 minutes
 
 NOT built here (kept in git because it is curated by hand): data/road_notifications.json
@@ -48,6 +49,7 @@ STEPS = {
             "osm_zones.geojson"],
     "groundwater": ["groundwater.json"],
     "flood": ["flood/chennai_flood_hazard.geojson"],
+    "soil": ["soil/soil_tn.npz"],
     "tasmac": ["tasmac_shops.json"],
 }
 
@@ -112,11 +114,15 @@ def do_flood(a):
             raise
 
 
+def do_soil(a):
+    run("tools/build_soil.py")
+
+
 def do_tasmac(a):
     run("tools/build_tasmac.py", *(["--refresh"] if a.force else []))
 
 
-DO = {"statewide": do_statewide, "osm": do_osm, "groundwater": do_groundwater, "flood": do_flood, "tasmac": do_tasmac}
+DO = {"statewide": do_statewide, "osm": do_osm, "groundwater": do_groundwater, "flood": do_flood, "soil": do_soil, "tasmac": do_tasmac}
 
 
 def main():

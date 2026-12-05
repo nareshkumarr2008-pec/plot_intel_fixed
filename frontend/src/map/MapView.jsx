@@ -16,6 +16,7 @@ import {
 } from "./layers.js";
 import { createLoaders, drawTasmacLink } from "./loaders.js";
 import { createPicker, perFrame } from "./interaction.js";
+import { PLOT_ZOOM } from "./navigation.js";
 
 const SETTLE_MS = 250; // wait for the map to stop moving before loading the view
 const MARKER_COLOR = "#e53935";
@@ -86,7 +87,9 @@ export default function MapView() {
         const m = await DS.meta();
         if (dead) return;
         useStore.getState().setMeta(m);
-        if (m.bbox)
+        const chosen = useStore.getState().parcel; // found from Tools before the map was first opened
+        if (chosen?.centroid) map.jumpTo({ center: [chosen.centroid[1], chosen.centroid[0]], zoom: PLOT_ZOOM });
+        else if (m.bbox)
           map.fitBounds(
             [
               [m.bbox[0], m.bbox[1]],

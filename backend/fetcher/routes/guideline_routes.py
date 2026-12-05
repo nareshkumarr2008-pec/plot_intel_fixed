@@ -1,4 +1,4 @@
-"""Guideline value from tnreginet (no captcha): POST /api/guideline/lookup"""
+"""Guideline value from tnreginet (no captcha): POST /api/guideline/lookup; sale-deed rates: GET /api/guideline/rates"""
 from fastapi import APIRouter
 from pydantic import BaseModel
 
@@ -21,3 +21,8 @@ class LookupIn(BaseModel):
 @router.post("/lookup")
 async def lookup(payload: LookupIn):
     return await run_blocking(guideline_service.lookup, payload.model_dump())
+
+
+@router.get("/rates")
+async def rates():
+    return guideline_service.rates()

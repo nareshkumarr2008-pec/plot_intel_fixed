@@ -36,3 +36,21 @@ w = win(20)
 gw["wells"] = [x for x in gw["wells"] if w.contains(shapely.Point(x["lon"], x["lat"]))]
 json.dump(gw, open(os.path.join(out, "groundwater.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 print("wells", len(gw["wells"]))
+
+
+def clip_soil(cells=12):
+    """the SoilGrids cells within `cells` (~3 km) of the demo plots, with the transform moved to the clip's corner"""
+    import numpy as np
+    with np.load(os.path.join(src, "soil", "soil_tn.npz")) as z:
+        x0, y0, dx, dy = (float(v) for v in z["transform"])
+        r, c = int((y0 - CY) / dy), int((CX - x0) / dx)
+        rs, cs = slice(r - cells, r + cells + 1), slice(c - cells, c + cells + 1)
+        os.makedirs(os.path.join(out, "soil"), exist_ok=True)
+        np.savez_compressed(os.path.join(out, "soil", "soil_tn.npz"),
+                            **{k: z[k][rs, cs] for k in ("clay", "sand", "silt", "wrb")},
+                            transform=np.array([x0 + cs.start * dx, y0 - rs.start * dy, dx, dy]),
+                            wrb_names=z["wrb_names"], source=z["source"])
+    print("soil", os.path.getsize(os.path.join(out, "soil", "soil_tn.npz")))
+
+
+clip_soil()

@@ -473,6 +473,26 @@ const groundwater = {
   },
 };
 
+const soil = {
+  id: "soil",
+  label: "Soil type",
+  record: "map",
+  source: (p) => p.soil?.source || "ISRIC SoilGrids",
+  resolve(p) {
+    const S = p.soil;
+    if (S?.status !== "ok") return notChecked("Soil type not checked");
+    const name = `${S.common} (${S.group})`;
+    if (S.risk === "low") return { status: CLEAR, finding: `${name}, ${S.texture.toLowerCase()} subsoil`, badge: S.common };
+    return {
+      status: CONFIRM,
+      severity: S.risk === "high" ? MODERATE : MINOR,
+      finding: `${name}: ${S.note}`,
+      badge: S.risk === "high" ? "Soil test" : "Check",
+      action: "Get a soil test (bearing capacity, and swelling for clay soils) before designing the foundation, and budget for it.",
+    };
+  },
+};
+
 const nearby = {
   id: "nearby",
   label: "Location and connectivity",
@@ -554,6 +574,7 @@ export const BUILTIN_CHECKS = [
   nuisance,
   tasmac,
   groundwater,
+  soil,
   nearby,
   facilities,
 ];

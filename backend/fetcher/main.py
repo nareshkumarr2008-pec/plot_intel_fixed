@@ -2,6 +2,8 @@
 
 Drives Chromium (Playwright) on the government portals; the person types each OTP or captcha.
 """
+import asyncio
+
 from fastapi import FastAPI
 
 from core import session_store
@@ -23,6 +25,26 @@ app = FastAPI(title="PlotChoice Document Fetcher", version="1.0.0")
 @app.on_event("startup")
 async def _start_session_reaper():
     session_store.start_reaper()
+
+
+@app.on_event("startup")
+async def _tngis_ready():
+    """Prepare the GI Viewer login in the background, then keep an idle login alive (both on the TNGIS thread)."""
+    from services import tngis_service as T
+
+    if not T.warm_up_wanted():
+        return
+    loop = asyncio.get_running_loop()
+    loop.run_in_executor(T.EXEC, T.warm_up)
+
+    async def _keep_alive():
+        while True:
+            await asyncio.sleep(60)
+            try:
+                await loop.run_in_executor(T.EXEC, T.keep_alive)
+            except Exception as e:  # noqa: BLE001  the timer must keep running
+                print(f"[tngis] keep-alive: {e}", flush=True)
+    loop.create_task(_keep_alive())
 
 
 @app.get("/health")

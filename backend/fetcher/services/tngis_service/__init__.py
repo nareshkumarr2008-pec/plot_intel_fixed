@@ -38,6 +38,7 @@ from .login.session_lost import _session_lost
 from .login.start_login import start_login
 from .login.submit_login import _SUBMIT_JS, submit_login
 from .login.visible_message import _visible_message
+from .login.warm_up import keep_alive, warm_up, warm_up_wanted
 
 from .parse.panel_text import _panel_text
 from .parse.parse_info import _parse_info
@@ -58,7 +59,7 @@ __all__ = [
     "_FAC_ROW", "_facility_rows", "_FAC_LABELS_JS", "_FAC_TEXT_JS", "KNOWN_FACILITIES", "_read_facilities",
     "file_path", "logout", "_save_view", "status", "_status",
     "_captcha_image", "_LOGGED_IN_JS", "_login_form_open", "new_captcha", "_safe_captcha", "_session_lost",
-    "start_login", "_SUBMIT_JS", "submit_login", "_visible_message",
+    "start_login", "_SUBMIT_JS", "submit_login", "_visible_message", "keep_alive", "warm_up", "warm_up_wanted",
     "_panel_text", "_parse_info", "_visible_lines", "_visible_table",
     "lookup", "_CENTRE_JS",
     "_close_popups", "_FIND_MAP_JS", "_map_ready", "_MAP_BOX_JS", "_via_my_location", "_open_viewer",

@@ -100,20 +100,103 @@ def test_be_gentle_forgets_a_context_when_it_closes():
     assert id(ctx) not in rate_state._rate_hits and id(ctx) not in rate_state._diag
 
 
+class TngisResp:
+    status = 200
+
+    def __init__(self, url, ct="image/png", size=None, length=None):
+        self.url, self.read = url, 0
+        self.headers = {"content-type": ct, **({"content-length": str(length)} if length is not None else {})}
+        self._size = tngis_capture.MIN_BYTES + 1 if size is None else size
+
+    def body(self):
+        self.read += 1
+        return b"x" * self._size
+
+
 def test_tngis_capture_keeps_only_the_newest_files(monkeypatch):
     monkeypatch.setitem(S, "captured", {})
-
-    class Resp:
-        status, headers = 200, {"content-type": "image/png"}
-
-        def __init__(self, n):
-            self.url = f"https://tngis.tn.gov.in/tile/{n}.png"
-
-        def body(self):
-            return b"x" * (tngis_capture.MIN_BYTES + 1)
-
+    monkeypatch.setitem(S, "capturing", True)
     for n in range(tngis_capture.MAX_CAPTURED + 15):
-        tngis_capture._capture(Resp(n))
+        tngis_capture._capture(TngisResp(f"https://tngis.tn.gov.in/doc/{n}.png"))
     assert len(S["captured"]) == tngis_capture.MAX_CAPTURED
-    assert f"https://tngis.tn.gov.in/tile/{tngis_capture.MAX_CAPTURED + 14}.png" in S["captured"]
-    assert "https://tngis.tn.gov.in/tile/0.png" not in S["captured"]
+    assert f"https://tngis.tn.gov.in/doc/{tngis_capture.MAX_CAPTURED + 14}.png" in S["captured"]
+    assert "https://tngis.tn.gov.in/doc/0.png" not in S["captured"]
+
+
+def test_tngis_capture_reads_nothing_unless_a_step_is_waiting_for_a_file(monkeypatch):
+    monkeypatch.setitem(S, "captured", {})
+    monkeypatch.setitem(S, "capturing", False)
+    r = TngisResp("https://tngis.tn.gov.in/doc/fmb.pdf", "application/pdf")
+    tngis_capture._capture(r)
+    assert r.read == 0 and S["captured"] == {}
+    tngis_capture.capture_on()
+    tngis_capture._capture(r)
+    assert list(S["captured"]) == ["https://tngis.tn.gov.in/doc/fmb.pdf"]
+    tngis_capture.capture_off()
+    assert S["capturing"] is False
+
+
+@pytest.mark.parametrize("url", [
+    "https://tngis.tn.gov.in/tiles/basemap/12/2950/1870.png",
+    "https://tile.example.org/15/23456/15432.jpg",
+    "https://tngis.tn.gov.in/geoserver/gwc/service/wmts?SERVICE=WMTS&REQUEST=GetTile&LAYER=x",
+    "https://tngis.tn.gov.in/captcha/image.png",
+])
+def test_tngis_capture_skips_map_tiles_and_the_captcha(monkeypatch, url):
+    monkeypatch.setitem(S, "captured", {})
+    monkeypatch.setitem(S, "capturing", True)
+    r = TngisResp(url)
+    tngis_capture._capture(r)
+    assert r.read == 0 and S["captured"] == {}
+
+
+def test_tngis_capture_skips_small_files_by_their_header(monkeypatch):
+    monkeypatch.setitem(S, "captured", {})
+    monkeypatch.setitem(S, "capturing", True)
+    r = TngisResp("https://tngis.tn.gov.in/icons/pin.png", length=800)
+    tngis_capture._capture(r)
+    assert r.read == 0 and S["captured"] == {}
+
+
+def test_tngis_notes_the_viewers_login_answer(monkeypatch):
+    monkeypatch.setitem(S, "login_resp", None)
+    monkeypatch.setitem(S, "capturing", False)
+    r = TngisResp("https://tngis.tn.gov.in/api/user/login", "application/json")
+    r.request = type("Q", (), {"method": "POST"})()
+    tngis_capture._capture(r)
+    assert S["login_resp"][0] == 200
+    r.request.method = "GET"
+    monkeypatch.setitem(S, "login_resp", None)
+    tngis_capture._capture(r)
+    assert S["login_resp"] is None
+
+
+def test_tngis_login_confirmation():
+    from services.tngis_service.login.submit_login import GONE_POLLS, login_confirmed
+
+    form = {"cap": True, "pass": False, "out": False}
+    gone = {"cap": False, "pass": False, "out": False}
+    assert not login_confirmed(form, 0, (200, 10.0), 5.0)                  # form still showing
+    assert login_confirmed(gone, 1, (200, 10.0), 5.0)                      # login request answered: at once
+    assert not login_confirmed(gone, 1, (200, 1.0), 5.0)                   # an answer from before this submit
+    assert not login_confirmed(gone, 1, (401, 10.0), 5.0)
+    assert login_confirmed(gone, GONE_POLLS, None, 5.0)                    # form stayed gone long enough
+    assert login_confirmed({**gone, "out": True}, 1, None, 5.0)            # logout link showing
+
+
+def test_tngis_map_wait_follows_what_worked_last_time():
+    from services.tngis_service.config import MAP_WAIT_S
+    from services.tngis_service.viewer.open_viewer import KNOWN_MAP_WAIT_S, map_wait_s
+
+    assert map_wait_s(None) == MAP_WAIT_S
+    assert map_wait_s("map") == KNOWN_MAP_WAIT_S
+    assert map_wait_s("locate") == 0
+
+
+def test_tngis_warm_up_is_off_under_pytest(monkeypatch):
+    from services.tngis_service.login.warm_up import warm_up, warm_up_wanted
+
+    monkeypatch.setenv("GIS_MOBILE", "9876543210")
+    monkeypatch.setenv("GIS_PASSWORD", "x")
+    assert warm_up_wanted() is False
+    assert warm_up() == {"status": "skipped"}

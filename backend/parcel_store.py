@@ -8,15 +8,20 @@ A plot id is district_number * OFFSET + its row in that district, so ids are uni
 """
 import json
 import os
+import sys
 import threading
 import time
 from collections import OrderedDict
 
 import numpy as np
+import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 import shapely
 from shapely.geometry import box, shape
 
+import geo_cache
+import roads
 from roads import RoadWidening
 from survey_numbers import norm_survey, survey_lineage  # noqa: F401  (survey_lineage is part of this module's API)
 
@@ -26,9 +31,92 @@ MAX_VILLAGE_SETS = 12
 LOAD_WAIT_S = 600
 
 
-def _survey_keys(row: dict) -> tuple[str, ...]:
-    survey, sub = norm_survey(row["survey_number"]), norm_survey(row.get("sub_division"))
+def _keys(survey_number, sub_division) -> tuple[str, ...]:
+    survey, sub = norm_survey(survey_number), norm_survey(sub_division)
     return (survey, f"{survey}/{sub}") if sub else (survey,)
+
+
+def _survey_keys(row: dict) -> tuple[str, ...]:
+    return _keys(row["survey_number"], row.get("sub_division"))
+
+
+class Rows:
+    """The plots' attribute columns, dictionary-encoded: a few MB per district instead of one dict per plot
+    (444 bytes x 139k plots = 74 MB). rows[i] gives the plot's dict as before; rows.value(i, name) one value."""
+
+    def __init__(self, table: pa.Table):
+        self.names = list(table.column_names)
+        self.n = table.num_rows
+        self._cols = {}
+        for name in self.names:
+            col = table.column(name).combine_chunks()
+            try:
+                enc = pc.dictionary_encode(col)
+                values = enc.dictionary.to_pylist() + [None]                  # the last slot stands for null
+                codes = enc.indices.fill_null(len(values) - 1).to_numpy(zero_copy_only=False).astype(np.int32)
+            except (pa.ArrowNotImplementedError, pa.ArrowInvalid, pa.ArrowTypeError):
+                values, codes = col.to_pylist(), None
+            self._cols[name] = (codes, values)
+
+    def __len__(self) -> int:
+        return self.n
+
+    def value(self, i: int, name: str):
+        codes, values = self._cols[name]
+        return values[i] if codes is None else values[codes[i]]
+
+    def column(self, name: str) -> list:
+        codes, values = self._cols[name]
+        return list(values) if codes is None else [values[c] for c in codes.tolist()]
+
+    def __getitem__(self, i: int) -> dict:
+        return {name: self.value(i, name) for name in self.names}
+
+    def __iter__(self):
+        return (self[i] for i in range(self.n))
+
+
+class SurveyIndex(dict):
+    """(village code, survey key) -> plot rows. Most keys have one plot, kept as a bare int instead of a list,
+    and survey keys repeated across villages ("1", "2/1") are stored once; get() still returns a list."""
+
+    def add(self, key: tuple[str, str], i: int) -> None:
+        have = dict.get(self, key)
+        if have is None:
+            self[key] = i
+        elif isinstance(have, list):
+            have.append(i)
+        else:
+            self[key] = [have, i]
+
+    def get(self, key, default=None):
+        have = dict.get(self, key)
+        if have is None:
+            return default
+        return have if isinstance(have, list) else [have]
+
+
+def _plot_shapes(path: str, data_dir: str, shared_roads: "RoadWidening | None"):
+    """(shapes, corridor hits) of a plots file: repaired shapes and their road-corridor overlaps, cached in
+    data/_cache so a district loads in about a second instead of 4-5 s (repairing every shape took 0.5 s,
+    the corridor overlaps 2 s)."""
+    def build():
+        t = pq.read_table(path, columns=["geometry"])
+        geoms = shapely.make_valid(shapely.from_wkb(np.asarray(t.column("geometry").to_pylist(), dtype=object)))
+        del t
+        rw = shared_roads or RoadWidening(data_dir, [], [], shapely.STRtree([]))
+        hits = rw._corridor_hits(geoms, shapely.STRtree(geoms))
+        return {"g:geom": list(geoms), "j:hits": [hits.get(i) for i in range(len(geoms))]}
+
+    hw = os.path.join(data_dir, "highways.geojson")
+    key = f"plots|{roads.ROW_STANDARD_M}|{roads.ROW_MIN_M}"
+    name = "plots_" + os.path.basename(os.path.dirname(os.path.abspath(path)))
+    cols = geo_cache.load(data_dir, name, [path, hw], build, key)
+    geoms = np.asarray(cols["g:geom"], dtype=object)
+    if not geoms.size:
+        geoms = np.empty(0, dtype=object)
+    hits = {i: h for i, h in enumerate(cols["j:hits"]) if h}
+    return geoms, hits
 
 
 def _max_districts() -> int:
@@ -45,16 +133,19 @@ class Store:
 
     def __init__(self, num: int, code: str, folder: str, data_dir: str, shared_roads: RoadWidening | None = None):
         t0 = time.time()
-        t = pq.read_table(os.path.join(folder, "parcels.parquet"))
+        path = os.path.join(folder, "parcels.parquet")
         self.num, self.code = num, code
-        self.rows = t.drop_columns(["geometry"]).to_pylist()
-        self.geoms = shapely.make_valid(shapely.from_wkb(t.column("geometry").to_pylist()))
+        attrs = [c for c in pq.read_schema(path).names if c != "geometry"]
+        self.rows = Rows(pq.read_table(path, columns=attrs))
+        self.geoms, hits = _plot_shapes(path, data_dir, shared_roads)
+        geo_cache.release_arrow_memory()
         self.tree = shapely.STRtree(self.geoms)
-        self.by_vs: dict[tuple[str, str], list[int]] = {}
-        for i, r in enumerate(self.rows):
-            for key in _survey_keys(r):
-                self.by_vs.setdefault((r["lgd_village_code"], key), []).append(i)
-        self.rw = RoadWidening(data_dir, self.rows, self.geoms, self.tree, shared=shared_roads)
+        self.by_vs = SurveyIndex()
+        for i, (v, sn, sd) in enumerate(zip(self.rows.column("lgd_village_code"), self.rows.column("survey_number"),
+                                            self.rows.column("sub_division"))):
+            for key in _keys(sn, sd):
+                self.by_vs.add((v, sys.intern(key)), i)
+        self.rw = RoadWidening(data_dir, self.rows, self.geoms, self.tree, shared=shared_roads, hits=hits)
         self.bounds = [round(x, 5) for x in shapely.total_bounds(self.geoms)] if len(self.geoms) else None
         print(f"[map] loaded district {code}: {len(self.rows):,} plots in {time.time() - t0:.0f} s", flush=True)
 
@@ -86,6 +177,7 @@ class Registry:
         self.loading: dict[str, threading.Event] = {}
         self.loaded: OrderedDict[str, Store] = OrderedDict()
         self.vloaded: OrderedDict[str, Villages] = OrderedDict()
+        self.vload_slot = threading.Lock()          # one village-outline load at a time, so none loads twice
         self.max_loaded = _max_districts()
         self.shared_roads: RoadWidening | None = None
         if os.path.exists(os.path.join(self.dist_dir, "index.json")):
@@ -184,11 +276,15 @@ class Registry:
             if v:
                 self.vloaded.move_to_end(code)
                 return v
-        v = Villages(os.path.join(self.dist_dir, code, "villages.geojson"))
-        with self.lock:
-            self.vloaded[code] = v
-            while len(self.vloaded) > MAX_VILLAGE_SETS:
-                self.vloaded.popitem(last=False)
+        with self.vload_slot:
+            with self.lock:                         # another request may have loaded it while this one waited
+                v = self.vloaded.get(code)
+            if v is None:
+                v = Villages(os.path.join(self.dist_dir, code, "villages.geojson"))
+                with self.lock:
+                    self.vloaded[code] = v
+                    while len(self.vloaded) > MAX_VILLAGE_SETS:
+                        self.vloaded.popitem(last=False)
         return v
 
     def loaded_codes(self) -> list[str]:

@@ -19,6 +19,7 @@ import time
 import urllib.parse
 import urllib.request
 
+from core.config import BROWSER_UA as UA
 from core.errors import FetchError
 from services.tamil import has_tamil, match_key, to_latin
 
@@ -26,7 +27,6 @@ BASE = "https://tnwb.tn.gov.in"
 SEARCH_PAGE = f"{BASE}/webhome/land_search.php?activity=land_search"
 DEFAULT_TOKEN = "1234456875544"            # the public form's tokenp value (read from the page when present)
 MAX_INSTITUTIONS = int(os.environ.get("WAQF_MAX_INSTITUTIONS", "80"))
-UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
 SOURCE = "Tamil Nadu Waqf Board – Waqf Lands List (tnwb.tn.gov.in)"
 DEBUG_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "debug")
 

@@ -162,6 +162,16 @@ export function ruleText(p, f, sc) {
   }
   const G = p.groundwater;
   if (G?.status === "ok") s.push(`Groundwater at the nearest observation wells is about ${G.avg_depth_m} m below ground (${G.band}).`);
+  const S = p.soil;
+  if (S?.status === "ok") {
+    s.push(`The soil is estimated as ${S.common.toLowerCase()} (${S.group}), ${S.texture.toLowerCase()} at ${S.depth || "30–60 cm"}.`);
+    if (S.risk === "high")
+      toc.push({
+        title: `${S.common}: get a soil test before building`,
+        detail: S.note,
+        source: S.source,
+      });
+  }
   const T = p.tasmac;
   if (T?.status === "ok") {
     const n = T.nearest;

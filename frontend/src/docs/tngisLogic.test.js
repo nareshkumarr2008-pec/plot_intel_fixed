@@ -82,6 +82,7 @@ describe("tngisOnLoad", () => {
       storage: {
         getItem: (k) => store[k] ?? null,
         setItem: (k, v) => (store[k] = v),
+        removeItem: (k) => delete store[k],
       },
       store,
     };
@@ -105,5 +106,13 @@ describe("tngisOnLoad", () => {
     expect(c.store.pc_tngis_asked).toBe("1");
     expect(await tngisOnLoad(c)).toBe("out");
     expect(c.openLogin).toHaveBeenCalledTimes(1);
+  });
+  it("does not replace a dialog the person already opened, and asks again next time", async () => {
+    const c = mk({ configured: true, logged_in: false });
+    c.openLogin.mockReturnValueOnce(false);
+    expect(await tngisOnLoad(c)).toBe("busy");
+    expect(c.store.pc_tngis_asked).toBeUndefined();
+    expect(await tngisOnLoad(c)).toBe("asked");
+    expect(c.store.pc_tngis_asked).toBe("1");
   });
 });

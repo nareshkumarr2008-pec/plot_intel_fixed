@@ -26,4 +26,7 @@ export const DS = {
   getParcelAt: (lng, lat, o) => getJSON(`/api/parcel?lng=${lng}&lat=${lat}`, o),
   findParcel: (village, survey) => getJSON(`/api/find?village=${enc(village)}&survey=${enc(survey)}`),
   searchVillages: (q) => getJSON(`/api/villages?q=${enc(q)}`),
+  /** zone, registration district and SRO of villages named like `name` (TNREGINET lists cached by the fetcher) */
+  findSro: (name, district = "") =>
+    getJSON(`/api/docs/ec/find-village?name=${enc(name)}&district_hint=${enc(district)}`),
 };

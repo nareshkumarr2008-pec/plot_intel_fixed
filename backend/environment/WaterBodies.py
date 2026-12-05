@@ -1,10 +1,9 @@
 import os
 
-import shapely
 
 from .constants import LOOK_M, NEAR_M
 from .deg import _deg, _deg_box
-from .load_fc import _read_fc
+from .load_fc import read_fc_lazy
 from .m_per_deg import _m_per_deg
 
 MIN_SHARE = 0.02          # an outline covering less of the plot than this is a boundary mismatch, not an overlap
@@ -14,8 +13,8 @@ class WaterBodies:
     """Lakes, tanks, ponds, reservoirs, rivers and canals from data/water_bodies.geojson."""
 
     def __init__(self, data_dir):
-        self.geoms, self.props, meta = _read_fc(os.path.join(data_dir, "water_bodies.geojson"))
-        self.tree = shapely.STRtree(self.geoms) if self.geoms else None
+        # 199k features: kept as WKB and decoded per candidate (619 MB as shapes, ~120 MB this way)
+        self.geoms, self.props, self.tree, meta = read_fc_lazy(os.path.join(data_dir, "water_bodies.geojson"))
         self.source = meta.get("source") or "OpenStreetMap water features"
 
     def stats(self):

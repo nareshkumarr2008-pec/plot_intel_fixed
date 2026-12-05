@@ -28,7 +28,7 @@ ALLOWED = {
     "waqf": {("POST", "start"), ("POST", "captcha"), ("POST", "search")},
     "tngis": {("GET", "status"), ("POST", "login"), ("POST", "captcha"), ("POST", "submit-login"),
               ("POST", "lookup"), ("POST", "logout")},
-    "guideline": {("POST", "lookup")},
+    "guideline": {("POST", "lookup"), ("GET", "rates")},
     "ecourts": {("POST", "start"), ("POST", "captcha"), ("POST", "search"), ("POST", "close")},
 }
 SID_RE = re.compile(r"^[0-9a-fA-F-]{8,64}$")

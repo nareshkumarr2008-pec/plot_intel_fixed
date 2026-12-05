@@ -21,12 +21,24 @@ from .read_patta import _read_patta
 from .set_location import _set_location
 
 
+def _laps(t0: float):
+    """lap(name) prints the time of each lookup step, to see which one is slow."""
+    last = [t0]
+
+    def lap(name: str) -> None:
+        now = time.time()
+        print(f"[tngis] {name}: {now - last[0]:.1f} s (total {now - t0:.1f} s)", flush=True)
+        last[0] = now
+    return lap
+
+
 def lookup(payload: dict) -> dict:
     """Parcel information, Patta, FMB, guideline value and nearby facilities for one plot from the GI Viewer."""
     if not S["logged_in"]:
         return {"status": "need_login", **_status()}
     page = _ensure_browser()
     S["captured"].clear()
+    S["last_used"] = t0 = time.time()
     lat, lon = payload.get("lat"), payload.get("lon")
     print(f"[tngis] lookup survey {payload.get('survey_no')!r} at {lat},{lon}", flush=True)
     _set_location(page, lat, lon)
@@ -52,14 +64,25 @@ def lookup(payload: dict) -> dict:
 
     out = {"status": "success", "info": info, "source": "TNGIS Tamil Nilam – GI Viewer", "when": time.time()}
 
+    lap = _laps(t0)
+    lap("parcel")
     _read_patta(page, out)
+    lap("patta")
+    if out.get("patta_error") and _login_form_open(page):
+        # a kept (restored) login can open the map but not the records: ask for the captcha again
+        S["logged_in"] = False
+        return {"status": "need_login", "message": "The GI Viewer is asking to log in again.", **_status()}
     _read_fmb(page, out)
+    lap("fmb")
     _read_gvalue(page, out)
+    lap("g-value")
     try:
         out["facilities"] = _read_facilities(page)
     except Exception as e:  # noqa: BLE001
         out["facilities_error"] = f"The GI Viewer's N-Facility list could not be read: {e}"
         print(f"[tngis] N-Facility failed: {e}", flush=True)
+    lap("facilities")
+    S["last_used"] = time.time()
 
     joined = " ".join([out.get("land_details_text", ""), " ".join(" ".join(r) for r in out.get("land_details_rows", []))])
     out["land"] = a_register_service.classify(joined)

@@ -14,22 +14,32 @@ In development run the React app with `npm run dev` in ../frontend (Vite proxies
 
 Only ../frontend/dist is served as static content, never this folder's data or settings.
 """
+import gzip
 import heapq
 import json
 import math
 import os
 import re
+import select
+import socket
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
+from json.encoder import encode_basestring as _js_str
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-import numpy as np
+# numpy's OpenBLAS reserves buffers for every CPU thread when imported (369 MB on a 12-core PC, 15 MB with one).
+# This server does no matrix maths, so one thread is enough. Must be set before numpy is first imported.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
+import numpy as np  # noqa: E402
 import shapely
 from shapely.geometry import Point, box
 
 import adjoining
+import plot_shape
 import fetcher_bridge
-from environment import (BurialGrounds, FloodHazard, Groundwater, MappedZones, Nearby, PowerLines, TasmacShops,
+from environment import (BurialGrounds, FloodHazard, Groundwater, MappedZones, Nearby, PowerLines, SoilType, TasmacShops,
                          WaterBodies)
 from parcel_store import Registry, Store
 from roads import RoadWidening
@@ -45,8 +55,12 @@ OUTLINE_DISTRICTS = 6
 OUTLINE_FEATURES = 4000
 VILLAGE_RESULTS = 40
 NEIGHBOUR_LIMIT = 20
+SHAPE_NEAR_DEG = 0.00002   # ~2 m: surveys this close count when finding the open (road) sides of a plot
 POST_LIMIT = 64_000
 UPLOAD_LIMIT = 22_000_000                                           # a 15 MB file as base64
+WORKERS = max(4, int(os.environ.get("HTTP_WORKERS", "32")))          # request threads (document calls can wait 150 s)
+# Work that is wasted if the browser has already moved on (the map cancels a view's request when it pans again).
+SKIP_IF_GONE = {"/api/parcels", "/api/villagegeo", "/api/parcel", "/api/find", "/api/tasmac"}
 ZONE_CHECKS = ("railway", "aerodrome", "quarry", "defence")
 DOCS_PATH = re.compile(rf"^/api/docs/({'|'.join(map(re.escape, fetcher_bridge.PREFIX))})/(.+)$")
 
@@ -109,25 +123,50 @@ NEARBY = Nearby(DATA)
 TASMAC = TasmacShops(DATA)
 ZONES = MappedZones(DATA)
 FLOOD = FloodHazard(DATA)
+SOIL = SoilType(DATA)
 print(f"Nearby places: {NEARBY.stats()}")
 print(f"Water bodies: {WATER.stats()} · Groundwater: {GW.stats()} · Burial grounds: {BURIAL.stats()} · Power: {POWER.stats()}")
 print(f"TASMAC shops: {TASMAC.stats()}")
-print(f"OSM zones: {ZONES.stats()} · Flood hazard: {FLOOD.stats()}")
+print(f"OSM zones: {ZONES.stats()} · Flood hazard: {FLOOD.stats()} · Soil: {SOIL.stats()}")
 
 
 def area_m2(g) -> float:
     return g.area * (111320.0 ** 2) * math.cos(math.radians(g.centroid.y))
 
 
-def _round6(x: str) -> float:
-    return round(float(x), 6)
+_SPLIT = 134217729.0                                                # 2**27 + 1, for Dekker's exact product
+_E6_HI = _SPLIT * 1e6 - (_SPLIT * 1e6 - 1e6)
+_E6_LO = 1e6 - _E6_HI
+
+
+def _round6(coords):
+    """Round to 6 decimals exactly as Python's round() does, for a whole coordinate array at once.
+
+    np.round(x, 6) multiplies by 1e6 first, and that product is itself rounded, so a value at a tie such as
+    78.7451085 (10% of the cadastral coordinates, which have 7 decimals) can go the wrong way. Here the exact
+    error of the product is computed too (Dekker), which tells which side of the tie the true value is on.
+    """
+    p = coords * 1e6
+    t = _SPLIT * coords
+    hi = t - (t - coords)
+    lo = coords - hi
+    err = ((hi * _E6_HI - p) + hi * _E6_LO + lo * _E6_HI) + lo * _E6_LO   # exact coords*1e6 - p
+    n = np.floor(p)
+    frac = p - n
+    up = (frac > 0.5) | ((frac == 0.5) & ((err > 0) | ((err == 0) & (np.mod(n, 2) == 1))))
+    return (n + up) / 1e6
 
 
 def round_geoms(geoms) -> list[dict]:
-    """GeoJSON geometries with coordinates rounded to 6 decimals (about 0.1 m), converted in one batch."""
+    """GeoJSON geometries with coordinates rounded to 6 decimals (about 0.1 m), converted in one batch.
+
+    The coordinates are rounded as one numpy array before writing; rounding each number while re-reading the
+    JSON took 4x as long (265 ms of a 340 ms map view).
+    """
     if not len(geoms):
         return []
-    return json.loads("[" + ",".join(shapely.to_geojson(geoms)) + "]", parse_float=_round6)
+    rounded = shapely.transform(np.asarray(geoms, dtype=object), _round6)
+    return json.loads("[" + ",".join(shapely.to_geojson(rounded)) + "]")
 
 
 def round_geom(g) -> dict:
@@ -140,6 +179,7 @@ def info(st: Store, i: int) -> dict:
     district = NAMES["district"].get(r["lgd_district_code"], r["lgd_district_code"])
     named = [(st.rows[j]["survey_number"], st.geoms[j]) for j in st.tree.query(g, predicate="touches")
              if j != i and st.rows[j]["lgd_village_code"] == r["lgd_village_code"]]
+    around = [st.geoms[j] for j in st.tree.query(g, predicate="dwithin", distance=SHAPE_NEAR_DEG) if j != i]
     neighbours = sorted({n for n, _ in named}, key=lambda s: (len(s), s))[:NEIGHBOUR_LIMIT]
     kept = set(neighbours)
     return {
@@ -156,6 +196,7 @@ def info(st: Store, i: int) -> dict:
         "area_sqm": round(area_m2(g), 1),
         "neighbours": neighbours,
         "boundaries": adjoining.by_side(g, [x for x in named if x[0] in kept]),
+        "shape": plot_shape.shape_of(g, around),
         "road_widening": st.rw.check(i, g),
         "water": WATER.check(g),
         "groundwater": GW.check(c.y, c.x),
@@ -164,29 +205,44 @@ def info(st: Store, i: int) -> dict:
         "nearby": NEARBY.check(g),
         "tasmac": TASMAC.check(g, district),
         "flood": FLOOD.check(g),
+        "soil": SOIL.check(c.y, c.x),
         **{name: ZONES.check(g, name) for name in ZONE_CHECKS},
         "geometry": round_geom(g),
     }
 
 
-def parcels_in(bbox: list[float], limit: int = PARCEL_LIMIT) -> dict:
-    feats, truncated = [], False
+class RawJSON(bytes):
+    """An answer that is already JSON text; send_json writes it as it is."""
+
+
+def _js(x) -> str:
+    """One JSON value (a string or number from a plot row)."""
+    return _js_str(x) if isinstance(x, str) else json.dumps(x)
+
+
+def parcels_in(bbox: list[float], limit: int = PARCEL_LIMIT) -> RawJSON:
+    """Plots in view as GeoJSON text. Each shape's GeoJSON from GEOS goes into the answer as it is: parsing it
+    into Python objects and writing it out again took two thirds of the time of a 9,000-plot view."""
+    parts, n, truncated = [], 0, False
     for code in REG.codes_for_bbox(bbox)[:REG.max_loaded]:      # never load more districts than fit in memory
         st = REG.store(code)
         if st is None:
             continue
         idx = st.tree.query(box(*bbox), predicate="intersects")
-        room = limit - len(feats)
+        room = limit - n
         if len(idx) > room:
             idx, truncated = idx[:room], True
-        geoms = round_geoms(st.geoms[idx])
-        feats += [{"type": "Feature", "id": st.gid(i),
-                   "properties": {"s": st.rows[i]["survey_number"], "v": st.rows[i]["lgd_village_code"],
-                                  "rw": st.rw.flag(int(i))},
-                   "geometry": geom} for i, geom in zip(idx, geoms)]
-        if len(feats) >= limit:
+        if len(idx):
+            shapes = shapely.to_geojson(shapely.transform(st.geoms[idx], _round6))
+            val = st.rows.value if hasattr(st.rows, "value") else (lambda i, k: st.rows[i][k])
+            for i, shp in zip(idx.tolist(), shapes.tolist()):
+                parts.append(f'{{"type":"Feature","id":{st.gid(i)},"properties":{{"s":{_js(val(i, "survey_number"))},'
+                             f'"v":{_js(val(i, "lgd_village_code"))},"rw":{st.rw.flag(i)}}},"geometry":{shp}}}')
+            n += len(idx)
+        if n >= limit:
             break
-    return {"type": "FeatureCollection", "features": feats, "truncated": truncated}
+    return RawJSON(('{"type":"FeatureCollection","features":[' + ",".join(parts) + '],"truncated":'
+                    + ("true" if truncated else "false") + "}").encode())
 
 
 def parcel_at(lng: float, lat: float) -> dict | None:
@@ -218,6 +274,12 @@ def find(village: str, survey: str) -> dict | None:
     return None
 
 
+@lru_cache(maxsize=1)
+def outlines_body() -> bytes:
+    """District outlines (zoomed out, about 460 KB): the same for every request, so encoded once."""
+    return _encode(REG.outlines)
+
+
 def villages_geo(bbox: list[float], zoom: float) -> dict:
     if REG.mode == "statewide" and zoom < 9:
         return REG.outlines
@@ -238,12 +300,31 @@ def search_villages(text: str) -> list[dict]:
             for *_, p in top]
 
 
+def _encode(obj) -> bytes:
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+GZIP_MIN = 1024          # smaller answers are sent as they are
+GZIP_LEVEL = 5           # about 16% of the size for map JSON; higher levels cost time for little gain
+
+
+@lru_cache(maxsize=8)
+def _gzipped(body: bytes) -> bytes:
+    """gzip of a cached static body (roads, outlines), compressed once."""
+    return gzip.compress(body, GZIP_LEVEL)
+
+
 @lru_cache(maxsize=1)
 def roads_body() -> bytes:
     """The /api/roads response (about 4 MB), static for the life of the process, encoded once."""
-    return json.dumps({"highways": {"type": "FeatureCollection", "features": ROADS.highways},
-                       "corridors": ROADS.corridor_fc, "stats": ROADS.stats()},
-                      ensure_ascii=False, separators=(",", ":")).encode()
+    return _encode({"highways": {"type": "FeatureCollection", "features": ROADS.highways},
+                    "corridors": ROADS.corridor_fc, "stats": ROADS.stats()})
+
+
+# /api/roads is encoded once at start-up; after that only its bytes are needed, not the highway and corridor
+# shapes as Python lists (about 100 MB). The checks use ROADS.lines_m and the corridor buffers, which stay.
+roads_body()
+ROADS.highways, ROADS.corridor_fc = [], {"type": "FeatureCollection", "features": []}
 
 
 def meta() -> dict:
@@ -319,16 +400,37 @@ class H(SimpleHTTPRequestHandler):
         if "/api/" in str(args[0] if args else ""):
             super().log_message(fmt, *args)
 
-    def send_json(self, obj, code=200, cache=None, body=None):
+    def _accepts_gzip(self) -> bool:
+        return "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+
+    def _client_gone(self) -> bool:
+        """True when the browser has closed the connection (a cancelled request still waiting for a thread)."""
+        try:
+            readable, _, _ = select.select([self.connection], [], [], 0)
+            return bool(readable) and self.connection.recv(1, socket.MSG_PEEK) == b""
+        except (OSError, ValueError):
+            return True
+
+    def send_json(self, obj, code=200, cache=None, body=None, static=False):
+        """JSON answer, gzipped when the browser accepts it. static: body is a cached constant (gzip it once)."""
         if body is None:
-            body = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode()
+            body = obj if isinstance(obj, RawJSON) else _encode(obj)
+        zipped = len(body) >= GZIP_MIN and self._accepts_gzip()
+        if zipped:
+            body = _gzipped(body) if static else gzip.compress(body, GZIP_LEVEL)
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        if zipped:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Vary", "Accept-Encoding")
         if cache:
             self.send_header("Cache-Control", cache)
         self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.end_headers()
+            self.wfile.write(body)
+        except (ConnectionError, OSError):
+            self.close_connection = True                    # the browser left; nothing to report
 
     def _docs(self, method, body=None):
         """Forward /api/docs/... to the document fetcher; True if the path was handled."""
@@ -357,11 +459,21 @@ class H(SimpleHTTPRequestHandler):
             return
         u = urlparse(self.path)
         if u.path == "/api/roads":
-            return self.send_json(None, cache="public, max-age=3600", body=roads_body())
+            return self.send_json(None, cache="public, max-age=3600", body=roads_body(), static=True)
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        if u.path == "/api/villagegeo" and REG.mode == "statewide":
+            try:
+                _bbox(q)                                    # still reject a malformed view, as villages_geo does
+                if _number(q, "z", 12.0) < 9:
+                    return self.send_json(None, body=outlines_body(), static=True)
+            except (KeyError, ValueError) as e:
+                return self.send_json({"detail": bad_request_detail(e)}, 400)
         route = ROUTES.get(u.path)
         if route is None:
             return self._static()
-        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        if u.path in SKIP_IF_GONE and self._client_gone():
+            self.close_connection = True
+            return
         try:
             result = route(q)
         except (KeyError, ValueError) as e:
@@ -378,9 +490,25 @@ class H(SimpleHTTPRequestHandler):
         return super().do_GET()
 
 
+class PooledHTTPServer(ThreadingHTTPServer):
+    """Requests run on a fixed pool of WORKERS threads; ThreadingHTTPServer starts a new thread for every request,
+    without a limit, so a fast pan could pile up dozens of threads computing views nobody waits for."""
+
+    def __init__(self, address, handler, workers: int = WORKERS):
+        super().__init__(address, handler)
+        self.pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="http")
+
+    def process_request(self, request, client_address):
+        self.pool.submit(self.process_request_thread, request, client_address)
+
+    def server_close(self):
+        super().server_close()
+        self.pool.shutdown(wait=False, cancel_futures=True)
+
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))
     print(f"Document fetcher (EC/Patta): {fetcher_bridge.FETCHER_URL}  (set FETCHER_URL to change)")
     print(f"API on http://localhost:{port}  ·  React app: http://localhost:5173 (npm run dev in frontend/)"
           + ("" if os.path.isdir(DIST) else "  [frontend/dist not built]"))
-    ThreadingHTTPServer((os.environ.get("HOST", "127.0.0.1"), port), H).serve_forever()
+    PooledHTTPServer((os.environ.get("HOST", "127.0.0.1"), port), H).serve_forever()

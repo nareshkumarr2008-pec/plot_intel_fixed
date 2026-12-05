@@ -44,8 +44,24 @@ def read_file(value: str, cwd: str) -> str:
         return ""
 
 
+WIN_PATH = re.compile(r"(?<![\w/])([A-Za-z]):\\([^\s\"']*)")
+
+
+def _short_cluster(w: str, flags: dict):
+    """'-am' / '-amText' / '-sF' (short options run together) -> (flag, value in the same word or None)."""
+    if not w.startswith("-") or w.startswith("--") or len(w) < 3:
+        return None
+    for i, ch in enumerate(w[1:], 1):
+        if f"-{ch}" in flags:
+            return f"-{ch}", (w[i + 1:] or None)
+        if not ch.isalpha():
+            return None
+    return None
+
+
 def message_texts(command: str, flags: dict, cwd: str) -> list[str]:
-    """The texts given to the message flags (-m "a" -m "b", --message=a, -F file, -mText)."""
+    """The texts given to the message flags (-m "a" -m "b", --message=a, -F file, -mText, -am "a")."""
+    command = WIN_PATH.sub(lambda m: f"{m.group(1)}:/{m.group(2).replace(chr(92), '/')}", command)  # C:\x -> C:/x
     try:
         words = shlex.split(command, posix=True)
     except ValueError:
@@ -53,13 +69,15 @@ def message_texts(command: str, flags: dict, cwd: str) -> list[str]:
     out = []
     for i, w in enumerate(words):
         value, is_file = None, False
-        if w in flags and i + 1 < len(words):
-            value, is_file = words[i + 1], flags[w]
+        nxt = words[i + 1] if i + 1 < len(words) else None
+        if w in flags:
+            value, is_file = nxt, flags[w]
         elif "=" in w and w.split("=", 1)[0] in flags and w.startswith("--"):
             name, value = w.split("=", 1)
             is_file = flags[name]
-        elif w.startswith("-m") and len(w) > 2 and "-m" in flags and not w.startswith("--"):
-            value = w[2:]
+        elif cluster := _short_cluster(w, flags):
+            flag, inline = cluster
+            value, is_file = (inline if inline is not None else nxt), flags[flag]
         if value is not None:
             out.append(read_file(value, cwd) if is_file else value)
     return out

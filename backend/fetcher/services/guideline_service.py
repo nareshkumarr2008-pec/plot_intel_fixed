@@ -4,6 +4,7 @@ The "Survey Number" tab takes #districtList, #SROList, #villageList and #surveyN
 table headed "Guideline Value": [Sl, Survey/Sub-div, value (British units), value (metric),
 classification, effective from]. District, SRO and village are the Registration Department's names,
 from the EC step when it ran, else from the EC village index.
+The search runs with plain HTTP requests (guideline_http.py, cached); this browser flow is the fallback.
 """
 import difflib
 import os
@@ -13,14 +14,27 @@ from playwright.sync_api import TimeoutError as PWTimeout, sync_playwright
 
 from core.config import PLAYWRIGHT_HEADLESS
 from core.errors import FetchError
-from services import ec_service, eservices_shared
+from services import ec_service, eservices_shared, guideline_http
 
-GV_URL = f"{ec_service.TNREGINET_ORIGIN}/portal/webHP?requestType=ApplicationRH&actionVal=homePage&screenId=114&UserLocaleID=en"
-# Sale deed: stamp duty on the higher of sale price and guideline value.
-STAMP_DUTY_PCT = float(os.environ.get("STAMP_DUTY_PCT", "7"))
-# Published sources differ on the registration fee (2% since Dec 2023, or 4%); confirm on tnreginet.
-REG_FEE_PCT = float(os.environ.get("REG_FEE_PCT", "2"))
+GV_URL = f"{ec_service.TNREGINET_ORIGIN}/{guideline_http.HOME_PATH}"
+# Sale deed: stamp duty on the higher of sale price and guideline value. The registration fee was cut from 4% to 2%
+# in April 2023 (some websites still show 4%). These defaults must match frontend/src/tools/data/saleDeed.json
+# (checked by tests/test_shared_rates.py); set STAMP_DUTY_PCT / REG_FEE_PCT in .env to change both the land report
+# and the Tools calculator, which reads them from GET /api/guideline/rates.
+DEFAULT_STAMP_DUTY_PCT, DEFAULT_REG_FEE_PCT = 7.0, 2.0
+RATES_CHECKED = "November 2026"
+STAMP_DUTY_PCT = float(os.environ.get("STAMP_DUTY_PCT", DEFAULT_STAMP_DUTY_PCT))
+REG_FEE_PCT = float(os.environ.get("REG_FEE_PCT", DEFAULT_REG_FEE_PCT))
 SOURCE = "Registration Department – tnreginet.gov.in (Guideline Value)"
+RATES_SOURCE = "TNREGINET (tnreginet.gov.in) stamp duty and registration fee details"
+
+
+def rates() -> dict:
+    """The sale-deed rates this fetcher uses, for the Tools calculator."""
+    custom = (STAMP_DUTY_PCT, REG_FEE_PCT) != (DEFAULT_STAMP_DUTY_PCT, DEFAULT_REG_FEE_PCT)
+    return {"stamp_duty_pct": STAMP_DUTY_PCT, "reg_fee_pct": REG_FEE_PCT,
+            "checked": "set in the fetcher's settings" if custom else RATES_CHECKED,
+            "source": "STAMP_DUTY_PCT / REG_FEE_PCT" if custom else RATES_SOURCE}
 SUBMIT_RE = re.compile("Submit", re.I)
 HEADING_RE = re.compile("Guideline Value", re.I)
 
@@ -73,12 +87,47 @@ def _read_rows(table) -> list[dict]:
     return rows
 
 
+def _answer(payload: dict, survey: str, got, head, rows, via: str, cached: bool = False) -> dict:
+    """the reply for a search that found `rows` (possibly none) in place `got` (district, SRO, village)"""
+    place = {"reg_district": got[0], "sro": got[1], "reg_village": got[2]}
+    common = {"place": place, "via": via, "cached": cached}
+    if not rows:
+        return {"status": "none", "message": f"tnreginet.gov.in lists no guideline value for survey {survey} in {got[2]}.",
+                **common}
+    sub = str(payload.get("sub_division") or "").strip().upper()
+    wanted = (f"{survey.upper()}/{sub}", f"{survey.upper()}-{sub}")
+    exact = [r for r in rows if sub and sub != "-" and _norm(r["survey"]) in wanted]
+    same = [r for r in rows if _norm(r["survey"]).split("/")[0].split("-")[0] == survey.upper()]
+    best = (exact or same or rows)[:1]
+    print(f"[guideline] {len(rows)} row(s) via {via}{' (cached)' if cached else ''}; "
+          f"picked {best[0]['survey'] if best else '-'}", flush=True)
+    return {"status": "success", "rows": rows[:40], "best": best[0] if best else None,
+            "exact_subdiv": bool(exact), "header": head, **common,
+            "stamp_duty_pct": STAMP_DUTY_PCT, "reg_fee_pct": REG_FEE_PCT, "source": SOURCE}
+
+
 def lookup(payload: dict) -> dict:
+    """Plain HTTP first (about 2 s, cached); the browser only if that fails for a reason other than the input, or for
+    a survey number that is not all digits (the HTTP search takes digits only). GUIDELINE_MODE=http or browser forces
+    one way."""
     survey = str(payload.get("survey_no") or "").strip()
     if not survey:
         raise FetchError("survey_no is required", 400)
     reg_district, sro, reg_village = _place(payload)
     print(f"[guideline] {reg_district} / {sro} / {reg_village} survey {survey!r}", flush=True)
+    mode = os.environ.get("GUIDELINE_MODE", "auto").strip().lower()
+    if mode != "browser" and (mode == "http" or guideline_http.SURVEY_RE.match(survey)):
+        try:
+            r = guideline_http.search(ec_service.TNREGINET_ORIGIN, reg_district, sro, reg_village, survey)
+            return _answer(payload, survey, r["place"], r["header"], r["rows"], "http", r["cached"])
+        except FetchError as e:
+            if mode == "http" or e.status_code == 400:   # a name or survey the portal does not have: a browser won't help
+                raise
+            print(f"[guideline] plain HTTP failed ({e}); trying the browser", flush=True)
+    return _lookup_browser(payload, survey, reg_district, sro, reg_village)
+
+
+def _lookup_browser(payload: dict, survey: str, reg_district: str, sro: str, reg_village: str) -> dict:
     with sync_playwright() as pw:
         browser = eservices_shared.launch_browser(pw, PLAYWRIGHT_HEADLESS)
         try:
@@ -103,21 +152,9 @@ def lookup(payload: dict) -> dict:
             try:
                 table.wait_for(state="visible", timeout=20000)
             except PWTimeout:
-                return {"status": "none", "message": f"tnreginet.gov.in lists no guideline value for survey {survey} "
-                                                     f"in {got[2]}.",
-                        "place": dict(zip(("reg_district", "sro", "reg_village"), got))}
+                return _answer(payload, survey, got, [], [], "browser")
             head = [c.strip() for c in table.locator("thead th, tr:first-child th").all_inner_texts()]
             rows = _read_rows(table)
         finally:
             browser.close()
-    sub = str(payload.get("sub_division") or "").strip().upper()
-    wanted = (f"{survey.upper()}/{sub}", f"{survey.upper()}-{sub}")
-    exact = [r for r in rows if sub and sub != "-" and _norm(r["survey"]) in wanted]
-    same = [r for r in rows if _norm(r["survey"]).split("/")[0].split("-")[0] == survey.upper()]
-    best = (exact or same or rows)[:1]
-    print(f"[guideline] {len(rows)} row(s); picked {best[0]['survey'] if best else '-'}", flush=True)
-    return {"status": "success" if rows else "none", "rows": rows[:40], "best": best[0] if best else None,
-            "exact_subdiv": bool(exact), "header": head,
-            "place": {"reg_district": got[0], "sro": got[1], "reg_village": got[2]},
-            "stamp_duty_pct": STAMP_DUTY_PCT, "reg_fee_pct": REG_FEE_PCT,
-            "source": SOURCE}
+    return _answer(payload, survey, got, head, rows, "browser")
