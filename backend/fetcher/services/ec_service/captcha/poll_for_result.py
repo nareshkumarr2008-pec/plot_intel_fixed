@@ -1,3 +1,4 @@
+import re
 import time
 
 from ..result.page_answer import _page_answer
@@ -34,6 +35,10 @@ def _poll_for_result(page, state: dict, alerts: list, on_dialog, before_lines: s
             break
         popups = page.evaluate(_POPUP_TEXT_JS)
         too_many = [t for t in alerts + popups if _TOO_MANY_RE.search(t)]
+        if not too_many:
+            m = _TOO_MANY_RE.search(body)
+            if m:
+                too_many = [re.sub(r"\s+", " ", m.group(0)).strip()]
         if too_many:
             return _too_many_response(page, on_dialog, too_many[0]), found, messages
         avail = _read_availability_popup(page, body)

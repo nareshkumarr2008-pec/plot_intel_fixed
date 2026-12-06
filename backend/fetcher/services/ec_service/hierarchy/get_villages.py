@@ -7,6 +7,7 @@ from core.errors import FetchError
 from services.eservices_shared.options import _options
 
 from ..form.wait_for_cascade import _wait_for_cascade
+from ..form.wait_not_busy import _wait_not_busy
 from ..portal.open_portal import _open_portal
 from ..portal_selectors import (
     DISTRICT_SELECT, EC_LINK_TEXT, SRO_SELECT, VILLAGE_SELECT, ZONE_SELECT,
@@ -14,10 +15,22 @@ from ..portal_selectors import (
 from .village_cache_path import _village_cache_path
 
 
-def _select_and_wait(page, parent, child, value: str) -> None:
+def _select_and_wait(page, parent, child, value: str, child_value: str | None = None) -> None:
     prev = child.locator("option").count()
+    _wait_not_busy(page)
+    parent.locator(f'option[value="{value}"]').wait_for(state="attached", timeout=25000)
     parent.select_option(value)
+    if child_value:
+        try:
+            child.locator(f'option[value="{child_value}"]').wait_for(state="attached", timeout=25000)
+            return
+        except PlaywrightTimeoutError:
+            # TNREGINET occasionally misses onchange if fired while initializing; re-trigger once.
+            parent.dispatch_event("change")
+            child.locator(f'option[value="{child_value}"]').wait_for(state="attached", timeout=15000)
+            return
     _wait_for_cascade(page, child, prev)
+    _wait_not_busy(page)
 
 
 def _read_villages(page, zone_value: str, district_value: str, sro_value: str) -> list[dict]:
@@ -28,8 +41,9 @@ def _read_villages(page, zone_value: str, district_value: str, sro_value: str) -
         pass
     page.locator("a").filter(has_text=EC_LINK_TEXT).click()
     zone, district, sro, village = (page.locator(s) for s in (ZONE_SELECT, DISTRICT_SELECT, SRO_SELECT, VILLAGE_SELECT))
-    _select_and_wait(page, zone, district, zone_value)
-    _select_and_wait(page, district, sro, district_value)
+    zone.wait_for(state="visible", timeout=20000)
+    _select_and_wait(page, zone, district, zone_value, district_value)
+    _select_and_wait(page, district, sro, district_value, sro_value)
     _select_and_wait(page, sro, village, sro_value)
     return [{"value": v, "label": t} for v, t in _options(village) if v and "select" not in t.lower()]
 

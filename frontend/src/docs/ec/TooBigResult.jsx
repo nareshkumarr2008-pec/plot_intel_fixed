@@ -1,19 +1,32 @@
 // TNREGINET shows at most 200 entries: the options to get the EC anyway.
 import { lastYearsFrom } from "../ecLogic.js";
 
-export default function TooBigResult({ result, setFrom, st, goUpload }) {
+export default function TooBigResult({ result, setFrom, withoutParents, st, goUpload }) {
   return (
     <>
       <div className="loanbox">
         <b>This EC is too big to show on screen</b>
         <div className="m">
-          TNREGINET says: “{result.message}”. Survey {result.survey} has more than 200 registered entries in this
-          period, so the site only sends the PDF by email.
+          TNREGINET says: “{result.message}”. Survey {result.survey}
+          {result.subdiv ? `/${result.subdiv}` : ""} has more than 200 registered entries in this period, so the site
+          only sends the PDF by email.
         </div>
       </div>
       <div className="rprun">
         <b>Ways to get it</b>
         <ol style={{ margin: "6px 0 0 18px" }}>
+          {result.parents?.length > 0 && withoutParents && (
+            <li>
+              <b>
+                Search only {result.survey}
+                {result.subdiv ? `/${result.subdiv}` : ""}
+              </b>{" "}
+              (skip parent survey {result.parents.join(", ")}).{" "}
+              <button type="button" className="linkbtn" id="eNoParents" onClick={withoutParents}>
+                Exclude parent surveys
+              </button>
+            </li>
+          )}
           {result.subMissing && (
             <li>
               <b>Add the sub-division</b> (from the Patta or FMB) and search again. This usually brings it under 200.

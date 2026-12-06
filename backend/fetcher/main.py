@@ -3,10 +3,12 @@
 Drives Chromium (Playwright) on the government portals; the person types each OTP or captcha.
 """
 import asyncio
+import threading
 
 from fastapi import FastAPI
 
 from core import session_store
+from services.ec_service.hierarchy.build_village_index import _build_village_index
 from routes.ec_routes import router as ec_router
 from routes.fmb_routes import router as fmb_router
 from routes.view_patta_routes import router as view_patta_router
@@ -25,6 +27,7 @@ app = FastAPI(title="PlotChoice Document Fetcher", version="1.0.0")
 @app.on_event("startup")
 async def _start_session_reaper():
     session_store.start_reaper()
+    threading.Thread(target=_build_village_index, daemon=True).start()
 
 
 @app.on_event("startup")
