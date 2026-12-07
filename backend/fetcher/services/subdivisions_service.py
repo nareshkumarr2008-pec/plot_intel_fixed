@@ -1,6 +1,6 @@
 """Sub-divisions eservices.tn.gov.in lists today for a survey number (no captcha, no OTP).
 
-The map's survey polygons are a 2023-24 TNGIS snapshot; this tells the person whether a newer
+The map's survey polygons are a TNGIS snapshot of about Dec 2024; this tells the person whether a newer
 sub-division (e.g. 148/1A2) exists on the revenue records now. Answers are cached so a repeat
 search costs no portal requests, and after an HTTP 429 the portal is left alone for a while.
 """

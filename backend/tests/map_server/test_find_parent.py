@@ -1,4 +1,4 @@
-"""/api/find: exact survey first, else the nearest parent survey in the 2023-24 snapshot."""
+"""/api/find: exact survey first, else the nearest parent survey in the Dec 2024 snapshot."""
 import _targets
 import pytest
 

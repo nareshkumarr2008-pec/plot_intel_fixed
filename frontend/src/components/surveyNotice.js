@@ -1,6 +1,6 @@
 // Wording and the live eservices check shown when the search found only a parent survey
 // (the survey asked for is newer than the map snapshot).
-import { SNAPSHOT_YEARS } from "../lib/dataSource.js";
+import { SNAPSHOT_DATE } from "../lib/dataSource.js";
 import { fmtWhen } from "../lib/format.js";
 
 const alnum = (s) => String(s || "").toUpperCase().replace(/[^0-9A-Z]/g, "");
@@ -12,7 +12,7 @@ export function splitSurvey(survey) {
 }
 
 export const parentNotice = (p) =>
-  `Survey ${p.requested} is not in the map data (TNGIS, ${SNAPSHOT_YEARS}). ` +
+  `Survey ${p.requested} is not in the map data (TNGIS, ${SNAPSHOT_DATE}). ` +
   `Showing parent survey ${p.shown}. Records are fetched for ${p.requested}; the FMB sketch gives its current boundary.`;
 
 /**

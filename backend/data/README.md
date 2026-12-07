@@ -20,6 +20,16 @@ Re-running is safe: steps whose output exists are skipped (`--force` rebuilds).
 | `tasmac_shops.json` | `tools/build_tasmac.py` (opt-in: `build_all.py --tasmac`) | TASMAC portal; read the terms in `docs/tasmac_findings.md` first | ~2 min |
 | `road_notifications.json` | **by hand**, one gazette at a time: `tools/extract_gazette.py` (AI key) | gazette PDF | kept in git |
 
+Survey plots (`districts/*/parcels.parquet`, `parcels.parquet`)
+- Source: `TNGIS_TN_Cadastrals.parquet` (740,348,533 bytes), release `tamil-nadu` of ramSeraph/indian_cadastrals,
+  scraped from TNGIS (tngis.tn.gov.in). Downloaded to `backend/downloads/` by `tools/add_district.py`.
+- Age: about Dec 2024. The oldest TNGIS file in the release is dated 2024-12-30; the parquet was re-uploaded
+  2026-03-09 (re-scrape or format conversion is not stated). Sub-divisions made after that are not drawn.
+- Licence: CC0 1.0, credit DataMeet and TNGIS. Listed by the publisher as "not-so-open" (scraped).
+- Columns kept: LGD and TN revenue district/taluk/village codes, `survey_number`, `sub_division`, `is_fmb`, `geometry`.
+- Check for a newer upload: `curl -s https://api.github.com/repos/ramSeraph/indian_cadastrals/releases/tags/tamil-nadu`
+  and compare the parquet's size and `updated_at` with the local file.
+
 Notes
 - The sources are third-party and change over time: a rebuild next year can differ from today's data
   (the API snapshot tests in `tests/baseline/` describe one specific build).
