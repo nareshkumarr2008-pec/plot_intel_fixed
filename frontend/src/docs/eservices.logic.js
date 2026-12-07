@@ -43,9 +43,9 @@ export function tslrBody(p, v) {
   };
 }
 
-/** "Survey 374 has sub-divisions on eservices: 1, 2, 3. Enter one…" -> ["1","2","3"] ([] when the message is another error) */
+/** "Survey 374 has sub-divisions on eservices.tn.gov.in: 1, 2, 3. Enter one…" -> ["1","2","3"] ([] when another error) */
 export function parseSubdivs(msg) {
-  const m = String(msg).match(/sub-divisions on eservices:\s*([^.]+)\.|Listed:\s*([^.]+)/i);
+  const m = String(msg).match(/sub-divisions on eservices(?:\.tn\.gov\.in)?:\s*([^.]+)\.|Listed:\s*([^.]+)/i);
   if (!m) return [];
   return (m[1] || m[2])
     .split(",")

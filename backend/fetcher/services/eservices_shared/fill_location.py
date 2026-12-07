@@ -11,7 +11,7 @@ _PICKS = ((DISTRICT_SELECT, "district_code", "district", "district"),
 def fill_location(page, payload: dict) -> None:
     """Pick district, taluk and village on the form, by the map's revenue code, else by name."""
     for sel, code_key, label_key, what in _PICKS:
-        loc = page.locator(sel)
+        loc = page.locator(sel).first
         wait_for_options(page, loc, what)
         choose_option(loc, str(payload.get(code_key) or ""), payload.get(label_key) or "", what)
         print(f"[eservices] {what}: picked {loc.input_value()!r} for "

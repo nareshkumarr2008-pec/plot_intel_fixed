@@ -1,17 +1,17 @@
-// One button per sub-division eservices lists for the survey.
+// Crisp sub-division selector shown when a survey has multiple sub-divisions on eservices.
 export default function SubdivPicker({ survey, list, onPick }) {
   return (
-    <>
-      <span className="derr">
-        Survey {survey} has {list.length} sub-divisions on eservices. Choose the one for this plot.
-      </span>
-      <div className="drow" style={{ flexWrap: "wrap", gap: "6px", marginTop: "6px" }}>
+    <div className="subpick-box">
+      <div className="subpick-hd">
+        <b>Sub-division required</b> — Survey {survey} has {list.length} sub-divisions on eservices.tn.gov.in. Pick one to continue:
+      </div>
+      <div className="subpick-list">
         {list.map((v) => (
-          <button type="button" key={v} className="dbtn link xsubpick" data-v={v} onClick={() => onPick(v)}>
+          <button type="button" key={v} className="subpick-btn xsubpick" data-v={v} onClick={() => onPick(v)}>
             {v}
           </button>
         ))}
       </div>
-    </>
+    </div>
   );
 }

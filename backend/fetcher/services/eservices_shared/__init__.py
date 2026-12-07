@@ -21,6 +21,7 @@ from .fill_location import fill_location
 from .choose_option import choose_option
 from .get_villages import get_villages
 from .form_session import confirm_otp, dialog_recorder, open_eservices_form, request_otp
+from .swal import read_and_dismiss_swal
 
 __all__ = [
     "DATA_DIR", "DEBUG_DIR", "DIRECT_AJAX", "DISTRICT_SELECT", "ESERVICES_URL", "FORM_TIMEOUT_MS",
@@ -29,4 +30,5 @@ __all__ = [
     "get_hierarchy", "_options", "wait_for_options", "_name_key", "CHANNEL", "launch_browser",
     "OTP_LIMIT_RE", "OTP_OK_RE", "TIMER_RE", "send_otp", "fill_survey_and_subdivision", "fill_location",
     "choose_option", "get_villages", "confirm_otp", "dialog_recorder", "open_eservices_form", "request_otp",
+    "read_and_dismiss_swal",
 ]

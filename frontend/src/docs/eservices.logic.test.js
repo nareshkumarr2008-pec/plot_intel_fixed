@@ -91,6 +91,11 @@ describe("tslrBody", () => {
 describe("parseSubdivs", () => {
   it("reads the sub-division list", () => {
     expect(parseSubdivs("Survey 374 has sub-divisions on eservices: 1, 2, 3. Enter one.")).toEqual(["1", "2", "3"]);
+    expect(parseSubdivs("Survey 85 has sub-divisions on eservices.tn.gov.in: 1A1, 1A2, 1B. Enter one in Sub-div and try again.")).toEqual([
+      "1A1",
+      "1A2",
+      "1B",
+    ]);
     expect(parseSubdivs("No match. Listed: A, B.")).toEqual(["A", "B"]);
   });
   it("other errors -> []", () => {

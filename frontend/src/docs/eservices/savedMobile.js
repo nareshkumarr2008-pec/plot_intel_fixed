@@ -1,17 +1,18 @@
-// The mobile number of the last OTP request, remembered in this browser ("" when storage is off).
+// Mobile number is intentionally not persisted across dialog sessions; clear any legacy entry.
 const KEY = "lv_mobile";
 
 export const readMobile = () => {
   try {
-    return localStorage.getItem(KEY) || "";
+    localStorage.removeItem(KEY);
   } catch {
-    return "";
+    /* storage is off */
   }
+  return "";
 };
 
-export const saveMobile = (m) => {
+export const saveMobile = () => {
   try {
-    localStorage.setItem(KEY, m);
+    localStorage.removeItem(KEY);
   } catch {
     /* storage is off */
   }

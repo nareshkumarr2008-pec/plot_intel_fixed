@@ -3,7 +3,7 @@ import json
 
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
 
-from core.config import ESERVICES_IGNORE_TLS, PLAYWRIGHT_HEADLESS
+from core.config import BROWSER_UA, ESERVICES_IGNORE_TLS, PLAYWRIGHT_HEADLESS
 from core.errors import FetchError
 
 from .be_gentle import be_gentle
@@ -20,7 +20,7 @@ def _read_villages(context, link_text: str, district: tuple[str, str], taluk: tu
     page = context.new_page()
     page.goto(ESERVICES_URL, timeout=60000)
     form = open_form(context, page, link_text, allow_frame=True)
-    district_select, taluk_select, village_select = (form.locator(s) for s in
+    district_select, taluk_select, village_select = (form.locator(s).first for s in
                                                      (DISTRICT_SELECT, TALUK_SELECT, VILLAGE_SELECT))
     wait_for_options(form, district_select, "district")
     choose_option(district_select, *district, "District")
@@ -39,7 +39,7 @@ def _get_villages_browser(link_text: str, district_value: str, taluk_value: str,
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=PLAYWRIGHT_HEADLESS)
             try:
-                context = browser.new_context(ignore_https_errors=ESERVICES_IGNORE_TLS)
+                context = browser.new_context(ignore_https_errors=ESERVICES_IGNORE_TLS, user_agent=BROWSER_UA)
                 be_gentle(context)
                 try:
                     villages = _read_villages(context, link_text, district, taluk)

@@ -6,6 +6,7 @@ export default function MobileRow({ value, onChange, onEnter }) {
         Mobile number for the OTP
         <input
           id="xM"
+          autoComplete="off"
           inputMode="numeric"
           maxLength={10}
           placeholder="10 digits"

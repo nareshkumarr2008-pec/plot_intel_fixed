@@ -2,6 +2,29 @@
   height: 48px;
   border: 1px solid var(--line);
 }
+.dbtn.ghost {
+  background: var(--paper);
+  border-color: var(--line);
+  color: var(--ink);
+}
+.dbtn.ghost:hover:not(:disabled) {
+  border-color: var(--blue-text);
+  background: var(--tint);
+  color: var(--blue-text);
+}
+.subpick-box {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--blue);
+  background: var(--surface);
+}
+.subpick-hd {
+  font-size: 12px;
+  color: var(--ink);
+  margin-bottom: 8px;
+  line-height: 1.45;
+}
 .ecmode {
   display: flex;
   align-items: center;
@@ -55,12 +78,14 @@
   color: var(--muted);
   margin-bottom: 6px;
 }
-.ec-alts-list {
+.ec-alts-list,
+.subpick-list {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
-.ec-alt-btn {
+.ec-alt-btn,
+.subpick-btn {
   padding: 5px 10px;
   border: 1px solid var(--line);
   border-radius: 3px;
@@ -70,7 +95,8 @@
   text-align: left;
   cursor: pointer;
 }
-.ec-alt-btn:hover {
+.ec-alt-btn:hover,
+.subpick-btn:hover {
   border-color: var(--blue-text);
   background: var(--tint);
   color: var(--blue-text);
