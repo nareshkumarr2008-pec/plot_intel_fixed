@@ -4,7 +4,7 @@ PlotChoice shows Tamil Nadu survey plots on a map. For any plot it can fetch or 
 
 > **Windows:** follow sections 1–7. **Mac:** see [section 8 – macOS steps](#8-macos-steps) (same app, `.sh` scripts instead of `.bat`).
 
-> **Demo / prototype.** Boundaries come from a 2023–24 TNGIS snapshot and highway lines from public map data, so treat them as a guide, not legal proof. EC, Patta and FMB are fetched live from the government websites.
+> **Demo / prototype.** Boundaries come from a TNGIS cadastral snapshot (about Dec 2024, via DataMeet / ramSeraph indian_cadastrals) and highway lines from public map data, so treat them as a guide, not legal proof. EC, Patta and FMB are fetched live from the government websites.
 
 > **New layout: frontend + backend.** The app is now two parts:
 >
@@ -436,13 +436,15 @@ gl-viewer\
 
 | Data                             | Source                                                            | Freshness                            |
 | -------------------------------- | ----------------------------------------------------------------- | ------------------------------------ |
-| Plot boundaries, survey numbers  | TNGIS cadastral snapshot (GitHub: ramSeraph/indian_cadastrals)    | 2023–24 copy                         |
+| Plot boundaries, survey numbers  | TNGIS cadastral snapshot (GitHub: ramSeraph/indian_cadastrals)    | About Dec 2024 (see note below)      |
 | Village / taluk / district names | LGD directory (GitHub: planemad/india-local-government-directory) | A few years old                      |
 | National highway lines           | GitHub: datta07/INDIAN-SHAPEFILES                                 | Several years old; modelled corridor |
 | EC                               | tnreginet.gov.in                                                  | Live                                 |
 | Patta, FMB                       | eservices.tn.gov.in                                               | Live                                 |
 | TASMAC shop positions, status    | TASMAC consumer portal API; TASMAC Ledger (Reclaim Chennai)       | When you build it (see below)        |
 | Uploaded EC / Patta              | Your file                                                         | As current as the document           |
+
+**Survey plots in detail.** File `TNGIS_TN_Cadastrals.parquet` (740,348,533 bytes) from the `tamil-nadu` release of [ramSeraph/indian_cadastrals](https://github.com/ramSeraph/indian_cadastrals/releases/tag/tamil-nadu). The data was scraped from TNGIS (tngis.tn.gov.in); the oldest TNGIS file in the release is dated 2024-12-30 and the parquet was re-uploaded on 2026-03-09 (the release does not say whether that was a re-scrape or a format conversion). Licence: CC0 1.0, but credit **DataMeet** and the original source **TNGIS**. The publisher files it under "not-so-open" (scraped, not officially released), so check the terms before commercial use. Known data issues: [DataNotes.md](https://github.com/ramSeraph/indian_cadastrals/blob/main/DataNotes.md). Check for a newer upload with `curl -s https://api.github.com/repos/ramSeraph/indian_cadastrals/releases/tags/tamil-nadu` and compare the asset size with `backend/downloads/TNGIS_TN_Cadastrals.parquet`.
 
 ### TASMAC shop distance
 

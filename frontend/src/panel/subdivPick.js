@@ -1,5 +1,5 @@
 // The sub-division the records (Patta, FMB, A-Register, EC, guideline value) are fetched for, when it differs
-// from the 2023-24 map snapshot: picked from the list eservices gives today, or typed in by the person.
+// from the Dec 2024 map snapshot: picked from the list eservices gives today, or typed in by the person.
 import { sourceLine } from "../components/surveyNotice.js";
 import { sameSub } from "../lib/subdiv.js";
 

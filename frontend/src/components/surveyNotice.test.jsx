@@ -13,7 +13,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("parent survey wording", () => {
   it("names the survey asked for, the snapshot and the parent shown", () => {
     expect(parentNotice(parcel)).toBe(
-      "Survey 148/1A2 is not in the map data (TNGIS, 2023–24). Showing parent survey 148/1. " +
+      "Survey 148/1A2 is not in the map data (TNGIS, Dec 2024). Showing parent survey 148/1. " +
         "Records are fetched for 148/1A2; the FMB sketch gives its current boundary.",
     );
   });

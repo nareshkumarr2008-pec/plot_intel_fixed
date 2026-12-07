@@ -83,7 +83,7 @@ describe("<SubdivPicker>", () => {
     expect(subFor(plot)).toBe("2B");
     expect(screen.getByRole("button", { name: "369/2B" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText(/369\/2B is listed on eservices today/).className).toContain("ok");
-    expect(screen.getByText(/The map shows 369\/2 from the 2023–24 snapshot/)).toBeTruthy();
+    expect(screen.getByText(/The map shows 369\/2 from the Dec 2024 snapshot/)).toBeTruthy();
   });
 
   it("takes a sub-division typed in by hand and can go back to the map value", () => {

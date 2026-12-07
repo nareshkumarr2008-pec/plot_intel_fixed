@@ -16,7 +16,7 @@ const RECORDS = {
   guideline: { name: "Guideline value", at: (p, f) => f.guideline?.when || f.tngis?.when },
   tngis: { name: "TNGIS GI Viewer", at: (p, f) => f.tngis?.when },
   ecourts: { name: "eCourts searches", at: (p, f) => f.ecourts?.fetchedAt },
-  map: { name: "Map layers (TNGIS 2023–24 snapshot)", at: (p, f, now) => now.toISOString() },
+  map: { name: "Map layers (TNGIS Dec 2024 snapshot)", at: (p, f, now) => now.toISOString() },
   flood: { name: "Flood hazard map", at: (p) => p.flood?.fetched_at || p.flood?.dataset_date },
   osm: {
     name: "OpenStreetMap zones",

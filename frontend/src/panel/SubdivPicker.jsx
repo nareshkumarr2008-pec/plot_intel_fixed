@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useFacts } from "../store/useStore.js";
 import { checkEservices } from "../components/surveyNotice.js";
-import { SNAPSHOT_YEARS } from "../lib/dataSource.js";
+import { SNAPSHOT_DATE } from "../lib/dataSource.js";
 import { forgetSub, rememberSub, sameSub } from "../lib/subdiv.js";
 import { ENTRY_HINT, isSub, normaliseSub, pickerNote } from "./subdivPick.js";
 
@@ -53,7 +53,7 @@ export default function SubdivPicker({ p }) {
       )}
       <p className="sd-help">
         Patta, FMB, A-Register, EC and guideline value are fetched for this number.
-        {changed ? ` The map shows ${p.survey_no}${p.subdiv ? "/" + p.subdiv : ""} from the ${SNAPSHOT_YEARS} snapshot.` : ""}
+        {changed ? ` The map shows ${p.survey_no}${p.subdiv ? "/" + p.subdiv : ""} from the ${SNAPSHOT_DATE} snapshot.` : ""}
       </p>
       <div className="sd-list" aria-live="polite">
         {!listed.length && (

@@ -12,8 +12,8 @@
 import { getJSON, enc } from "./api.js";
 
 /** Survey polygons come from one TNGIS snapshot; newer sub-divisions are not drawn. */
-export const SNAPSHOT_YEARS = "2023–24";
-export const SURVEY_ATTRIBUTION = `Survey boundaries: TNGIS (Survey and Settlement Department), ${SNAPSHOT_YEARS} snapshot. Indicative only, not for legal or survey use.`;
+export const SNAPSHOT_DATE = "Dec 2024";
+export const SURVEY_ATTRIBUTION = `Survey boundaries: TNGIS (Survey and Settlement Department), ${SNAPSHOT_DATE} snapshot via DataMeet. Indicative only, not for legal or survey use.`;
 
 const box = (b, d = 6) => b.map((x) => x.toFixed(d)).join(",");
 

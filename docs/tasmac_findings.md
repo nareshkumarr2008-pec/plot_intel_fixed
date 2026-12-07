@@ -104,7 +104,7 @@ Every shop gets a grade. **ok** means no warning. **check** means at least one w
 - The trading flag comes from the Ledger, which infers it from TASMAC's live stock feed. It can be wrong or late. 80 shops have no status and are not counted as operating.
 - 92 entries in TASMAC's register have no district and appear in neither the district lists nor the Ledger, so they have no position. Inferred: retired or unassigned numbers. The register gives no status for them.
 - Shops that opened, closed or moved after 2026-11-08 are not reflected until the file is rebuilt.
-- The plot boundary is the TNGIS snapshot (2023-24 copy). A boundary can be off by a few metres, which matters only for shops very close to a plot.
+- The plot boundary is the TNGIS snapshot (about Dec 2024). A boundary can be off by a few metres, which matters only for shops very close to a plot.
 - Only the three loaded districts have cadastral data, so only they got the taluk and address checks. Other districts keep the checks that need no outside data.
 - The report is not legal advice and says so. TASMAC siting rules (distance from schools, places of worship and the like) are not checked here.
 

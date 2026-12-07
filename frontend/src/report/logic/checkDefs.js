@@ -266,7 +266,7 @@ const boundary = {
   id: "boundary",
   label: "Boundary on the cadastral map",
   record: "map",
-  source: "TNGIS cadastral map (2023–24 snapshot)",
+  source: "TNGIS cadastral map (Dec 2024 snapshot)",
   resolve(p) {
     return p.geometry
       ? { status: CLEAR, finding: "Boundary found on the TNGIS cadastral map", badge: "TNGIS" }
