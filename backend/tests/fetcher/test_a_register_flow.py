@@ -12,6 +12,7 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 
 from core.errors import FetchError  # noqa: E402
 from services import a_register_service as a_register  # noqa: E402
+from services.eservices_shared.open_form import check_portal_maintenance  # noqa: E402
 
 shared = _targets.load("eservices_shared")
 
@@ -35,9 +36,28 @@ class ARegisterFlowTests(unittest.TestCase):
             "<p>The website is expected to be back online by 10-12-2026 20:00 Hrs IST.</p>"
         )
         with self.assertRaises(FetchError) as cm:
-            shared.form_session.check_portal_maintenance(page)
+            check_portal_maintenance(page)
         self.assertEqual(cm.exception.status_code, 503)
         self.assertIn("10-12-2026 20:00 Hrs IST", str(cm.exception))
+        ctx.close()
+
+    def test_meta_refresh_redirect_to_maintenance_fails_immediately_without_timeout(self):
+        ctx = self.browser.new_context()
+        page = ctx.new_page()
+        page.set_content(
+            """
+            <h3>Redirecting, please wait</h3>
+            <script>
+              setTimeout(() => {
+                document.body.innerHTML = '<div>Website Under Emergency Maintenance. The website is expected to be back online by 10-12-2026 20:00 Hrs IST.</div>';
+              }, 300);
+            </script>
+            """
+        )
+        with self.assertRaises(FetchError) as cm:
+            shared.open_form(ctx, page, "View A-Register Extract")
+        self.assertEqual(cm.exception.status_code, 503)
+        self.assertIn("emergency maintenance", str(cm.exception).lower())
         ctx.close()
 
     def test_open_form_uses_openMenu_even_with_language_modal(self):

@@ -10,6 +10,30 @@ from .constants import DISTRICT_SELECT, FORM_TIMEOUT_MS, MENU_IDS
 from .save_debug import save_debug
 from .swal import read_and_dismiss_swal
 
+MAINT_RE = re.compile(r"under\s+emergency\s+maintenance|website\s+under\s+maintenance|temporarily\s+unavailable\s+due\s+to", re.I)
+BACK_ONLINE_RE = re.compile(r"expected\s+to\s+be\s+back\s+online\s+by\s+([^.\n<]+)", re.I)
+
+
+def check_portal_maintenance(page) -> None:
+    """Fail immediately with HTTP 503 when eservices.tn.gov.in serves its maintenance notice."""
+    texts = []
+    for target in [page, *list(getattr(page, "frames", []) or [])]:
+        try:
+            t = (target.locator("body").inner_text(timeout=1500) or "").strip()
+            if t:
+                texts.append(t)
+        except Exception:
+            pass
+    text = "\n".join(texts)
+    if not text or not MAINT_RE.search(text):
+        return
+    m = BACK_ONLINE_RE.search(text)
+    back = f" (expected back by {m.group(1).strip()})" if m else ""
+    raise FetchError(
+        f"eservices.tn.gov.in is temporarily unavailable due to emergency maintenance{back}. Try again later.",
+        503,
+    )
+
 
 def _dismiss_lang_modal(page) -> None:
     """Select English and close the CitizenServices welcome modal if visible."""
@@ -32,7 +56,17 @@ def _open_new_portal_menu(page, menu_id: int) -> None:
     """Dismiss the CitizenServices language modal and invoke openMenu(id) until #districtCode attaches."""
     if page.locator(DISTRICT_SELECT).first.count():
         return
-    page.wait_for_function("() => typeof openMenu === 'function'", timeout=FORM_TIMEOUT_MS)
+    deadline = time.time() + FORM_TIMEOUT_MS / 1000
+    while True:
+        check_portal_maintenance(page)
+        try:
+            if page.evaluate("() => typeof openMenu === 'function'"):
+                break
+        except Exception:
+            pass
+        if time.time() >= deadline:
+            raise PlaywrightTimeoutError("Timed out waiting for openMenu")
+        time.sleep(0.4)
     _dismiss_lang_modal(page)
     page.evaluate(f"openMenu({menu_id})")
     deadline = time.time() + FORM_TIMEOUT_MS / 1000
@@ -68,6 +102,7 @@ def _find_entry(page, link_text: str):
 
 def open_form(context, page, link_text: str, allow_frame: bool = False):
     """Open an eservices entry (new CitizenServices menu API or legacy link) and return the form page/frame."""
+    check_portal_maintenance(page)
     menu_id = MENU_IDS.get(link_text)
     try:
         has_open_menu = bool(page.evaluate("() => typeof openMenu === 'function'"))
@@ -81,6 +116,7 @@ def open_form(context, page, link_text: str, allow_frame: bool = False):
         except FetchError:
             raise
         except PlaywrightTimeoutError:
+            check_portal_maintenance(page)
             debug_path = save_debug(context.pages, "eservices_noform")
             print(f"[open_form] Form did not open for {link_text!r} ({menu_id}); debug={debug_path}")
             raise FetchError(
@@ -92,6 +128,7 @@ def open_form(context, page, link_text: str, allow_frame: bool = False):
     try:
         link.wait_for(state="visible", timeout=FORM_TIMEOUT_MS)
     except PlaywrightTimeoutError:
+        check_portal_maintenance(page)
         debug_path = save_debug(context.pages, "eservices_nolink")
         print(f"[open_form] Missing link {link_text!r}; debug={debug_path}")
         raise FetchError(

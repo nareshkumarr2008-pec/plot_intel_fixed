@@ -9,29 +9,11 @@ from core.errors import FetchError
 from .be_gentle import be_gentle
 from .browser import launch_browser
 from .constants import ESERVICES_URL
-from .open_form import open_form
+from .open_form import check_portal_maintenance, open_form
 from .send_otp import send_otp
 from .swal import read_and_dismiss_swal
 
 OTP_CONFIRMED_RE = re.compile(r"verified|success", re.I)
-MAINT_RE = re.compile(r"under\s+emergency\s+maintenance|website\s+under\s+maintenance|temporarily\s+unavailable\s+due\s+to", re.I)
-BACK_ONLINE_RE = re.compile(r"expected\s+to\s+be\s+back\s+online\s+by\s+([^.\n<]+)", re.I)
-
-
-def check_portal_maintenance(page) -> None:
-    """Fail immediately with HTTP 503 when eservices.tn.gov.in serves its maintenance notice."""
-    try:
-        text = (page.locator("body").inner_text(timeout=3000) or "").strip()
-    except Exception:
-        return
-    if not MAINT_RE.search(text):
-        return
-    m = BACK_ONLINE_RE.search(text)
-    back = f" (expected back by {m.group(1).strip()})" if m else ""
-    raise FetchError(
-        f"eservices.tn.gov.in is temporarily unavailable due to emergency maintenance{back}. Try again later.",
-        503,
-    )
 
 
 def dialog_recorder(dialogs: list, tag: str) -> Callable:
