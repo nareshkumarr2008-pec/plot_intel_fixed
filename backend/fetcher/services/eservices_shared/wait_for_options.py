@@ -52,6 +52,8 @@ def wait_for_options(page, select_locator, what: str, timeout_ms: int = OPTIONS_
         pass
     shot = save_debug(pages, f"no_{what}_list")
     seen = diag_summary(page)
-    print(f"[eservices] {what} list empty. browser log: {seen or 'nothing unusual'}", flush=True)
-    raise FetchError(f"eservices.tn.gov.in did not fill the {what} list within {timeout_ms // 1000} s. "
-                     f"Browser saw: {seen or 'no errors'}. Debug: {shot}", 504)
+    print(f"[eservices] {what} list empty. browser log: {seen or 'nothing unusual'} debug={shot}", flush=True)
+    raise FetchError(
+        f"eservices.tn.gov.in did not fill the {what} list within {timeout_ms // 1000} s. Click Refresh to try again.",
+        504,
+    )

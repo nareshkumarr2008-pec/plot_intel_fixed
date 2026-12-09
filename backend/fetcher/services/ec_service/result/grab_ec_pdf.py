@@ -36,10 +36,10 @@ def _no_pdf_error(page, popups: list) -> FetchError:
         except Exception:
             pass
     tabs = ", ".join((p.url or "(blank)") for p in popups) or "none"
-    print(f"[ec] no PDF. new tabs: {tabs}", flush=True)
+    print(f"[ec] no PDF. new tabs: {tabs}; screenshots: {'; '.join(shots)}", flush=True)
     why = ("clicking 'Click here' opened no new tab and started no download" if not popups
            else f"a new tab opened ({tabs}) but it did not contain a PDF")
-    return FetchError(f"The EC search on tnreginet.gov.in worked, but {why}. Debug screenshots: {'; '.join(shots)}", 502)
+    return FetchError(f"TNREGINET completed the search, but {why}. Please try again.", 502)
 
 
 def _grab_ec_pdf(page, context, download_link, pdf_path: str, wait_s: int = 45) -> str:
@@ -47,7 +47,7 @@ def _grab_ec_pdf(page, context, download_link, pdf_path: str, wait_s: int = 45) 
     # Headless Chromium turns the EC tab into a download; a visible Chrome shows it in its PDF viewer instead,
     # so a download, a PDF response on any tab and a new tab to refetch are all watched.
     downloads, pdf_responses, popups = [], [], []
-    on_download = downloads.append
+    on_download = lambda d: downloads.append(d)
     on_response = lambda r: pdf_responses.append(r) if _is_pdf(r) else None
     on_page = lambda p: (popups.append(p), p.on("download", on_download))
 

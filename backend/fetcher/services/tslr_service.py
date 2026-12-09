@@ -14,13 +14,13 @@ TSLR_LINK_TEXT = "TSLR Extract"
 
 # (payload key, selector, what to call it, code key used only for district / taluk)
 CHAIN = (
-    ("district", "#districtCode", "District", "district_code"),
-    ("taluk", "#talukCode", "Taluk", "taluk_code"),
-    ("town", "#villageCode", "Town", ""),           # map village codes are rural codes, never town codes
-    ("ward_no", "#wardNo", "Ward", ""),
-    ("block_no", "#blockCode", "Block", ""),
-    ("survey_no", "#surveyNo", "Town survey number", ""),
-    ("subdiv_no", "#subdivNo", "Sub-division", ""),
+    ("district", "#district, #districtCode", "District", "district_code"),
+    ("taluk", "#taluk, #talukCode", "Taluk", "taluk_code"),
+    ("town", "#village, #villageCode", "Town", ""),           # map village codes are rural codes, never town codes
+    ("ward_no", "#wardno, #wardNo", "Ward", ""),
+    ("block_no", "#blockno, #blockCode", "Block", ""),
+    ("survey_no", "#surveyno_urb, #surveyNo", "Town survey number", ""),
+    ("subdiv_no", "#subdvnno_urb, #subdivNo", "Sub-division", ""),
 )
 
 
@@ -35,7 +35,7 @@ def _advance(state: dict) -> dict:
     for key, sel, what, code_key in CHAIN:
         if key in state["done"]:
             continue
-        loc = page.locator(sel)
+        loc = page.locator(sel).first
         is_select = (loc.evaluate("el => el.tagName") or "").upper() == "SELECT"
         if not is_select:                               # some towns take the survey number in a text box
             if key == "survey_no":

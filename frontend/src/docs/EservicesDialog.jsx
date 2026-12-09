@@ -12,6 +12,7 @@ import SurveyBox from "./eservices/SurveyBox.jsx";
 import PattaBox from "./eservices/PattaBox.jsx";
 import MobileRow from "./eservices/MobileRow.jsx";
 import OtpBox from "./eservices/OtpBox.jsx";
+import CaptchaBox from "./eservices/CaptchaBox.jsx";
 import RichStatus from "./eservices/RichStatus.jsx";
 import EservicesResult from "./eservices/EservicesResult.jsx";
 
@@ -25,7 +26,7 @@ export default function EservicesDialog({ kind = "patta", forReport = false }) {
   const title = isFmb ? "FMB sketch" : isAreg ? "A-Register: land type" : "Patta / Chitta";
   const bySurvey = vals.by === "survey" || surveyOnly;
   return (
-    <Modal title={title} busy={st.isBusy}>
+    <Modal title={title} busy={f.locking}>
       <ParcelLine p={p} />
       <EservicesLocation p={p} />
       {forReport && <EservicesRunBanner chain={chain} isAreg={isAreg} />}
@@ -39,15 +40,27 @@ export default function EservicesDialog({ kind = "patta", forReport = false }) {
       <SurveyBox show={bySurvey} surveyOnly={surveyOnly} changeProps={f.changeProps} />
       <PattaBox show={!bySurvey} changeProps={f.changeProps} />
       <MobileRow value={vals.mobile} onChange={(v) => f.setV("mobile", v)} onEnter={() => !st.isBusy && f.onGo()} />
-      <button type="button" className="dbtn" id="xGo" onClick={f.onGo}>
-        {f.goLabel}
-      </button>
+      <div className="drow">
+        <button type="button" className="dbtn" id="xGo" onClick={f.onGo}>
+          {f.goLabel}
+        </button>
+        <button type="button" className="dbtn ghost" id="xRefresh" onClick={f.onRefresh}>
+          Refresh
+        </button>
+      </div>
       <OtpBox
         shown={f.otpShown}
         value={vals.otp}
         onChange={(v) => f.setV("otp", v)}
         inputRef={f.otpInput}
         onSubmit={f.onOtpGo}
+      />
+      <CaptchaBox
+        img={f.captchaImg}
+        value={f.captchaText}
+        onChange={f.setCaptchaText}
+        inputRef={f.capInput}
+        onSubmit={f.onCaptchaGo}
       />
       {f.rich ? <RichStatus rich={f.rich} onPickSub={f.onPickSub} /> : <DocStatus status={st} />}
       <EservicesResult result={f.result} isFmb={isFmb} isAreg={isAreg} p={p} />

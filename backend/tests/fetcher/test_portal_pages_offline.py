@@ -112,3 +112,49 @@ def test_mark_result_link_false_when_only_availability_link(page):
     page.set_content('<p>Click Here to know data availability period <a href="#">Click Here</a></p>')
     assert page.evaluate(ec._MARK_RESULT_LINK_JS) is False
     assert page.locator("[data-ecdl]").count() == 0
+
+
+TOO_MANY_MODAL = """
+<div id="MobileAppModal" class="modal" style="display:none">Mobile App</div>
+<div class="modal" style="display:block; position:fixed; top:0; left:0; width:100%">
+  <div class="modal-dialog"><div class="modal-content">
+    <p>Number of Schedules for provided search criteria is more than 200.Please provide the email address and EC pdf will be sent on the same.</p>
+    <button onclick="document.querySelectorAll('.modal')[1].style.display='none'; window.__ok=true">Ok</button>
+  </div></div>
+</div>"""
+
+
+def test_poll_for_result_catches_too_many_schedules_modal(page):
+    from services.ec_service.captcha.poll_for_result import _poll_for_result
+    from services.ec_service.result.patterns import _POPUP_TEXT_JS, _TOO_MANY_RE
+
+    page.set_content(TOO_MANY_MODAL)
+    popups = page.evaluate(_POPUP_TEXT_JS)
+    assert len(popups) >= 1 and _TOO_MANY_RE.search(popups[0])
+    resp, found, _ = _poll_for_result(page, {}, [], lambda d: None, set())
+    assert found is False
+    assert resp["status"] == "too_many"
+    assert "more than 200" in resp["message"]
+    assert page.evaluate("window.__ok") is True
+
+
+def test_read_availability_popup_handles_apply_from_notice(page):
+    page.set_content(
+        "<div id='d'>Please apply EC from 05-Nov-2022, since the digital data is available "
+        "from that date only for the selected village <button onclick='window.__okFrom=true'>Ok</button></div>"
+    )
+    got = ec._read_availability_popup(page)
+    assert got is not None and got[0] == date(2022, 11, 5)
+    assert page.evaluate("window.__okFrom") is True
+
+
+def test_grab_ec_pdf_accepts_download_listener(page):
+    from services.ec_service.result.grab_ec_pdf import _grab_ec_pdf
+    import tempfile, os
+
+    page.set_content("<a id='dl' download='ec.pdf' href='data:application/pdf,%25PDF-1.4%0Atest'>Click Here</a>")
+    with tempfile.TemporaryDirectory() as td:
+        out = os.path.join(td, "out.pdf")
+        how = _grab_ec_pdf(page, page.context, page.locator("#dl"), out, wait_s=5)
+        assert how == "download"
+        assert open(out, "rb").read().startswith(b"%PDF")

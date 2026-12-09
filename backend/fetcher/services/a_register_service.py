@@ -12,14 +12,18 @@ from services import eservices_shared, view_patta_service
 
 ESERVICES_URL = view_patta_service.ESERVICES_URL
 A_REGISTER_LINK_TEXT = "View A-Register Extract"
-SURVEY_INPUT = "#surveyNo"
-SUBDIV_SELECT = "#subdivNo"
+SURVEY_INPUT = "#surveyno, #surveyNo"
+SUBDIV_SELECT = "#subdvnno, #subdivNo"
 
 send_otp = view_patta_service.send_otp
 
 
 def _choose_land_type(page, natham: bool) -> None:
-    """Tick Rural or Natham (Rural is the portal's default), by value, else by order."""
+    """Tick Rural (#landtypeR) or Natham (#landtypeN), falling back to #landtype."""
+    target = page.locator("#landtypeN" if natham else "#landtypeR")
+    if target.count():
+        target.first.check()
+        return
     radios = page.locator("input[type=radio][name*='land' i], #landtype")
     n = radios.count()
     if not n:
@@ -46,7 +50,7 @@ def start_search(state: dict, payload: dict) -> dict:
                                                     lambda r: view_patta_service._capture_result_asset(captured, r))
         view_patta_service.fill_place(page, payload)
         _choose_land_type(page, bool(payload.get("natham")))
-        page.locator(SURVEY_INPUT).wait_for(state="visible", timeout=10000)
+        page.locator(SURVEY_INPUT).first.wait_for(state="visible", timeout=10000)
         state["dialogs"].clear()
         eservices_shared.fill_survey_and_subdivision(
             page, payload["survey_no"], payload.get("sub_division", ""), state["dialogs"],
@@ -64,6 +68,14 @@ def start_search(state: dict, payload: dict) -> dict:
 
 def submit_otp(state: dict, sid: str, otp_text: str) -> dict:
     result = view_patta_service.submit_otp(state, sid, otp_text)
+    if result.get("status") == "success":
+        result["land"] = classify(result.get("raw_text", ""))
+        print(f"[a-register] land reading: {result['land']['verdict']} flags={result['land']['flags']}")
+    return result
+
+
+def submit_captcha(state: dict, sid: str, captcha_text: str) -> dict:
+    result = view_patta_service.submit_captcha(state, sid, captcha_text)
     if result.get("status") == "success":
         result["land"] = classify(result.get("raw_text", ""))
         print(f"[a-register] land reading: {result['land']['verdict']} flags={result['land']['flags']}")

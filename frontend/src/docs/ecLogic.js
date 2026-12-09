@@ -1,9 +1,9 @@
 // Pure logic of the EC dialog: period maths, SRO match ranking, hierarchy auto-pick, the facts it saves and the
 // loan table rows.
-import { aiLabel, bestByName, sim } from "../lib/names.js";
+import { aiLabel, bestByName, keySim, pick } from "../lib/names.js";
 
 /** how far back the default EC period starts (1 Jan of this year minus N) */
-export const EC_YEARS_BACK = 30;
+export const EC_YEARS_BACK = 13;
 
 const s = (x) => String(x ?? "");
 
@@ -11,10 +11,13 @@ const s = (x) => String(x ?? "");
 export const isoDate = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
+/** 1 Jan N years before `today` as YYYY-MM-DD */
+export const yearsBackStart = (years, today = new Date()) =>
+  isoDate(new Date(today.getFullYear() - years, 0, 1));
+
 /** default period: 1 Jan EC_YEARS_BACK years ago .. yesterday */
 export function defaultPeriod(today = new Date()) {
-  const from = new Date(today.getFullYear() - EC_YEARS_BACK, 0, 1);
-  return { from: isoDate(from), to: isoDate(new Date(today.getTime() - 864e5)) };
+  return { from: yearsBackStart(EC_YEARS_BACK, today), to: isoDate(new Date(today.getTime() - 864e5)) };
 }
 
 /** "Set the last 13 years" (shorter search when TNREGINET has more than 200 entries) */
@@ -40,18 +43,195 @@ export function rankMatches(matches) {
   return { found, alts: ms.filter((m) => m !== found).slice(0, 4) };
 }
 
-/** no exact SRO match: guess zone + district by the district name, SRO by the taluk name */
-export function guessHierarchy(H, p) {
-  let zone = null,
-    dist = null;
-  H.forEach((z) => {
-    const d = bestByName(z.children, p.district);
-    if (d && (!dist || sim(d.label, p.district) > sim(dist.label, p.district))) {
-      zone = z;
-      dist = d;
+// Phonetic key for TNREGINET Zone/District/SRO/Village names (handles Tiruchirappalli~Trichy, zh~l, th~t, oo~u, nb~mb).
+export const ecKey = (x) =>
+  String(x || "")
+    .toLowerCase()
+    .replace(/\(.*?\)/g, "")
+    .replace(/zh/g, "l")
+    .replace(/oo/g, "u")
+    .replace(/ee/g, "i")
+    .replace(/aa/g, "a")
+    .replace(/th/g, "t")
+    .replace(/dh/g, "d")
+    .replace(/sh/g, "s")
+    .replace(/[^a-z]/g, "")
+    .replace(/y/g, "i")
+    .replace(/(.)\1+/g, "$1")
+    .replace(/nb/g, "mb")
+    .replace(/np/g, "mp")
+    .replace(/(.)\1+/g, "$1");
+
+const ecPhKey = (x) =>
+  ecKey(x)
+    .replace(/ch/g, "s")
+    .replace(/g/g, "k")
+    .replace(/b/g, "p")
+    .replace(/d/g, "t")
+    .replace(/c/g, "s")
+    .replace(/(.)\1+/g, "$1");
+
+const ecAeKey = (x) => ecPhKey(x).replace(/e/g, "a").replace(/(.)\1+/g, "$1");
+
+/** Pick village by code or name, falling back to Tamil transliteration & phonetic matching (`Tennanbadi` ~ `Thennambadi`, `Gathelrev` ~ `Kethalrev`). */
+export function ecPick(list, code, name) {
+  const direct = pick(list, code, name);
+  if (direct || !name) return direct;
+  const q = ecKey(name),
+    pq = ecPhKey(name),
+    aeq = ecAeKey(name);
+  if (!q) return null;
+  let top = null,
+    score = 0;
+  list.forEach((o) => {
+    let sc = keySim(ecKey(o.label), q);
+    const po = ecPhKey(o.label);
+    if (pq && po === pq) sc = Math.max(sc, 0.99);
+    else if (aeq && pq.length >= 6 && ecAeKey(o.label) === aeq && Math.abs(po.length - pq.length) <= 1) sc = Math.max(sc, 0.96);
+    else if (pq) sc = Math.max(sc, keySim(po, pq) * 0.95);
+    if (sc > score) {
+      score = sc;
+      top = o;
     }
   });
-  return { zone, dist, sro: bestByName(dist?.children || [], p.taluk) };
+  return score >= 0.8 ? top : null;
+}
+
+const sroBaseKey = (label) =>
+  ecKey(
+    String(label || "")
+      .replace(/\(.*?\)/g, "")
+      .split(/[_-]/)[0]
+      .replace(/\bjoint\s*(?:i+|1|2|3)\b/gi, ""),
+  );
+
+const isActiveSro = (o) => !String(o.value || "").endsWith(":0") && !/closed/i.test(o.label || "");
+
+const ZONE_BY_DIST = {
+  ariyalur: "trichi",
+  arialur: "trichi",
+  chengalpatu: "chengalpatu",
+  chenai: "chenai",
+  coimbatore: "coimbatore",
+  cudalore: "cudalore",
+  darmapuri: "salem",
+  dindigul: "madurai",
+  erode: "coimbatore",
+  kalakurichi: "cudalore",
+  kanchipuram: "chengalpatu",
+  kaniakumari: "tirunelveli",
+  karur: "trichi",
+  krisnagiri: "salem",
+  madurai: "madurai",
+  maialaduturai: "tanjore",
+  mailaduturai: "tanjore",
+  nagapatinam: "tanjore",
+  namakal: "salem",
+  perambalur: "trichi",
+  pudukotai: "trichi",
+  ramanatapuram: "ramanatapuram",
+  ranipet: "velore",
+  salem: "salem",
+  sivaganga: "ramanatapuram",
+  tenkasi: "tirunelveli",
+  tanjavur: "tanjore",
+  tenilgiris: "coimbatore",
+  teni: "madurai",
+  tiruvalur: "chenai",
+  tiruvarur: "tanjore",
+  tiruchirapali: "trichi",
+  tirunelveli: "tirunelveli",
+  tirupatur: "velore",
+  tirupur: "coimbatore",
+  tiruvanamali: "velore",
+  tiruvanamalai: "velore",
+  totukudi: "tirunelveli",
+  tuticorin: "tirunelveli",
+  velore: "velore",
+  vilupuram: "cudalore",
+  virudunagar: "ramanatapuram",
+};
+
+const DIST_ALIASES = {
+  dindigul: ["dindugul", "palani"],
+  kanchipuram: ["kanchipuram", "kancepuram", "chengalpatu"],
+  sivaganga: ["sivagengai", "karaikudi"],
+  tenilgiris: ["uti", "oti"],
+  teni: ["periakulam"],
+  tiruchirapali: ["trichi", "arialur"],
+  tirupur: ["tirupur"],
+  mailaduturai: ["maialaduturai", "maiyaladuturai"],
+  kaniakumari: ["kaniakumari", "martandam"],
+  madurai: ["madurainort", "maduraisout"],
+  coimbatore: ["coimbatorenort", "coimbatoresout"],
+  salem: ["salemeast", "salemwest"],
+  chengalpatu: ["chengalpatu", "tambaram"],
+  chenai: ["chenaicentral", "chenainort", "chenaisout"],
+  tanjavur: ["tanjavur", "kumbakonam", "patukotai", "tiruvarur"],
+  tirunelveli: ["tirunelveli", "cheranmahadevi", "palaiankotai"],
+  tenkasi: ["tenkasi", "tirunelveli", "cheranmahadevi", "palaiankotai"],
+  kalakurichi: ["kalakurichi", "vilupuram", "cudalore"],
+  cudalore: ["cudalore", "chidambaram", "virutachalam"],
+  vilupuram: ["vilupuram", "tindivanam"],
+};
+
+const bestAliasScore = (distLabel, aliases) => {
+  const dk = ecKey(distLabel);
+  return Math.max(0, ...aliases.map((a) => keySim(dk, a)));
+};
+
+/** no exact SRO match: map revenue district -> TNREGINET zone/districts and search active SROs by taluk/village */
+export function guessHierarchy(H, p) {
+  const dk = ecKey(p.district),
+    tk = ecKey(p.taluk),
+    vk = ecKey(p.village);
+  const aliases = [dk, ...(DIST_ALIASES[dk] || [])].filter(Boolean);
+  const zoneHint = ZONE_BY_DIST[dk] || (dk.length >= 3 ? dk : "");
+  const matchedZone = zoneHint
+    ? H.find((z) => keySim(ecKey(z.label), zoneHint) >= 0.72) || bestByName(H, zoneHint)
+    : null;
+  const zones = matchedZone ? [matchedZone] : H;
+
+  // Search all active SROs in the zone (e.g. Thuraiyur taluk in Tiruchirappalli sits under Ariyalur Reg. District).
+  let best = null,
+    bestScore = 0;
+  for (const z of zones) {
+    for (const d of z.children || []) {
+      const dScore = aliases.length ? bestAliasScore(d.label, aliases) : 0;
+      for (const sr of (d.children || []).filter(isActiveSro)) {
+        const sKey = ecKey(sr.label),
+          bKey = sroBaseKey(sr.label);
+        const tScore = tk ? Math.max(keySim(sKey, tk), keySim(bKey, tk)) : 0;
+        const vScore = vk && vk.length >= 4 ? Math.max(keySim(sKey, vk), keySim(bKey, vk)) * 0.92 : 0;
+        const hit = Math.max(tScore, vScore);
+        if (hit < 0.75) continue;
+        const joint = /\bjoint\s*(?:1|i)\b/i.test(sr.label) ? 0.02 : 0;
+        const total = hit + 0.12 * dScore + joint;
+        if (total > bestScore) {
+          bestScore = total;
+          best = { zone: z, dist: d, sro: sr };
+        }
+      }
+    }
+  }
+  if (best) return best;
+
+  let zone = null,
+    dist = null,
+    distScore = 0;
+  for (const z of zones) {
+    for (const d of z.children || []) {
+      const sc = aliases.length ? bestAliasScore(d.label, aliases) : 0;
+      if (sc > distScore) {
+        distScore = sc;
+        zone = z;
+        dist = d;
+      }
+    }
+  }
+  if (distScore < 0.72) return { zone: ZONE_BY_DIST[dk] && matchedZone ? matchedZone : null, dist: null, sro: null };
+  const sro = bestByName((dist?.children || []).filter(isActiveSro), p.taluk);
+  return { zone, dist, sro };
 }
 
 /** resolve zone/district/SRO objects from fetcher codes (the village->SRO lookup) */
@@ -63,8 +243,8 @@ export function resolveCodes(H, m) {
 }
 
 /** the request body of /api/docs/ec/start-search */
-export function startBody({ z, d, s: sro, v, from, to, survey, subdiv }) {
-  return {
+export function startBody({ z, d, s: sro, v, from, to, survey, subdiv, includeParents }) {
+  const body = {
     search_mode: "survey",
     zone: z.label,
     district: d.label,
@@ -79,6 +259,8 @@ export function startBody({ z, d, s: sro, v, from, to, survey, subdiv }) {
     survey_no: s(survey).trim(),
     sub_division: s(subdiv).trim(),
   };
+  if (includeParents === false) body.include_parent_surveys = false;
+  return body;
 }
 
 /** facts.ec of a finished search */

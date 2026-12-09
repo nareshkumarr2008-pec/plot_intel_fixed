@@ -4,6 +4,7 @@ import {
   defaultPeriod,
   ecFact,
   ecFileName,
+  ecPick,
   guessHierarchy,
   isoDate,
   lastYearsFrom,
@@ -22,8 +23,8 @@ describe("period maths", () => {
     expect(isoDate(new Date(2024, 11, 31))).toBe("2024-12-31");
   });
   it("default period: 1 Jan EC_YEARS_BACK ago .. yesterday", () => {
-    expect(EC_YEARS_BACK).toBe(30);
-    expect(defaultPeriod(new Date(2026, 5, 15))).toEqual({ from: "1996-01-01", to: "2026-06-14" });
+    expect(EC_YEARS_BACK).toBe(13);
+    expect(defaultPeriod(new Date(2026, 5, 15))).toEqual({ from: "2013-01-01", to: "2026-06-14" });
     expect(defaultPeriod(new Date(2026, 0, 1)).to).toBe("2025-12-31");
   });
   it("last 13 years", () => {
@@ -75,6 +76,22 @@ describe("hierarchy", () => {
     expect(g.dist.label).toBe("Salem");
     expect(g.sro.label).toBe("Attur");
   });
+  it("matches revenue district aliases and cross-district SROs (Tiruchirappalli / Thuraiyur -> Trichy / Ariyalur / Thuraiyur)", () => {
+    const H2 = [
+      {
+        label: "Trichy",
+        value: "6",
+        children: [
+          { label: "Ariyalur", value: "20031", children: [sro("Thuraiyur", "20409:1"), sro("Ariyalur Joint I", "20400:1")] },
+          { label: "Trichy", value: "20034", children: [sro("Srirangam", "20445:1"), sro("Thuraiyur_Closed", "20449:0")] },
+        ],
+      },
+    ];
+    const g = guessHierarchy(H2, { district: "Tiruchirappalli", taluk: "Thuraiyur", village: "Vengadathanur" });
+    expect(g.zone.label).toBe("Trichy");
+    expect(g.dist.label).toBe("Ariyalur");
+    expect(g.sro.label).toBe("Thuraiyur");
+  });
   it("nothing similar: all null", () => {
     expect(guessHierarchy(H, { district: "Zzzzzz", taluk: "Qqqq" })).toEqual({ zone: null, dist: null, sro: null });
   });
@@ -84,6 +101,15 @@ describe("hierarchy", () => {
     expect(r.d.value).toBe("m");
     expect(r.s.label).toBe("Usilampatti");
     expect(resolveCodes(H, { zone_code: "9" })).toEqual({ z: undefined, d: undefined, s: undefined });
+  });
+  it("ecPick matches Tamil transliteration variants (Tennanbadi -> Thennambadi, Gathelrev -> Kethalrev)", () => {
+    const villages = [
+      { label: "Thennambadi", value: "17727" },
+      { label: "Kethalrev", value: "17728" },
+      { label: "Viralimalai", value: "17730" },
+    ];
+    expect(ecPick(villages, null, "Tennanbadi")).toEqual({ label: "Thennambadi", value: "17727" });
+    expect(ecPick(villages, null, "Gathelrev")).toEqual({ label: "Kethalrev", value: "17728" });
   });
 });
 

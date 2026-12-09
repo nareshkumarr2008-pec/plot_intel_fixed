@@ -5,6 +5,7 @@ from core.errors import FetchError
 from ..save_debug_screenshot import _save_debug_screenshot
 from .select_by_code_when_ready import _select_by_code_when_ready
 from .select_when_ready import _select_when_ready
+from .wait_not_busy import _wait_not_busy
 
 
 def _select_field(select_locator, code: str, label: str, timeout: int = 15000) -> None:
@@ -19,10 +20,15 @@ def _select_field(select_locator, code: str, label: str, timeout: int = 15000) -
 
 
 def _select_or_raise(page, selector: str, code: str, label: str, what: str) -> None:
-    """_select_field, turning a missing option into a 400 that names the field and a debug screenshot."""
+    """_select_field, turning a missing option into a clean 400 and logging a debug screenshot."""
+    _wait_not_busy(page)
     try:
         _select_field(page.locator(selector), code, label)
     except PlaywrightTimeoutError:
         debug_path = _save_debug_screenshot(page, f"{what.lower().replace(' ', '_')}_not_found")
-        raise FetchError(f"The tnreginet.gov.in EC form has no {what} option matching '{label}'. "
-                         f"Debug screenshot: {debug_path}", 400)
+        print(f"[ec] missing {what} option '{label}' (code={code!r}); screenshot: {debug_path}", flush=True)
+        raise FetchError(
+            f"TNREGINET could not select {what} '{label}' (the portal list did not load in time). "
+            f"Please click Get captcha to try again.",
+            400,
+        )

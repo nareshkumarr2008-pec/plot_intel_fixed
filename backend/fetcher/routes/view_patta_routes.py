@@ -32,6 +32,11 @@ class SubmitOtpRequest(BaseModel):
     otp_text: str = ""
 
 
+class SubmitCaptchaRequest(BaseModel):
+    session_id: str
+    captcha_text: str = ""
+
+
 @router.get("/hierarchy")
 async def hierarchy():
     return view_patta_service.get_hierarchy()
@@ -62,9 +67,26 @@ async def send_otp(payload: SendOtpRequest):
 async def submit_otp(payload: SubmitOtpRequest):
     result = await run_step(payload.session_id, view_patta_service.submit_otp, payload.session_id,
                             payload.otp_text.strip())
+    if result.get("status") == "captcha":
+        return result
     session_store.close_session(payload.session_id)
     if result.get("status") == "success":
         try:   # read-only extras for the land report; the record itself is returned unchanged
+            result["summary"] = uploads.patta_summary(result.get("raw_text", ""), result.get("rows") or [])
+        except Exception as e:  # noqa: BLE001
+            print(f"[view-patta] summary for the report failed (record still shown): {e}")
+    return result
+
+
+@router.post("/submit-captcha")
+async def submit_captcha(payload: SubmitCaptchaRequest):
+    result = await run_step(payload.session_id, view_patta_service.submit_captcha, payload.session_id,
+                            payload.captcha_text.strip())
+    if result.get("status") == "captcha":
+        return result
+    session_store.close_session(payload.session_id)
+    if result.get("status") == "success":
+        try:
             result["summary"] = uploads.patta_summary(result.get("raw_text", ""), result.get("rows") or [])
         except Exception as e:  # noqa: BLE001
             print(f"[view-patta] summary for the report failed (record still shown): {e}")

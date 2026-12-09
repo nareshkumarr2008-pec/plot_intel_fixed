@@ -31,6 +31,11 @@ class SubmitOtpRequest(BaseModel):
     otp_text: str = ""
 
 
+class SubmitCaptchaRequest(BaseModel):
+    session_id: str
+    captcha_text: str = ""
+
+
 @router.post("/start-search")
 async def start_search(payload: StartSearchRequest):
     return await start_flow(a_register_service.start_search, payload.model_dump())
@@ -45,6 +50,18 @@ async def send_otp(payload: SendOtpRequest):
 async def submit_otp(payload: SubmitOtpRequest):
     result = await run_step(payload.session_id, a_register_service.submit_otp, payload.session_id,
                             payload.otp_text.strip())
+    if result.get("status") == "captcha":
+        return result
+    session_store.close_session(payload.session_id)
+    return result
+
+
+@router.post("/submit-captcha")
+async def submit_captcha(payload: SubmitCaptchaRequest):
+    result = await run_step(payload.session_id, a_register_service.submit_captcha, payload.session_id,
+                            payload.captcha_text.strip())
+    if result.get("status") == "captcha":
+        return result
     session_store.close_session(payload.session_id)
     return result
 

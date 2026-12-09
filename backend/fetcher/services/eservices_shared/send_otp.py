@@ -4,6 +4,7 @@ import re
 from core.errors import FetchError
 
 from .otp_patterns import OTP_LIMIT_RE, OTP_OK_RE, TIMER_RE, _OTP_TEXT_JS
+from .swal import read_and_dismiss_swal
 
 
 def send_otp(page, mobile_no: str, dialogs: list | None = None) -> dict:
@@ -13,7 +14,9 @@ def send_otp(page, mobile_no: str, dialogs: list | None = None) -> dict:
     portal said nothing, so the SMS may not have been sent."""
     if not re.fullmatch(r"\d{10}", mobile_no or ""):
         raise FetchError("Enter a 10-digit mobile number.", 400)
-    box = page.get_by_role("textbox", name=re.compile(r"Mobile", re.I))
+    box = page.locator("#mobileno")
+    if not box.count():
+        box = page.get_by_role("textbox", name=re.compile(r"Mobile", re.I))
     if not box.count():
         box = page.locator("input[placeholder*='Mobile' i], input[name*='mobile' i]")
     box.first.fill(mobile_no)
@@ -23,7 +26,10 @@ def send_otp(page, mobile_no: str, dialogs: list | None = None) -> dict:
         before = set(page.evaluate(_OTP_TEXT_JS)["texts"])
     except Exception:
         pass
-    page.get_by_role("button", name=re.compile(r"Get\s*OTP", re.I)).first.click()
+    btn = page.locator("#getotp")
+    if not btn.count():
+        btn = page.get_by_role("button", name=re.compile(r"(Get|Resend)\s*OTP", re.I))
+    btn.first.click()
     print("[eservices] Get OTP clicked", flush=True)
     msg, box_seen, timer, page_msg = "", False, False, ""
     for _ in range(20):
@@ -31,6 +37,10 @@ def send_otp(page, mobile_no: str, dialogs: list | None = None) -> dict:
         new = [m for m in (dialogs or [])[seen:] if m and m.strip()]
         if new:
             msg = new[-1]                                  # a pop-up is the portal's definitive answer
+            break
+        swal = read_and_dismiss_swal(page)
+        if swal:
+            msg = swal
             break
         try:
             st = page.evaluate(_OTP_TEXT_JS)

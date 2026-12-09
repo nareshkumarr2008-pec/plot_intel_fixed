@@ -46,7 +46,7 @@ describe("EservicesDialog (areg)", () => {
     fireEvent.click(document.getElementById("xGo"));
     await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/OTP requested for 98••••••10/));
     expect(document.getElementById("xGo").textContent).toBe("Resend OTP");
-    expect(localStorage.getItem("lv_mobile")).toBe("9876543210");
+    expect(localStorage.getItem("lv_mobile")).toBeNull();
 
     fireEvent.change(document.getElementById("xOtp"), { target: { value: "123456" } });
     fireEvent.click(document.getElementById("xOtpGo"));
@@ -54,5 +54,60 @@ describe("EservicesDialog (areg)", () => {
     const f = useStore.getState().getFacts(parcel);
     expect(f.areg.land).toEqual({ verdict: "private" });
     expect(f.areg.fields).toEqual({ A: "1" });
+  });
+
+  it("handles post-OTP captcha step returned by the new ViewChitta portal", async () => {
+    const { api } = await import("../lib/api.js");
+    api.mockImplementationOnce(async (path, body) => (calls.push([path, body]), { reachable: true }))
+      .mockImplementationOnce(async (path, body) => (calls.push([path, body]), { session_id: "S2" }))
+      .mockImplementationOnce(async (path, body) => (calls.push([path, body]), { otp_confirmed: true }))
+      .mockImplementationOnce(async (path, body) => (calls.push([path, body]), { status: "captcha", captcha_image_base64: "CAPIMG", message: "Solve captcha" }))
+      .mockImplementationOnce(async (path, body) => {
+        calls.push([path, body]);
+        return { status: "success", fields: { Survey: "12" }, rows: [] };
+      });
+    render(<EservicesDialog kind="patta" />);
+    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/eservices form is filled/));
+    fireEvent.change(document.getElementById("xM"), { target: { value: "9876543210" } });
+    fireEvent.click(document.getElementById("xGo"));
+    await waitFor(() => expect(document.getElementById("xOtpBox").style.display).not.toBe("none"));
+    fireEvent.change(document.getElementById("xOtp"), { target: { value: "123456" } });
+    fireEvent.click(document.getElementById("xOtpGo"));
+    await waitFor(() => expect(document.getElementById("xCap").src).toContain("CAPIMG"));
+    fireEvent.change(document.getElementById("xCapTxt"), { target: { value: "17" } });
+    fireEvent.click(document.getElementById("xCapGo"));
+    await waitFor(() => expect(document.querySelector("#xResult .dtab")).toBeTruthy());
+    expect(calls.map(([p]) => p)).toEqual([
+      "/api/docs/status",
+      "/api/docs/patta/start-search",
+      "/api/docs/patta/send-otp",
+      "/api/docs/patta/submit-otp",
+      "/api/docs/patta/submit-captcha",
+    ]);
+    expect(calls[2]).toEqual(["/api/docs/patta/send-otp", { session_id: "S2", mobile_no: "9876543210" }]);
+    expect(calls[3]).toEqual(["/api/docs/patta/submit-otp", { session_id: "S2", otp_text: "123456" }]);
+    expect(calls[calls.length - 1]).toEqual(["/api/docs/patta/submit-captcha", { session_id: "S2", captcha_text: "17" }]);
+  });
+
+  it("keeps mobile editable while loading and renders neat sub-division buttons from portal error", async () => {
+    const { api } = await import("../lib/api.js");
+    let rejectStart;
+    api.mockImplementationOnce(async () => ({ reachable: true }))
+      .mockImplementationOnce(() => new Promise((_, rej) => { rejectStart = rej; }))
+      .mockImplementationOnce(async () => ({ session_id: "S3" }));
+
+    render(<EservicesDialog kind="patta" />);
+    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/Type your mobile number meanwhile/));
+    expect(document.getElementById("xM").disabled).toBe(false);
+    expect(document.querySelector("fieldset.docfs").disabled).toBe(false);
+
+    rejectStart(new Error("Survey 85 has sub-divisions on eservices.tn.gov.in: 1A1, 1A2, 1B. Enter one in Sub-div and try again."));
+    const btn = await screen.findByRole("button", { name: "1A2" });
+    expect(screen.getByText(/Sub-division required/)).toBeTruthy();
+    fireEvent.click(btn);
+    expect(document.getElementById("xSub").value).toBe("1A2");
+
+    fireEvent.click(document.getElementById("xRefresh"));
+    expect(document.getElementById("xGo").textContent).toBe("Get OTP");
   });
 });

@@ -40,10 +40,8 @@ export const nameKey = (s) =>
     .replace(/y/g, "i")
     .replace(/(.)\1+/g, "$1");
 
-/** 0..1 similarity of two place names. */
-export function sim(a, b) {
-  a = nameKey(a);
-  b = nameKey(b);
+/** 0..1 bigram similarity of two pre-normalized name keys. */
+export function keySim(a, b) {
   if (!a || !b) return 0;
   if (a === b) return 1;
   if (a.startsWith(b) || b.startsWith(a)) return 0.9;
@@ -60,6 +58,11 @@ export function sim(a, b) {
   let inter = 0;
   A.forEach((n, g) => (inter += Math.min(n, B.get(g) || 0)));
   return (2 * inter) / (a.length + b.length - 2 || 1);
+}
+
+/** 0..1 similarity of two place names. */
+export function sim(a, b) {
+  return keySim(nameKey(a), nameKey(b));
 }
 
 export function bestByName(list, name, min = 0.72) {

@@ -13,10 +13,37 @@ import EcResult from "./EcResult.jsx";
 
 export default function EcBody({ p, forReport, parcel: parcelProp, facts, onFacts }) {
   const chain = useStore((s) => s.chain);
-  const { st, loc, search, skip, goUpload } = useEcFlow({ p, forReport, parcel: parcelProp, facts, onFacts });
+  const { mode, chooseAuto, chooseManual, st, loc, search, skip, goUpload } = useEcFlow({
+    p,
+    forReport,
+    parcel: parcelProp,
+    facts,
+    onFacts,
+  });
   return (
     <Modal title="Encumbrance Certificate (EC)" busy={st.isBusy}>
       <ParcelLine p={p} />
+      <div className="ecmode" role="group" aria-label="Selection mode">
+        <span className="ecmode-lbl">
+          {mode === "ask" ? "Choose how to select office & village:" : "Selection mode:"}
+        </span>
+        <button
+          type="button"
+          id="eModeAuto"
+          className={`ecmode-btn${mode === "auto" ? " on" : ""}`}
+          onClick={chooseAuto}
+        >
+          Auto-detect (Automation)
+        </button>
+        <button
+          type="button"
+          id="eModeManual"
+          className={`ecmode-btn${mode === "manual" ? " on" : ""}`}
+          onClick={chooseManual}
+        >
+          Manual selection
+        </button>
+      </div>
       <EcLocationRow
         H={loc.H}
         dists={loc.dists}
@@ -30,8 +57,14 @@ export default function EcBody({ p, forReport, parcel: parcelProp, facts, onFact
         onVillage={loc.onVillage}
       />
       {forReport && <EcRunBanner chain={chain} parcelProp={parcelProp} onSkip={skip} />}
-      <EcHint hint={loc.hint} />
-      <EcAlts alts={loc.alts} onPick={(m) => loc.selectCodes(m, loc.H)} />
+      <EcHint hint={loc.hint} mode={mode} />
+      <EcAlts
+        alts={loc.alts}
+        onPick={(m) => {
+          search.resetSearch();
+          loc.selectCodes(m, loc.H);
+        }}
+      />
       <EcPeriodRow
         from={search.from}
         setFrom={search.setFrom}
@@ -42,6 +75,8 @@ export default function EcBody({ p, forReport, parcel: parcelProp, facts, onFact
         sd={search.sd}
         setSd={search.setSd}
         sdRef={search.sdRef}
+        includeParents={search.includeParents}
+        setIncludeParents={search.setIncludeParents}
       />
       <button
         type="button"
@@ -54,7 +89,7 @@ export default function EcBody({ p, forReport, parcel: parcelProp, facts, onFact
       </button>
       <CaptchaBox cap={search.cap} setCap={search.setCap} inputRef={search.capRef} onSubmit={search.submitCaptcha} />
       <DocStatus status={st} />
-      <EcResult result={search.result} setFrom={search.setFrom} st={st} goUpload={goUpload} />
+      <EcResult result={search.result} setFrom={search.setFrom} withoutParents={search.withoutParents} st={st} goUpload={goUpload} />
     </Modal>
   );
 }
