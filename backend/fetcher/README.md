@@ -11,7 +11,7 @@ It drives a real Chromium (Playwright) on the government portals. The user does 
 
 ## Run (Windows, PowerShell)
 ```
-cd "...\gl-viewer\fetcher"
+cd "...\plot-intel\fetcher"
 python -m pip install -r requirements.txt      # once
 python -m playwright install chromium          # once
 Copy-Item .env.example .env                    # once

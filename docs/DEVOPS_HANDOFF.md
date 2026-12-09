@@ -78,7 +78,7 @@ Suggested secret store: SSM Parameter Store (free tier) written into the `.env` 
 `backend/data/` is **not in git**; it is generated. Without it the map API has nothing to show.
 
 - **Fastest and cheapest:** build once on a laptop and copy it:
-  `rsync -az backend/data/ ubuntu@<host>:~/gl-viewer/backend/data/` (about 1.1 GB for the demo districts).
+  `rsync -az backend/data/ ubuntu@<host>:~/plot-intel/backend/data/` (about 1.1 GB for the demo districts).
 - **Or build on the server:** `cd backend && python tools/build_all.py` (1-2 h, about 3 GB disk and about 850 MB download for statewide). Safe to re-run; it skips what exists (`--list` shows status).
 - Keep it on the **gp3 data volume** (or S3 plus a sync at boot) so it survives instance replacement. Do not rebuild it inside every Docker build.
 - Build inputs are public third-party sources (GitHub cadastral data, Geofabrik OSM PBF about 530 MB, CGWB PDFs). A rebuild later can differ from today's data.

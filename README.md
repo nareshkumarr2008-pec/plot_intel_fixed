@@ -1,6 +1,6 @@
-# PlotChoice – land check by survey number (Tamil Nadu)
+# Plot Intel – land check by survey number (Tamil Nadu)
 
-PlotChoice shows Tamil Nadu survey plots on a map. For any plot it can fetch or read the **EC**, find **loans** (open or released), check **owners** (Patta vs EC), check **road widening**, and prepare a **land report** (PDF) with an AI-written summary.
+Plot Intel (by PlotChoice) shows Tamil Nadu survey plots on a map. For any plot it can fetch or read the **EC**, find **loans** (open or released), check **owners** (Patta vs EC), check **road widening**, and prepare a **land report** (PDF) with an AI-written summary.
 
 > **Windows:** follow sections 1–7. **Mac:** see [section 8 – macOS steps](#8-macos-steps) (same app, `.sh` scripts instead of `.bat`).
 
@@ -61,7 +61,7 @@ This should print a pip version. If it fails, reinstall Python with the default 
 2. In PowerShell, go into the folder (the one that contains `server.py`):
 
 ```powershell
-cd C:\PlotChoice\gl-viewer
+cd C:\PlotChoice\plot-intel
 ```
 
 Use your own path. To check you're in the right place, run `dir`: you should see `server.py`, `index.html`, `setup.bat` and a `fetcher` folder.
@@ -151,7 +151,7 @@ REG_FEE_PCT=2
 
 ### One-time data for the map checks (optional)
 
-Each check shows **"Not checked"** in the report until its data is loaded. Run once in the `gl-viewer` folder (needs internet), then restart the map:
+Each check shows **"Not checked"** in the report until its data is loaded. Run once in the `plot-intel` folder (needs internet), then restart the map:
 
 ```powershell
 python tools\build_water.py                    # water bodies (OpenStreetMap)
@@ -190,7 +190,7 @@ Double-click **`start_all.bat`**. It opens both in their own windows and then op
 **Window 1 – document fetcher:**
 
 ```powershell
-cd C:\PlotChoice\gl-viewer\fetcher
+cd C:\PlotChoice\plot-intel\fetcher
 python -m uvicorn main:app --port 8001
 ```
 
@@ -199,7 +199,7 @@ Wait for `Uvicorn running on http://127.0.0.1:8001`.
 **Window 2 – map:**
 
 ```powershell
-cd C:\PlotChoice\gl-viewer
+cd C:\PlotChoice\plot-intel
 python server.py
 ```
 
@@ -231,7 +231,7 @@ python3 --version
 ### 8.2 Unzip and go to the folder
 
 ```bash
-cd ~/Downloads/gl-viewer          # use your own path – the folder that contains server.py
+cd ~/Downloads/plot-intel          # use your own path – the folder that contains server.py
 ls                                # you should see server.py, index.html, setup.sh, fetcher/
 chmod +x *.sh                     # unzipping can remove the "run" permission from the scripts
 ```
@@ -286,11 +286,11 @@ It starts the fetcher and the map, waits until the map is ready (30–60 s), and
 
 ```bash
 # Window 1 – fetcher
-cd ~/Downloads/gl-viewer && source .venv/bin/activate
+cd ~/Downloads/plot-intel && source .venv/bin/activate
 cd fetcher && python -m uvicorn main:app --port 8001
 
 # Window 2 – map
-cd ~/Downloads/gl-viewer && source .venv/bin/activate
+cd ~/Downloads/plot-intel && source .venv/bin/activate
 python server.py
 ```
 
@@ -412,7 +412,7 @@ Add `--dry-run` to preview without saving. Notices are saved in `data\road_notif
 ## 13. What's in the folder
 
 ```
-gl-viewer\
+plot-intel\
 ├─ frontend\                      ← React web app (npm run dev / npm run build)
 │  ├─ src\map\                    MapLibre map, layers, data loaders
 │  ├─ src\panel\                  plot panel and map checks
