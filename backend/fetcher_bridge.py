@@ -13,7 +13,7 @@ import urllib.request
 FETCHER_URL = os.environ.get("FETCHER_URL", "http://localhost:8001").rstrip("/")
 PREFIX = {"ec": "/api/ec", "patta": "/api/view-patta", "fmb": "/api/fmb", "report": "/api/report", "upload": "/api/upload",
           "areg": "/api/a-register", "tslr": "/api/tslr", "waqf": "/api/waqf", "tngis": "/api/tngis",
-          "guideline": "/api/guideline", "ecourts": "/api/ecourts"}
+          "guideline": "/api/guideline", "ecourts": "/api/ecourts", "rera-cmda": "/api/rera-cmda"}
 ALLOWED = {
     "report": {("POST", "summary")},
     "upload": {("POST", "file")},
@@ -30,6 +30,7 @@ ALLOWED = {
               ("POST", "lookup"), ("POST", "logout")},
     "guideline": {("POST", "lookup"), ("GET", "rates")},
     "ecourts": {("POST", "start"), ("POST", "captcha"), ("POST", "search"), ("POST", "close")},
+    "rera-cmda": {("GET", "status"), ("POST", "search"), ("POST", "export"), ("POST", "refresh")},
 }
 SID_RE = re.compile(r"^[0-9a-fA-F-]{8,64}$")
 FILE_RE = re.compile(r"^[\w.()\-]{1,200}\.pdf$")

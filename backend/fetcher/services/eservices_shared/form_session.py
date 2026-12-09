@@ -14,6 +14,24 @@ from .send_otp import send_otp
 from .swal import read_and_dismiss_swal
 
 OTP_CONFIRMED_RE = re.compile(r"verified|success", re.I)
+MAINT_RE = re.compile(r"under\s+emergency\s+maintenance|website\s+under\s+maintenance|temporarily\s+unavailable\s+due\s+to", re.I)
+BACK_ONLINE_RE = re.compile(r"expected\s+to\s+be\s+back\s+online\s+by\s+([^.\n<]+)", re.I)
+
+
+def check_portal_maintenance(page) -> None:
+    """Fail immediately with HTTP 503 when eservices.tn.gov.in serves its maintenance notice."""
+    try:
+        text = (page.locator("body").inner_text(timeout=3000) or "").strip()
+    except Exception:
+        return
+    if not MAINT_RE.search(text):
+        return
+    m = BACK_ONLINE_RE.search(text)
+    back = f" (expected back by {m.group(1).strip()})" if m else ""
+    raise FetchError(
+        f"eservices.tn.gov.in is temporarily unavailable due to emergency maintenance{back}. Try again later.",
+        503,
+    )
 
 
 def dialog_recorder(dialogs: list, tag: str) -> Callable:
@@ -37,7 +55,26 @@ def open_eservices_form(state: dict, link_text: str, tag: str, on_response: Call
         context.on("response", on_response)
     on_dialog = dialog_recorder(state.setdefault("dialogs", []), tag)
     page.on("dialog", on_dialog)
-    page.goto(ESERVICES_URL, timeout=60000)
+    try:
+        resp = page.goto(ESERVICES_URL, timeout=60000)
+        status = resp.status if resp is not None else 0
+    except Exception as e:
+        if "ERR_HTTP_RESPONSE_CODE_FAILURE" in str(e) or "403" in str(e):
+            raise FetchError(
+                "eservices.tn.gov.in refused the connection (HTTP 403 / access denied). "
+                "The portal is temporarily blocking requests from this IP or under maintenance; try again later.",
+                503,
+            )
+        raise FetchError(f"Could not reach eservices.tn.gov.in: {e}", 502)
+    if status == 429:
+        from .rate_state import RATE_LIMIT_MSG
+        raise FetchError(RATE_LIMIT_MSG, 503)
+    if status >= 400:
+        raise FetchError(
+            f"eservices.tn.gov.in returned HTTP {status}. The portal is temporarily blocking requests or unavailable; try again later.",
+            503,
+        )
+    check_portal_maintenance(page)
     form = open_form(context, page, link_text)
     if form is not page:
         form.on("dialog", on_dialog)

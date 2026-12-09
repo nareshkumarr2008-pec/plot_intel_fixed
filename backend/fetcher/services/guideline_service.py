@@ -7,8 +7,11 @@ from the EC step when it ran, else from the EC village index.
 The search runs with plain HTTP requests (guideline_http.py, cached); this browser flow is the fallback.
 """
 import difflib
+import json
 import os
 import re
+import ssl
+import urllib.request
 
 from playwright.sync_api import TimeoutError as PWTimeout, sync_playwright
 
@@ -44,36 +47,259 @@ def _norm(s: str) -> str:
 
 
 def _pick(select, wanted, what):
-    """Select the option whose text matches `wanted`, else contains it, else is the closest spelling."""
+    """Select the option matching `wanted` using the shared ranking rules."""
     select.locator("option").nth(1).wait_for(state="attached", timeout=20000)
     opts = [(v, t) for v, t in eservices_shared._options(select) if v and not re.search(r"select", t, re.I)]
-    w = re.sub(r"\s+", " ", wanted or "").strip().lower()
-    hit = next((t for _, t in opts if t.lower() == w), None) or next((t for _, t in opts if w and w in t.lower()), None)
-    if not hit:
-        keys = {eservices_shared._name_key(t): t for _, t in opts}
-        close = difflib.get_close_matches(eservices_shared._name_key(wanted), list(keys), n=1, cutoff=0.8)
-        hit = keys[close[0]] if close else None
-    if not hit:
-        raise FetchError(f"The tnreginet.gov.in guideline value {what} list has no '{wanted}'. It shows: "
-                         f"{', '.join(t for _, t in opts[:12])}…", 400)
+    _, hit = guideline_http.match(opts, wanted, what)
     select.select_option(label=hit)
     return hit
 
 
-def _place(payload):
-    """Registration district / SRO / village names for this plot."""
+# Registration zone/district names (and map aliases) whose Guideline Search dropdown uses the revenue district.
+_REG_TO_GV_DISTRICT = {
+    "chennai central": "Chennai",
+    "chennai north": "Chennai",
+    "chennai south": "Chennai",
+    "tambaram": "Chengalpattu",
+    "madurai north": "Madurai",
+    "madurai south": "Madurai",
+    "coimbatore north": "Coimbatore",
+    "coimbatore south": "Coimbatore",
+    "salem east": "Salem",
+    "salem west": "Salem",
+    "gobichettipalayam": "Erode",
+    "ooty": "Nilgiris",
+    "the nilgiris": "Nilgiris",
+    "chidambaram": "Cuddalore",
+    "viruthachalam": "Cuddalore",
+    "tindivanam": "Viluppuram",
+    "palani": "Dindigul",
+    "periyakulam": "Theni",
+    "karaikudi": "Sivagangai",
+    "kumbakonam": "Thanjavur",
+    "pattukkottai": "Thanjavur",
+    "cheranmahadevi": "Tirunelveli",
+    "palayankottai": "Tirunelveli",
+    "marthandam": "Kanniyakumari",
+    "tuticorin": "Thoothukkudi",
+    "trichy": "Thiruchirappalli",
+    "tiruchirappalli": "Thiruchirappalli",
+    "tirupathur": "Thirupathur",
+    "cheyyar": "Tiruvannamalai",
+}
+
+
+def _gv_district_candidates(reg_district: str, hint_district: str = "") -> list[str]:
+    """Ordered TNREGINET Guideline Search district names for an EC registration district."""
+    inputs = [re.sub(r"\s+", " ", raw or "").strip() for raw in (reg_district, hint_district)]
+    out = []
+    for n in inputs:
+        if not n:
+            continue
+        cand = _REG_TO_GV_DISTRICT.get(n.lower(), n)
+        if cand not in out:
+            out.append(cand)
+    return out
+
+
+# Urban neighborhoods and town surveys whose map name differs from TNREGINET's EC/Guideline village name.
+_URBAN_PLACE_HINTS = {
+    ("chennai", "anna nagar"): [
+        ("Chennai", "Villivakkam", "VILLIVAKKAM"),
+        ("Chennai", "AnnaNagar", "THIRUMANGALAM"),
+        ("Chennai", "AnnaNagar", "MULLAM"),
+        ("Chennai", "AnnaNagar", "NADUVAKKARAI"),
+        ("Chennai", "AnnaNagar", "PERIAKUDAL"),
+    ],
+    ("chennai", "anna nagar west extension"): [
+        ("Chennai", "Villivakkam", "PADI"),
+        ("Chennai", "Villivakkam", "KORATTUR"),
+        ("Chennai", "Konnur", "MUGAPPAIR"),
+    ],
+    ("chennai", "kk nagar"): [
+        ("Chennai", "Virugambakkam", "Nesapakkam"),
+        ("Chennai", "Ashok Nagar", "KODAMBAKKAM"),
+        ("Chennai", "Virugambakkam", "Virugambakkam"),
+    ],
+    ("chennai", "choolaimedu"): [
+        ("Chennai", "Kodambakkam", "PULIYUR"),
+        ("Chennai", "Kodambakkam", "VADAAGARAM"),
+    ],
+    ("chennai", "shenoy nagar"): [
+        ("Chennai", "AnnaNagar", "AMINJIKARAI"),
+        ("Chennai", "AnnaNagar", "PERIAKUDAL"),
+    ],
+    ("chennai", "jawahar nagar"): [
+        ("Chennai", "Sembiam", "PERAVALLUR"),
+        ("Chennai", "Sembiam", "KOLATHUR"),
+    ],
+    ("chennai", "kilpauk"): [
+        ("Chennai", "Periamet", "EGMORE"),
+        ("Chennai", "AnnaNagar", "AYANAVARAM"),
+        ("Chennai", "Periamet", "VEPERY"),
+    ],
+    ("chennai", "royapuram"): [
+        ("Chennai", "Royapuram", "Tondaiarpet"),
+        ("Chennai", "Chennai North Joint I", "MUTHIALPET"),
+    ],
+    ("chennai", "new washermanpet"): [("Chennai", "Royapuram", "Tondaiarpet")],
+    ("chennai", "washermanpet"): [("Chennai", "Royapuram", "Tondaiarpet"), ("Chennai", "Purasaivakkam", "PERAMBUR")],
+    ("chennai", "vyasarpadi"): [("Chennai", "Purasaivakkam", "PERAMBUR"), ("Chennai", "Madhavaram", "ERUKANCHERRY")],
+    ("chennai", "abhiramapuram"): [
+        ("Chennai", "Mylapore", "MYLAPORE"),
+        ("Chennai", "Chennai Central Joint I", "Mylapore Part 1"),
+        ("Chennai", "Chennai Central Joint I", "Mylapore Part 2"),
+    ],
+    ("chennai", "alwarpet"): [
+        ("Chennai", "Mylapore", "MYLAPORE"),
+        ("Chennai", "Chennai Central Joint I", "Mylapore Part 1"),
+    ],
+    ("chennai", "kotturpuram"): [
+        ("Chennai", "Adayar", "KOTTUR"),
+        ("Chennai", "Chennai South Joint I", "Government farm"),
+    ],
+    ("chennai", "guindy"): [
+        ("Chennai", "Adayar", "VENKATAPURAM"),
+        ("Chennai", "Chennai South Joint I", "Ekkaduthangal"),
+        ("Chennai", "Alandur", "Alandur Guindy"),
+    ],
+    ("chennai", "iit madras"): [
+        ("Chennai", "Adayar", "VENKATAPURAM"),
+        ("Chennai", "Velacheri", "Velachery"),
+    ],
+    ("chennai", "nandanam"): [
+        ("Chennai", "Adayar", "VENKATAPURAM"),
+        ("Chennai", "Thiyagaraya nagar", "Mambalam"),
+    ],
+    ("chennai", "thousand lights"): [
+        ("Chennai", "Chennai Central Joint II", "NUNGAMBAKKAM"),
+        ("Chennai", "Triplicane", "TRIPLICANE"),
+    ],
+    ("chennai", "chennai port trust"): [("Chennai", "Sowcarpet", "MUTHIYALPET"), ("Chennai", "Chennai North Joint I", "MUTHIALPET")],
+    ("chennai", "chennai harbour"): [("Chennai", "Chennai North Joint I", "MUTHIALPET"), ("Chennai", "Sowcarpet", "MUTHIYALPET")],
+    ("chennai", "mogappair east"): [("Chennai", "Konnur", "MUGAPPAIR")],
+    ("chennai", "ambattur industrial estate"): [("Chennai", "Konnur", "MANNURPET"), ("Chennai", "Konnur", "PATTRAVAKKAM"), ("Chennai", "Ambattur", "AMBATTUR")],
+    ("chennai", "banu nagar"): [("Chennai", "Ambattur", "THIRUMULLAIVOYAL"), ("Chennai", "Ambattur", "AMBATTUR")],
+    ("chennai", "kovilambakkam"): [("Chengalpattu", "Pallavaram", "KOVILAMBAKKAM")],
+    ("chennai", "meenambakkam"): [("Chengalpattu", "Pammal", "MEENAMBAKKAM"), ("Chennai", "Alandur", "NANGANALLUR")],
+    ("chengalpattu", "chromepet"): [
+        ("Chengalpattu", "Pallavaram", "HASTINAPURAM"),
+        ("Chengalpattu", "Pallavaram", "ZAMINPALLAVARAM"),
+        ("Chengalpattu", "Pallavaram", "NEMILICHERRY"),
+    ],
+    ("chengalpattu", "tambaram"): [("Chengalpattu", "Tambaram Joint 1", "Tambaram")],
+    ("chengalpattu", "anakaputhur"): [("Chengalpattu", "Pammal", "ANAKAPUTHUR")],
+    ("chengalpattu", "chengalpattu"): [("Chengalpattu", "Chengleput Joint I", "Chengalpattu Town")],
+    ("chengalpattu", "madurantakam"): [("Chengalpattu", "Madurandakam", "Madhuranthagam")],
+    ("krishnagiri", "hosur"): [("Krishnagiri", "Hozur", "HOSUR")],
+    ("krishnagiri", "krishnagiri"): [("Krishnagiri", "Krishnagiri Joint I", "KRISHNAGIRI")],
+    ("thiruvallur", "avadi"): [("Thiruvallur", "Avadi", "PARUTHIPATTU"), ("Thiruvallur", "Avadi", "SEKKADU")],
+    ("thiruvallur", "pattabiram"): [("Thiruvallur", "Avadi", "PARUTHIPATTU"), ("Thiruvallur", "Avadi", "SEKKADU")],
+    ("thiruvallur", "ariyaloor village"): [("Thiruvallur", "Redhills", "ARIYALUR")],
+    ("dharmapuri", "dharmapuri"): [("Dharmapuri", "Dharmapuri Joint I", "DHARMAPURI MUNICIPALITY")],
+    ("ranipet", "arakkonam"): [("Ranipet", "Arakkonam", "Arakonam A Ward"), ("Ranipet", "Arakkonam", "Arakonam B Ward"), ("Ranipet", "Arakkonam", "Arakonam C Ward"), ("Ranipet", "Arakkonam", "Arakonam D Ward")],
+    ("ranipet", "walajapet"): [("Ranipet", "Walaja", "Ranipet Ward D Block 1")],
+    ("thiruvarur", "mannargudi"): [("Thiruvarur", "Mannarkudi", "WARD 1"), ("Thiruvarur", "Mannarkudi", "WARD 2")],
+    ("mayiladuthurai", "sirkazhi"): [("Mayiladuthurai", "Seerkazhi", "Sirkali")],
+    ("karur", "karur"): [("Karur", "Karur Joint I", "Karur Survey Ward II")],
+    ("pudukkottai", "aranthangi"): [("Pudukkottai", "Aranthangi", "Aranthangi")],
+    ("tenkasi", "shencottai"): [("Tenkasi", "Senkottai", "Shencottai Town A Block"), ("Tenkasi", "Senkottai", "Shencottai Town B Block")],
+    ("tenkasi", "courtalam"): [("Tenkasi", "Tenkasi Joint II", "Courtalam")],
+    ("madurai", "jaihindpuram"): [("Madurai", "Madurai South Joint I", "Town Survey Ward 2"), ("Madurai", "Madurai South Joint 4", "Melmadurai")],
+    ("kanniyakumari", "nagercoil"): [("Kanniyakumari", "Kanyakumari Joint I", "NAGERCOIL"), ("Kanniyakumari", "Kanyakumari Joint I", "NAGERCOIL NORTH TOWN")],
+    ("kanniyakumari", "rv puram"): [("Kanniyakumari", "Kanyakumari Joint I", "NAGERCOIL")],
+    ("kanniyakumari", "krishnancoil"): [("Kanniyakumari", "Kanyakumari Joint I", "NAGERCOIL NORTH TOWN")],
+    ("kanniyakumari", "vadasery"): [("Kanniyakumari", "Kanyakumari Joint I", "VADIVEESWARAM NORTH TOWN")],
+    ("kanniyakumari", "kottar"): [("Kanniyakumari", "Kanyakumari Joint I", "VADIVEESWARAM SOUTH TOWN")],
+}
+
+
+def _name_variants(village: str) -> list[str]:
+    """Clean search variants for EC lookup (strip '(rev. ...)', 'Town', parentheticals)."""
+    if not village:
+        return []
+    out = []
+    no_par = re.sub(r"\s*\([^)]*\)", "", village).strip()
+    no_town = re.sub(r"\s+(?:Town|Rural|Village)$", "", no_par, flags=re.I).strip()
+    candidates = [village.strip(), no_par, no_town]
+    for p in re.findall(r"\(([^)]+)\)", village):
+        if not p.lower().startswith("rev."):
+            candidates.append(p.strip())
+    for c in candidates:
+        c = re.sub(r"\s+", " ", c).strip()
+        if c and c not in out:
+            out.append(c)
+    return out
+
+
+def _places(payload) -> list[tuple[str, str, str]]:
+    """Ordered candidate (reg_district, sro, reg_village) tuples for this plot."""
     if payload.get("reg_district") and payload.get("sro") and payload.get("reg_village"):
-        return payload["reg_district"], payload["sro"], payload["reg_village"]
-    try:
-        r = ec_service.find_village(payload.get("village", ""), payload.get("district", ""))
-    except FetchError:
-        r = {"matches": []}
-    ms = [m for m in r.get("matches", []) if m.get("in_hint_district")] or r.get("matches", [])
-    if not ms or ms[0]["score"] < 0.9:
+        return [(payload["reg_district"], payload["sro"], payload["reg_village"])]
+
+    hint_d = payload.get("district", "")
+    hint_gv = (_gv_district_candidates(hint_d) or [""])[0].lower()
+    raw_v = payload.get("village", "")
+    variants = _name_variants(raw_v)
+
+    places = []
+    seen = set()
+
+    def add_place(d, sro, v):
+        key = (d.lower(), sro.lower(), v.lower())
+        if key not in seen:
+            seen.add(key)
+            places.append((d, sro, v))
+
+    # 1. Exact/cleaned EC index match (including re-districted zones mapped to the same GV revenue district)
+    ec_matches = []
+    for q in variants:
+        try:
+            r = ec_service.find_village(q, hint_d)
+        except FetchError:
+            r = {"matches": []}
+        ms = [
+            m for m in r.get("matches", [])
+            if m.get("in_hint_district")
+            or (hint_gv and (_gv_district_candidates(m.get("district", "")) or [""])[0].lower() == hint_gv)
+        ]
+        good = [m for m in ms if m["score"] >= 0.9]
+        if good:
+            ec_matches.extend(good)
+            break
+
+    # 2. Urban neighborhood/town overrides (prepend so exact multi-village urban hints run if EC had none)
+    for key_d in {hint_d.lower(), hint_gv}:
+        for q in variants:
+            for item in _URBAN_PLACE_HINTS.get((key_d, q.lower()), []):
+                add_place(*item)
+
+    for m in ec_matches:
+        add_place(m["district"], m["sro"], m["village"])
+
+    # 3. Last resort: allow strong (>= 0.9) cross-border match or taluk lookup in the same district
+    if not places and raw_v:
+        for q in [*variants, *([payload.get("taluk", "")] if payload.get("taluk") else [])]:
+            if not q:
+                continue
+            try:
+                r = ec_service.find_village(q, hint_d)
+            except FetchError:
+                continue
+            for m in r.get("matches", []):
+                if m["score"] >= 0.9:
+                    add_place(m["district"], m["sro"], m["village"])
+            if places:
+                break
+
+    if not places:
         raise FetchError("The Sub-Registrar office for this village is not known. Fetch the EC for this plot "
                          "first, which selects the office, then try again.", 400)
-    m = ms[0]
-    return m["district"], m["sro"], m["village"]
+    return places[:6]
+
+
+def _place(payload):
+    return _places(payload)[0]
 
 
 def _read_rows(table) -> list[dict]:
@@ -87,23 +313,97 @@ def _read_rows(table) -> list[dict]:
     return rows
 
 
-def _answer(payload: dict, survey: str, got, head, rows, via: str, cached: bool = False) -> dict:
+def _street_candidates(payload: dict) -> list[str]:
+    """Candidate street names for an urban plot from explicit input or reverse-geocoding (lat, lng)."""
+    out = []
+    _house_re = re.compile(r"^(?:no\.?\s*|plot\s*(?:no\.?)?\s*)?\d+[a-z]?(?:[/\-]\d+[a-z]?)*[\s,]+", re.I)
+
+    def add(raw: str):
+        s = _house_re.sub("", re.sub(r"\s+", " ", raw or "")).strip().upper()
+        if not s:
+            return
+        if s not in out:
+            out.append(s)
+        w = re.findall(r"[A-Z0-9]+", s)
+        if len(w) >= 2 and len(w[0]) + len(w[1]) <= 14:
+            merged = " ".join([w[0] + w[1], *w[2:]])
+            if merged not in out:
+                out.append(merged)
+
+    add(payload.get("street", ""))
+    lat, lng = payload.get("lat"), payload.get("lng")
+    if lat is None or lng is None:
+        return out
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    ag, nom = {}, {}
+    for url, target in [
+        (f"https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?f=json&location={lng},{lat}", "ag"),
+        (f"https://tngis.tn.gov.in/nominatim/reverse.php?lat={lat}&lon={lng}&format=jsonv2&zoom=17", "nom"),
+    ]:
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), context=ctx, timeout=6) as r:
+                data = json.loads(r.read().decode("utf-8", errors="replace"))
+            if target == "ag":
+                ag = data.get("address") or {}
+            else:
+                nom = data.get("address") or {}
+        except Exception:
+            pass
+    ag_addr = _house_re.sub("", ag.get("Address") or ag.get("StreetName") or "").strip()
+    ag_sec = (ag.get("Sector") or "").strip()
+    nom_rd = (nom.get("road") or "").strip()
+    for raw in [
+        ag_addr,
+        f"{ag_sec} {nom_rd}" if ag_sec and nom_rd else "",
+        f"{ag_sec} {ag_addr}" if ag_sec and ag_addr and ag_sec.lower() not in ag_addr.lower() else "",
+        nom_rd,
+        ag_sec,
+    ]:
+        add(raw)
+    return out
+
+
+def _answer(payload: dict, survey: str, got, head, rows, via: str, cached: bool = False, match_type: str = "survey") -> dict:
     """the reply for a search that found `rows` (possibly none) in place `got` (district, SRO, village)"""
     place = {"reg_district": got[0], "sro": got[1], "reg_village": got[2]}
     common = {"place": place, "via": via, "cached": cached}
     if not rows:
         return {"status": "none", "message": f"tnreginet.gov.in lists no guideline value for survey {survey} in {got[2]}.",
                 **common}
-    sub = str(payload.get("sub_division") or "").strip().upper()
-    wanted = (f"{survey.upper()}/{sub}", f"{survey.upper()}-{sub}")
-    exact = [r for r in rows if sub and sub != "-" and _norm(r["survey"]) in wanted]
-    same = [r for r in rows if _norm(r["survey"]).split("/")[0].split("-")[0] == survey.upper()]
-    best = (exact or same or rows)[:1]
+    if match_type == "street":
+        best = rows[:1]
+        exact = best
+    else:
+        sv = _norm(survey)
+        sub = _norm(str(payload.get("sub_division") or ""))
+        wanted = (f"{sv}/{sub}", f"{sv}-{sub}")
+        exact = [r for r in rows if sub and sub != "-" and _norm(r["survey"]) in wanted]
+        same = [r for r in rows if _norm(r["survey"]).split("/")[0].split("-")[0] == sv]
+        best = (exact or same or rows)[:1]
     print(f"[guideline] {len(rows)} row(s) via {via}{' (cached)' if cached else ''}; "
           f"picked {best[0]['survey'] if best else '-'}", flush=True)
-    return {"status": "success", "rows": rows[:40], "best": best[0] if best else None,
-            "exact_subdiv": bool(exact), "header": head, **common,
-            "stamp_duty_pct": STAMP_DUTY_PCT, "reg_fee_pct": REG_FEE_PCT, "source": SOURCE}
+    out = {"status": "success", "rows": rows[:40], "best": best[0] if best else None,
+           "exact_subdiv": bool(exact), "header": head, **common,
+           "stamp_duty_pct": STAMP_DUTY_PCT, "reg_fee_pct": REG_FEE_PCT, "source": SOURCE}
+    if match_type != "survey":
+        out["match_type"] = match_type
+    return out
+
+
+def _try_street(payload: dict, survey: str, d_cand: str, p_sro: str, p_vil: str) -> dict | None:
+    streets = _street_candidates(payload)
+    if not streets:
+        return None
+    try:
+        st = guideline_http.search_street(ec_service.TNREGINET_ORIGIN, d_cand, p_sro, p_vil, streets)
+        if st and st["rows"]:
+            return _answer(payload, survey, st["place"], st["header"], st["rows"],
+                           "http-street", st["cached"], match_type="street")
+    except FetchError as e:
+        print(f"[guideline] street fallback failed ({e})", flush=True)
+    return None
 
 
 def lookup(payload: dict) -> dict:
@@ -113,18 +413,50 @@ def lookup(payload: dict) -> dict:
     survey = str(payload.get("survey_no") or "").strip()
     if not survey:
         raise FetchError("survey_no is required", 400)
-    reg_district, sro, reg_village = _place(payload)
-    print(f"[guideline] {reg_district} / {sro} / {reg_village} survey {survey!r}", flush=True)
+    places = _places(payload)
+    reg_district, sro, reg_village = places[0]
+    gv_district = _gv_district_candidates(reg_district, payload.get("district", ""))[0]
+    print(f"[guideline] {gv_district} (ec: {reg_district}) / {sro} / {reg_village} survey {survey!r}", flush=True)
     mode = os.environ.get("GUIDELINE_MODE", "auto").strip().lower()
     if mode != "browser" and (mode == "http" or guideline_http.SURVEY_RE.match(survey)):
-        try:
-            r = guideline_http.search(ec_service.TNREGINET_ORIGIN, reg_district, sro, reg_village, survey)
-            return _answer(payload, survey, r["place"], r["header"], r["rows"], "http", r["cached"])
-        except FetchError as e:
-            if mode == "http" or e.status_code == 400:   # a name or survey the portal does not have: a browser won't help
-                raise
-            print(f"[guideline] plain HTTP failed ({e}); trying the browser", flush=True)
-    return _lookup_browser(payload, survey, reg_district, sro, reg_village)
+        last_400 = None
+        first_none = None
+        for r_dist, p_sro, p_vil in places:
+            for d_cand in _gv_district_candidates(r_dist, payload.get("district", "")):
+                try:
+                    r = guideline_http.search(ec_service.TNREGINET_ORIGIN, d_cand, p_sro, p_vil, survey)
+                    if r["rows"]:
+                        return _answer(payload, survey, r["place"], r["header"], r["rows"], "http", r["cached"])
+                    if street_ans := _try_street(payload, survey, d_cand, p_sro, p_vil):
+                        return street_ans
+                    if first_none is None:
+                        first_none = _answer(payload, survey, r["place"], r["header"], [], "http", r["cached"])
+                except FetchError as e:
+                    if e.status_code == 400:
+                        if "village list has no" in str(e):
+                            if street_ans := _try_street(payload, survey, d_cand, p_sro, p_vil):
+                                return street_ans
+                        last_400 = e
+                        continue
+                    if mode == "http":
+                        raise
+                    print(f"[guideline] plain HTTP failed ({e}); trying the browser", flush=True)
+                    last_400 = None
+                    break
+            else:
+                continue
+            break
+        if first_none is not None:
+            return first_none
+        if last_400 is not None:
+            raise last_400
+    ans = _lookup_browser(payload, survey, gv_district, sro, reg_village)
+    if ans.get("status") == "none":
+        for r_dist, p_sro, p_vil in places:
+            for d_cand in _gv_district_candidates(r_dist, payload.get("district", "")):
+                if street_ans := _try_street(payload, survey, d_cand, p_sro, p_vil):
+                    return street_ans
+    return ans
 
 
 def _lookup_browser(payload: dict, survey: str, reg_district: str, sro: str, reg_village: str) -> dict:

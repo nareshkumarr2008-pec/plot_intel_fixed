@@ -1,4 +1,5 @@
 """open_form: click an eservices entry link and find the #districtCode form."""
+import re
 import time
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
@@ -31,10 +32,7 @@ def _open_new_portal_menu(page, menu_id: int) -> None:
     """Dismiss the CitizenServices language modal and invoke openMenu(id) until #districtCode attaches."""
     if page.locator(DISTRICT_SELECT).first.count():
         return
-    page.wait_for_function(
-        "() => typeof openMenu === 'function' && (document.documentElement.classList.contains('lang-en') || document.documentElement.classList.contains('lang-ta'))",
-        timeout=FORM_TIMEOUT_MS,
-    )
+    page.wait_for_function("() => typeof openMenu === 'function'", timeout=FORM_TIMEOUT_MS)
     _dismiss_lang_modal(page)
     page.evaluate(f"openMenu({menu_id})")
     deadline = time.time() + FORM_TIMEOUT_MS / 1000
@@ -54,10 +52,29 @@ def _open_new_portal_menu(page, menu_id: int) -> None:
     raise PlaywrightTimeoutError(f"Timed out waiting for {DISTRICT_SELECT}")
 
 
+def _find_entry(page, link_text: str):
+    """Find the portal link/button matching link_text (exact or flexible A-Register/Patta/FMB/TSLR match)."""
+    link = page.get_by_role("link", name=link_text).first
+    if link.count():
+        return link
+    if "a-register" in link_text.lower():
+        pat = re.compile(r"a[\s-]*register", re.I)
+        for role in ("link", "button"):
+            cand = page.get_by_role(role, name=pat).first
+            if cand.count():
+                return cand
+    return link
+
+
 def open_form(context, page, link_text: str, allow_frame: bool = False):
     """Open an eservices entry (new CitizenServices menu API or legacy link) and return the form page/frame."""
     menu_id = MENU_IDS.get(link_text)
-    if menu_id and ("/login/" in (page.url or "") or not page.get_by_role("link", name=link_text).count()):
+    try:
+        has_open_menu = bool(page.evaluate("() => typeof openMenu === 'function'"))
+    except Exception:
+        has_open_menu = False
+    entry = _find_entry(page, link_text)
+    if menu_id and (has_open_menu or "/login/" in (page.url or "") or not entry.count()):
         try:
             _open_new_portal_menu(page, menu_id)
             return page
@@ -71,7 +88,7 @@ def open_form(context, page, link_text: str, allow_frame: bool = False):
                 502,
             )
 
-    link = page.get_by_role("link", name=link_text).first
+    link = entry
     try:
         link.wait_for(state="visible", timeout=FORM_TIMEOUT_MS)
     except PlaywrightTimeoutError:

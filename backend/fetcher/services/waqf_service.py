@@ -10,6 +10,8 @@ Is this survey number listed as land of a Waqf institution? The site works like 
 Only what the site returns is reported; if it does not answer, the check says so.
 """
 import base64
+import difflib
+import html as _html
 import http.cookiejar
 import json
 import os
@@ -29,6 +31,19 @@ DEFAULT_TOKEN = "1234456875544"            # the public form's tokenp value (rea
 MAX_INSTITUTIONS = int(os.environ.get("WAQF_MAX_INSTITUTIONS", "80"))
 SOURCE = "Tamil Nadu Waqf Board – Waqf Lands List (tnwb.tn.gov.in)"
 DEBUG_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "debug")
+
+# Fixed TNWB TI-district_code values (01..38); overrides corrupted or wrong-district rev_codes in parcels.parquet.
+_DISTRICTS = {
+    "thiruvallur": "01", "chennai": "02", "kanchipuram": "03", "vellore": "04", "dharmapuri": "05",
+    "tiruvannamalai": "06", "villupuram": "07", "salem": "08", "namakkal": "09", "erode": "10",
+    "the nilgiris": "11", "nilgiris": "11", "coimbatore": "12", "dindigul": "13", "karur": "14",
+    "tiruchirappalli": "15", "perambalur": "16", "ariyalur": "17", "cuddalore": "18", "nagapattinam": "19",
+    "thiruvarur": "20", "thanjavur": "21", "pudukkottai": "22", "sivaganga": "23", "madurai": "24",
+    "theni": "25", "virudhunagar": "26", "ramanathapuram": "27", "tuticorin": "28", "thoothukkudi": "28",
+    "tirunelveli": "29", "kanniyakumari": "30", "kanyakumari": "30", "krishnagiri": "31", "tiruppur": "32",
+    "kallakurichi": "33", "tenkasi": "34", "chengalpattu": "35", "tirupathur": "36", "ranipet": "37",
+    "mayiladuthurai": "38",
+}
 
 
 def _ssl_context():
@@ -110,17 +125,23 @@ def search(state: dict, captcha_text: str) -> dict:
     site, want = state["site"], state["want"]
     if not captcha_text.strip():
         raise FetchError("Type the captcha shown.", 400)
-    d, t, v = _code(want.get("district_code"), 2), _code(want.get("taluk_code"), 2), _code(want.get("village_code"), 3)
+    d = _code(want.get("district_code"), 2)
+    t = _code(want.get("taluk_code"), 2)
+    expected_d = _DISTRICTS.get((want.get("district") or "").strip().lower(), "")
+    if expected_d and d != expected_d:
+        d, t = expected_d, ""
     if not d:
         raise FetchError("This plot has no district code, so the Waqf Board list cannot be searched.", 400)
-    scope = "village" if (t and v) else "taluk" if t else "district"
+    # ponytail: search at taluk scope (not TI-village_code); TNWB leaves village_code unset on urban/many rural
+    # institutions and differs from TNGIS village codes. Revisit with village fallback if any taluk hits MAX_INSTITUTIONS.
+    scope = "taluk" if t else "district"
     post = {
         "scode": "33", "tokenp": site.token, "activity": "land_search", "catcode": "", "pg": "temple_searchdata",
         "post_param": "TI-district_code~DD~AND       ,TI-taluk_code~DD~AND       ,TI-village_code~DD~AND       ,"
                       "pincode~TL~,TI-temple_location~TL~AND       ,TI-temple_id~TL~,temple_name~",
         "post_paramlid": "lbl_districtname,lbl_talukname,lbl_villagename,lbl_pincode,lbl_location,lbl_templeid,lbl_templeid_templename",
         "search_case": "ALL", "case_type": "land_temple_searchdata", "captchatxt": captcha_text.strip(),
-        "TI-district_code": d, "TI-taluk_code": t if scope != "district" else "", "TI-village_code": v if scope == "village" else "",
+        "TI-district_code": d, "TI-taluk_code": t, "TI-village_code": "",
         "pincode": "", "TI-temple_location": "", "TI-temple_id": "", "temple_name": "",
     }
     text = site.post("/webhome/ajax/homepage_view.php", post)
@@ -139,14 +160,15 @@ def search(state: dict, captcha_text: str) -> dict:
 
     checked, lands = 0, []
     for inst in institutions[:MAX_INSTITUTIONS]:
-        tid = str(inst.get("temple_id") or "").strip()
+        display_id = str(inst.get("temple_id") or "").strip()
+        tid = str(inst.get("temple_id_slno") or "").strip() or re.sub(r"^[A-Za-z]+0*", "", display_id)
         if not tid:
             continue
         html = site.post("/webhome/landrpt_view.php", {"temple_id": tid, "action": "land_search"})
         checked += 1
         name = inst.get("temple_name") or inst.get("ttemple_name") or ""
         for p in _parcels(html):
-            lands.append({**p, "waqf_id": tid, "waqf_name": name, "waqf_name_en": to_latin(name).title() if has_tamil(name) else name})
+            lands.append({**p, "waqf_id": display_id or tid, "waqf_name": name, "waqf_name_en": to_latin(name).title() if has_tamil(name) else name})
         time.sleep(0.4)                                    # pace requests to the board's site
     return _result(want, scope, institutions, checked, lands)
 
@@ -177,7 +199,7 @@ def _read_list(raw: str) -> list:
 
 
 def _cells(row_html):
-    return [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip()
+    return [re.sub(r"\s+", " ", _html.unescape(re.sub(r"<[^>]+>", " ", c))).strip()
             for c in re.findall(r"<td[^>]*>(.*?)</td>", row_html, re.S | re.I)]
 
 
@@ -205,15 +227,32 @@ def _norm(s):
     return re.sub(r"[\s.]", "", str(s or "")).upper().lstrip("0")
 
 
+def _place_key(s: str) -> str:
+    s = (s or "").strip()
+    if not s or s.lower().startswith("unknown (code "):
+        return ""
+    s = re.sub(r"\s*·\s*village\s+\S+", "", s, flags=re.I)
+    s = re.sub(r"(?:^|\s)(?:part|பகுதி)(?:\s+\d+)?(?=$|\s)", " ", s, flags=re.I)
+    return match_key(s)
+
+
 def _same_place(a, b):
     if not a or not b:
         return None
-    ka, kb = match_key(a), match_key(b)
-    return bool(ka and kb and (ka == kb or ka in kb or kb in ka))
+    ka, kb = _place_key(a), _place_key(b)
+    if not ka or not kb:
+        return None
+    if ka == kb:
+        return True
+    if min(len(ka), len(kb)) < 6:
+        return False
+    return ka in kb or kb in ka or (ka[0] == kb[0] and difflib.SequenceMatcher(None, ka, kb).ratio() >= 0.87)
 
 
 def _result(want, scope, institutions, checked, lands):
     s_no, sub = _norm(want.get("survey_no")), _norm(want.get("sub_division"))
+    if "/" in s_no and not sub:
+        s_no, sub = s_no.split("/", 1)
     sub = "" if sub in ("", "-", "0") else sub
     village = want.get("village") or ""
     matches, check = [], []
@@ -227,7 +266,7 @@ def _result(want, scope, institutions, checked, lands):
         if place is False:
             continue
         pd = "" if pd in ("", "-", "0") else pd
-        item = {**p, "village_checked": place is True}
+        item = {**p, "subdiv": pd, "village_checked": place is True}
         if sub and pd and pd != sub:
             check.append({**item, "why": "same survey number, different sub-division"})
         elif place is None:

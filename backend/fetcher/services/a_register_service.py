@@ -67,7 +67,9 @@ def start_search(state: dict, payload: dict) -> dict:
 
 
 def submit_otp(state: dict, sid: str, otp_text: str) -> dict:
-    result = view_patta_service.submit_otp(state, sid, otp_text)
+    result = view_patta_service.submit_otp(
+        state, sid, otp_text, record_label="A-Register", pdf_title="A-Register Extract"
+    )
     if result.get("status") == "success":
         result["land"] = classify(result.get("raw_text", ""))
         print(f"[a-register] land reading: {result['land']['verdict']} flags={result['land']['flags']}")
@@ -75,7 +77,9 @@ def submit_otp(state: dict, sid: str, otp_text: str) -> dict:
 
 
 def submit_captcha(state: dict, sid: str, captcha_text: str) -> dict:
-    result = view_patta_service.submit_captcha(state, sid, captcha_text)
+    result = view_patta_service.submit_captcha(
+        state, sid, captcha_text, record_label="A-Register", pdf_title="A-Register Extract"
+    )
     if result.get("status") == "success":
         result["land"] = classify(result.get("raw_text", ""))
         print(f"[a-register] land reading: {result['land']['verdict']} flags={result['land']['flags']}")
