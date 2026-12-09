@@ -2,6 +2,8 @@
 // a lib/status.js value ("" while nothing has been fetched).
 import { TONE } from "../lib/status.js";
 import { VERDICT_CLASS, ecourtsStatus } from "./ecourtsLogic.js";
+import { authorityTile } from "./reraCmdaLogic.js";
+import { busStandTile, railwayStationTile } from "./transitLogic.js";
 
 export const AREG_TXT = {
   restricted: "Restricted land",
@@ -51,3 +53,13 @@ export function ecourtsTile(F) {
   const st = ecourtsStatus(F?.ecourts);
   return { tone: st === "not_searched" ? "" : VERDICT_CLASS[st], text: ECOURTS_TXT[st] };
 }
+
+export function reraTile(F) {
+  return authorityTile(F?.rera, "RERA (TNRERA)", "RERA");
+}
+
+export function cmdaTile(F) {
+  return authorityTile(F?.cmda, "CMDA approvals", "CMDA");
+}
+
+export { railwayStationTile, busStandTile };

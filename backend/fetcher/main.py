@@ -20,6 +20,7 @@ from routes.waqf_routes import router as waqf_router
 from routes.tngis_routes import router as tngis_router
 from routes.guideline_routes import router as guideline_router
 from routes.ecourts_routes import router as ecourts_router
+from routes.rera_cmda_routes import router as rera_cmda_router
 
 app = FastAPI(title="PlotChoice Document Fetcher", version="1.0.0")
 
@@ -52,7 +53,7 @@ async def _tngis_ready():
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "services": ["view-patta", "fmb", "ec", "a-register", "tslr", "waqf", "tngis", "guideline", "ecourts"]}
+    return {"status": "ok", "services": ["view-patta", "fmb", "ec", "a-register", "tslr", "waqf", "tngis", "guideline", "ecourts", "rera-cmda"]}
 
 
 app.include_router(view_patta_router)
@@ -66,3 +67,4 @@ app.include_router(waqf_router)
 app.include_router(tngis_router)
 app.include_router(guideline_router)
 app.include_router(ecourts_router)
+app.include_router(rera_cmda_router)

@@ -140,18 +140,25 @@ export function GuidelineResult({ r }) {
   if (!r || r.status !== "success") return <div className="dhint">{r?.message || "No guideline value found."}</div>;
   const b = r.best || {};
   const rows = r.rows || [];
+  const isStreet = r.match_type === "street";
   return (
     <>
       <table className="dtab">
         <tbody>
           <tr>
-            <th>Survey / sub-div</th>
+            <th>{isStreet ? "Street / locality" : "Survey / sub-div"}</th>
             <td>
               {b.survey}
-              {!r.exact_subdiv && (
+              {!isStreet && !r.exact_subdiv && (
                 <>
                   {" "}
                   <small>(closest row; the sub-division is not listed separately)</small>
+                </>
+              )}
+              {isStreet && (
+                <>
+                  {" "}
+                  <small>(street-level rate for urban plot)</small>
                 </>
               )}
             </td>

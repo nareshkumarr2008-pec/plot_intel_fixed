@@ -2,7 +2,7 @@
 // the plot's facts (docs/tiles.js); a check tile's from its check, with the status word printed under it.
 import { useStore } from "../store/useStore.js";
 import { openReport } from "../report/openReport.js";
-import { loanTile, aregTile, waqfTile, ecourtsTile } from "../docs/tiles.js";
+import { loanTile, aregTile, waqfTile, ecourtsTile, reraTile, cmdaTile, railwayStationTile, busStandTile } from "../docs/tiles.js";
 import Tile from "./parts/Tile.jsx";
 
 const open = (kind, props) => () => useStore.getState().openDialog(kind, props);
@@ -99,6 +99,45 @@ const RECORDS = [
       <path d="M9 9h6M9 12h6M11 9c3 0 3 6-2 6l5 3" />
     </>,
     open("ec"),
+  ],
+  [
+    "actRera",
+    reraTile,
+    "Search TNRERA online building and layout registrations (2024–2026)",
+    <>
+      <path d="M4 20h16M6 20V7l6-4 6 4v13M9 11h2M13 11h2M9 15h2M13 15h2" />
+    </>,
+    open("reraCmda", { authority: "RERA" }),
+  ],
+  [
+    "actCmda",
+    cmdaTile,
+    "Search CMDA online planning permissions and permits (2025–2026)",
+    <>
+      <path d="M4 4h16v16H4z" />
+      <path d="M8 9h8M8 13h5M8 17h3" />
+    </>,
+    open("reraCmda", { authority: "CMDA" }),
+  ],
+  [
+    "actRailwayStation",
+    railwayStationTile,
+    "Nearest railway station, railway track distance and Chennai Metro connectivity",
+    <>
+      <rect x="6" y="4" width="12" height="13" rx="2" />
+      <path d="M6 12h12M9 17l-2 4M15 17l2 4M9.5 14.5h.01M14.5 14.5h.01M10 4V2h4v2" />
+    </>,
+    open("transit", { mode: "railway" }),
+  ],
+  [
+    "actBusStand",
+    busStandTile,
+    "Nearest main bus stand and local bus stop in Tamil Nadu",
+    <>
+      <rect x="4" y="5" width="16" height="12" rx="2" />
+      <path d="M4 12h16M7 17v2M17 17v2M7.5 14.5h.01M16.5 14.5h.01M8 8h8" />
+    </>,
+    open("transit", { mode: "bus" }),
   ],
 ];
 

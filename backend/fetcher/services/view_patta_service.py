@@ -183,7 +183,8 @@ def _find_result_table(page, patta_no: str, raw_text_len: int) -> str | None:
         return None
 
 
-def _generate_result_pdf(pw, table_html: str | None, raw_text: str, screenshot_path: str | None, pdf_path: str) -> None:
+def _generate_result_pdf(pw, table_html: str | None, raw_text: str, screenshot_path: str | None, pdf_path: str,
+                         pdf_title: str = "Patta / Chitta Record") -> None:
     sections = []
     if screenshot_path and os.path.exists(screenshot_path):
         with open(screenshot_path, "rb") as f:
@@ -205,7 +206,7 @@ def _generate_result_pdf(pw, table_html: str | None, raw_text: str, screenshot_p
       th, td {{ border: 1px solid #333; padding: 4px; text-align: left; }}
     </style></head>
     <body>
-      <h1>Patta / Chitta Record</h1>
+      <h1>{html.escape(pdf_title)}</h1>
       {''.join(sections)}
     </body></html>
     """
@@ -290,7 +291,8 @@ def _read_captcha_b64(page) -> str:
     return ""
 
 
-def _save_result(state: dict, sid: str, page, table_html: str | None, raw_text: str) -> bool:
+def _save_result(state: dict, sid: str, page, table_html: str | None, raw_text: str,
+                 pdf_title: str = "Patta / Chitta Record") -> bool:
     """Save the record as a PDF (the captured one, else one built from the page); True when saved."""
     captured = state.get("captured", {})
     screenshot_path = os.path.join(DOWNLOAD_DIR, f"{sid}.png")
@@ -305,7 +307,8 @@ def _save_result(state: dict, sid: str, page, table_html: str | None, raw_text: 
             with open(pdf_path, "wb") as f:
                 f.write(captured["body"])
         else:
-            _generate_result_pdf(state["playwright"], table_html, raw_text, screenshot_path, pdf_path)
+            _generate_result_pdf(state["playwright"], table_html, raw_text, screenshot_path, pdf_path,
+                                 pdf_title=pdf_title)
         print(f"[view-patta] result PDF saved to {pdf_path}")
         return True
     except Exception as e:
@@ -337,7 +340,8 @@ def _retry_captcha_if_open(page, msg: str) -> dict | None:
     return None
 
 
-def _finish_result(state: dict, sid: str, result_page, raw_text: str, dialogs: list, seen: int) -> dict:
+def _finish_result(state: dict, sid: str, result_page, raw_text: str, dialogs: list, seen: int,
+                   record_label: str = "Patta / Chitta", pdf_title: str = "Patta / Chitta Record") -> dict:
     after = [m for m in dialogs[seen:] if m and m.strip() and not OTP_OK_RE.search(m)]
     if after:
         msg = after[-1]
@@ -351,13 +355,13 @@ def _finish_result(state: dict, sid: str, result_page, raw_text: str, dialogs: l
     if len(raw_text.strip()) < 20 or any(marker in lowered for marker in NO_RESULT_MARKERS):
         return {
             "status": "failed",
-            "message": ("eservices.tn.gov.in returned no Patta / Chitta record for this search. "
+            "message": (f"eservices.tn.gov.in returned no {record_label} record for this search. "
                         "The OTP/captcha may be wrong, or no record exists for these details."),
         }
 
     table_html = _find_result_table(result_page, state.get("match_key") or state.get("patta_no", ""), len(raw_text))
     print(f"[view-patta] structured result table found: {bool(table_html)}")
-    pdf_available = _save_result(state, sid, result_page, table_html, raw_text)
+    pdf_available = _save_result(state, sid, result_page, table_html, raw_text, pdf_title=pdf_title)
     parsed_fields, parsed_rows = parse_html_table(table_html) if table_html else ({}, [])
     return {
         "status": "success",
@@ -369,7 +373,8 @@ def _finish_result(state: dict, sid: str, result_page, raw_text: str, dialogs: l
     }
 
 
-def submit_otp(state: dict, sid: str, otp_text: str) -> dict:
+def submit_otp(state: dict, sid: str, otp_text: str,
+               record_label: str = "Patta / Chitta", pdf_title: str = "Patta / Chitta Record") -> dict:
     page = state["page"]
     dialogs = state.setdefault("dialogs", [])
     try:
@@ -391,7 +396,8 @@ def submit_otp(state: dict, sid: str, otp_text: str) -> dict:
 
         # Legacy portal (no post-OTP captcha): press Submit straight away.
         result_page, raw_text, seen = _wait_for_result(page, dialogs)
-        return _finish_result(state, sid, result_page, raw_text, dialogs, seen)
+        return _finish_result(state, sid, result_page, raw_text, dialogs, seen,
+                              record_label=record_label, pdf_title=pdf_title)
     except FetchError:
         raise
     except Exception as e:
@@ -399,7 +405,8 @@ def submit_otp(state: dict, sid: str, otp_text: str) -> dict:
         raise FetchError(f"eservices.tn.gov.in: could not submit the OTP: {e}", 500)
 
 
-def submit_captcha(state: dict, sid: str, captcha_text: str) -> dict:
+def submit_captcha(state: dict, sid: str, captcha_text: str,
+                   record_label: str = "Patta / Chitta", pdf_title: str = "Patta / Chitta Record") -> dict:
     page = state["page"]
     dialogs = state.setdefault("dialogs", [])
     try:
@@ -407,7 +414,8 @@ def submit_captcha(state: dict, sid: str, captcha_text: str) -> dict:
             raise FetchError("Enter the captcha value.", 400)
         page.locator("#captEntr").fill(captcha_text.strip())
         result_page, raw_text, seen = _wait_for_result(page, dialogs)
-        return _finish_result(state, sid, result_page, raw_text, dialogs, seen)
+        return _finish_result(state, sid, result_page, raw_text, dialogs, seen,
+                              record_label=record_label, pdf_title=pdf_title)
     except FetchError:
         raise
     except Exception as e:

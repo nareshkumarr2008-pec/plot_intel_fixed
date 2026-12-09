@@ -53,7 +53,9 @@ def test_unknown_kind_not_handled():
 def test_whitelist_is_unchanged():
     assert bridge.PREFIX == {"ec": "/api/ec", "patta": "/api/view-patta", "fmb": "/api/fmb", "report": "/api/report",
                              "upload": "/api/upload", "areg": "/api/a-register", "tslr": "/api/tslr", "waqf": "/api/waqf",
-                             "tngis": "/api/tngis", "guideline": "/api/guideline", "ecourts": "/api/ecourts"}
+                             "tngis": "/api/tngis", "guideline": "/api/guideline", "ecourts": "/api/ecourts",
+                             "rera-cmda": "/api/rera-cmda"}
+    assert bridge.ALLOWED["rera-cmda"] == {("GET", "status"), ("POST", "search"), ("POST", "export")}
     assert bridge.ALLOWED["ecourts"] == {("POST", "start"), ("POST", "captcha"), ("POST", "search"), ("POST", "close")}
     assert bridge.ALLOWED["report"] == {("POST", "summary")}
     assert bridge.ALLOWED["ec"] == {("GET", "hierarchy"), ("GET", "villages"), ("GET", "document-sros"),
