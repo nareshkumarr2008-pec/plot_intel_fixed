@@ -20,8 +20,20 @@ from core.errors import FetchError
 
 _FETCHER_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = _FETCHER_DIR / "data"
-SNAPSHOT_PATH = DATA_DIR / "rera_cmda_records.json"
+SNAPSHOT_PATH = DATA_DIR / "rera_cmda_records.json"     # the copy kept in git
 DB_PATH = DATA_DIR / "rera_cmda_cache" / "registry.sqlite"
+EXPORT_MAX = 2000
+
+
+def live_path() -> Path:
+    """Where a refresh writes its records: next to the cache database, outside git."""
+    return DB_PATH.parent / "records.json"
+
+
+def _current_path() -> Path:
+    """The refreshed records when a refresh has run on this machine, else the copy kept in git."""
+    live = live_path()
+    return live if live.exists() else SNAPSHOT_PATH
 
 HOSTS = {"www.cmdachennai.gov.in", "cmdachennai.gov.in", "rera.tn.gov.in"}
 COVERAGE_TEXT = (
@@ -214,8 +226,8 @@ def refresh(cache_dir: str | Path | None = None, progress=None) -> dict:
     db.execute("CREATE TABLE IF NOT EXISTS records (id TEXT PRIMARY KEY, source_id TEXT NOT NULL, payload TEXT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS sources (id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
 
-    if not db.execute("SELECT count(*) FROM records").fetchone()[0] and SNAPSHOT_PATH.exists():
-        baseline = json.loads(SNAPSHOT_PATH.read_text(encoding="utf-8"))
+    if not db.execute("SELECT count(*) FROM records").fetchone()[0] and _current_path().exists():
+        baseline = json.loads(_current_path().read_text(encoding="utf-8"))
         if baseline.get("schemaVersion") != 1:
             raise ValueError("Unsupported existing snapshot; refusing to overwrite")
         with db:
@@ -274,10 +286,11 @@ def refresh(cache_dir: str | Path | None = None, progress=None) -> dict:
         "records": all_records,
         "coverage": COVERAGE_TEXT,
     }
-    SNAPSHOT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    temp = SNAPSHOT_PATH.with_suffix(".tmp")
+    out = live_path()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    temp = out.with_suffix(".tmp")
     temp.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    temp.replace(SNAPSHOT_PATH)
+    temp.replace(out)
     with _snap_lock:
         _snap_cache["mtime"] = None
         _snap_cache["data"] = None
@@ -286,12 +299,13 @@ def refresh(cache_dir: str | Path | None = None, progress=None) -> dict:
 
 def _load_snapshot() -> dict:
     with _snap_lock:
-        if not SNAPSHOT_PATH.exists():
+        path = _current_path()
+        if not path.exists():
             return {"schemaVersion": 1, "generatedAt": None, "sources": [], "records": [], "coverage": COVERAGE_TEXT}
-        mtime = SNAPSHOT_PATH.stat().st_mtime
+        mtime = (str(path), path.stat().st_mtime)
         if _snap_cache["data"] is not None and _snap_cache["mtime"] == mtime:
             return _snap_cache["data"]
-        data = json.loads(SNAPSHOT_PATH.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
         records = list(data.get("records") or [])
         records.sort(key=lambda r: (-_date_key(r), r.get("number") or ""))
         counts = {
@@ -370,7 +384,8 @@ def search_records(authority: str = "RERA", query: str = "", kind: str = "", yea
 def export_records(authority: str = "RERA", query: str = "", kind: str = "", year: str = "") -> dict:
     auth = "CMDA" if str(authority).upper() == "CMDA" else "RERA"
     snap = _load_snapshot()
-    return {"authority": auth, "items": filter_records(snap["records"], auth, query=query, kind=kind, year=year)}
+    items = filter_records(snap["records"], auth, query=query, kind=kind, year=year)
+    return {"authority": auth, "items": items[:EXPORT_MAX], "total": len(items), "truncated": len(items) > EXPORT_MAX}
 
 
 def get_status() -> dict:
@@ -386,9 +401,14 @@ def get_status() -> dict:
     }
 
 
+def _set_progress(message: str) -> None:
+    with _refresh_lock:
+        _refresh_state["message"] = message
+
+
 def _run_refresh_worker() -> None:
     try:
-        result = refresh(progress=lambda m: _refresh_state.update(message=m))
+        result = refresh(progress=_set_progress)
         errors = [s for s in result["sources"] if s["state"] != "ok"]
         with _refresh_lock:
             _refresh_state.update(
@@ -411,3 +431,10 @@ def start_refresh() -> dict:
         snapshot = dict(_refresh_state)
     threading.Thread(target=_run_refresh_worker, daemon=True).start()
     return snapshot
+
+
+if __name__ == "__main__":
+    # Run from backend/fetcher:  python -m services.rera_cmda_service
+    done = refresh(progress=print)
+    failed = [x["id"] for x in done["sources"] if x["state"] != "ok"]
+    print(f"{len(done['records']):,} records written to {live_path()}" + (f"; failed: {', '.join(failed)}" if failed else ""))

@@ -78,9 +78,10 @@ class ReraCmdaTests(unittest.TestCase):
                 self.assertEqual(bad["sources"][0]["state"], "error")
                 self.assertIn("timed out", bad["sources"][0]["error"])
                 self.assertEqual(
-                    json.loads((root / "records.json").read_text(encoding="utf-8"))["records"],
+                    json.loads((root / "cache" / "records.json").read_text(encoding="utf-8"))["records"],
                     good["records"],
                 )
+                self.assertFalse((root / "records.json").exists())
 
     def test_filter_records_matches_identifiers_and_terms(self):
         rows = [
@@ -93,6 +94,16 @@ class ReraCmdaTests(unittest.TestCase):
         self.assertEqual(len(filter_records(rows, "RERA", query="OL 01737")), 0)
         self.assertEqual(len(filter_records(rows, "RERA", query="garden chennai", year="2024", kind="Building")), 1)
         self.assertEqual(filter_records(rows, "CMDA", query="not-a-real-number"), [])
+
+    def test_export_is_capped(self):
+        rows = [{"authority": "RERA", "number": f"TN/01/Building/{i:04d}/2024", "kind": "Building", "year": "2024"}
+                for i in range(rera_cmda_service.EXPORT_MAX + 5)]
+        snap = {"records": rows}
+        with patch.object(rera_cmda_service, "_load_snapshot", return_value=snap):
+            out = rera_cmda_service.export_records("RERA")
+        self.assertEqual(len(out["items"]), rera_cmda_service.EXPORT_MAX)
+        self.assertEqual(out["total"], rera_cmda_service.EXPORT_MAX + 5)
+        self.assertTrue(out["truncated"])
 
 
 if __name__ == "__main__":

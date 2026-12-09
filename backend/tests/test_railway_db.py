@@ -59,6 +59,12 @@ class RailwayDbTest(unittest.TestCase):
         res2 = railway_db.nearby_railway(13.0825, 80.2720, "Chennai")
         self.assertEqual(res1, res2)
 
+    def test_missing_database_is_reported_not_answered_empty(self):
+        railway_db.DB_PATH = self.tmp.name + ".absent"
+        railway_db._load_data(force=True)
+        with self.assertRaises(railway_db.DataMissing):
+            railway_db.nearby_railway(13.0825, 80.2720, "Chennai")
+
 
 if __name__ == "__main__":
     unittest.main()

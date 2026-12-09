@@ -29,6 +29,8 @@ RATES_CHECKED = "November 2026"
 STAMP_DUTY_PCT = float(os.environ.get("STAMP_DUTY_PCT", DEFAULT_STAMP_DUTY_PCT))
 REG_FEE_PCT = float(os.environ.get("REG_FEE_PCT", DEFAULT_REG_FEE_PCT))
 SOURCE = "Registration Department – tnreginet.gov.in (Guideline Value)"
+MAX_STREET_TRIES = 2              # street-rate searches per lookup (each one can send several portal requests)
+STREET_UA = "PlotIntel/1.0 (land record lookup)"
 RATES_SOURCE = "TNREGINET (tnreginet.gov.in) stamp duty and registration fee details"
 
 
@@ -335,15 +337,13 @@ def _street_candidates(payload: dict) -> list[str]:
     if lat is None or lng is None:
         return out
     ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
     ag, nom = {}, {}
     for url, target in [
         (f"https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?f=json&location={lng},{lat}", "ag"),
         (f"https://tngis.tn.gov.in/nominatim/reverse.php?lat={lat}&lon={lng}&format=jsonv2&zoom=17", "nom"),
     ]:
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), context=ctx, timeout=6) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": STREET_UA}), context=ctx, timeout=6) as r:
                 data = json.loads(r.read().decode("utf-8", errors="replace"))
             if target == "ag":
                 ag = data.get("address") or {}
@@ -392,10 +392,28 @@ def _answer(payload: dict, survey: str, got, head, rows, via: str, cached: bool 
     return out
 
 
-def _try_street(payload: dict, survey: str, d_cand: str, p_sro: str, p_vil: str) -> dict | None:
-    streets = _street_candidates(payload)
+class _StreetFallback:
+    """Street-rate fallback for one lookup: geocodes the plot once and caps the portal searches."""
+
+    def __init__(self, payload: dict):
+        self.payload = payload
+        self._streets = None
+        self.tries_left = MAX_STREET_TRIES
+
+    def streets(self) -> list[str]:
+        if self._streets is None:
+            self._streets = _street_candidates(self.payload)
+        return self._streets
+
+
+def _try_street(payload: dict, survey: str, fallback: "_StreetFallback", d_cand: str, p_sro: str,
+                p_vil: str) -> dict | None:
+    if fallback.tries_left <= 0:
+        return None
+    streets = fallback.streets()
     if not streets:
         return None
+    fallback.tries_left -= 1
     try:
         st = guideline_http.search_street(ec_service.TNREGINET_ORIGIN, d_cand, p_sro, p_vil, streets)
         if st and st["rows"]:
@@ -414,6 +432,7 @@ def lookup(payload: dict) -> dict:
     if not survey:
         raise FetchError("survey_no is required", 400)
     places = _places(payload)
+    fallback = _StreetFallback(payload)
     reg_district, sro, reg_village = places[0]
     gv_district = _gv_district_candidates(reg_district, payload.get("district", ""))[0]
     print(f"[guideline] {gv_district} (ec: {reg_district}) / {sro} / {reg_village} survey {survey!r}", flush=True)
@@ -427,14 +446,14 @@ def lookup(payload: dict) -> dict:
                     r = guideline_http.search(ec_service.TNREGINET_ORIGIN, d_cand, p_sro, p_vil, survey)
                     if r["rows"]:
                         return _answer(payload, survey, r["place"], r["header"], r["rows"], "http", r["cached"])
-                    if street_ans := _try_street(payload, survey, d_cand, p_sro, p_vil):
+                    if street_ans := _try_street(payload, survey, fallback, d_cand, p_sro, p_vil):
                         return street_ans
                     if first_none is None:
                         first_none = _answer(payload, survey, r["place"], r["header"], [], "http", r["cached"])
                 except FetchError as e:
                     if e.status_code == 400:
                         if "village list has no" in str(e):
-                            if street_ans := _try_street(payload, survey, d_cand, p_sro, p_vil):
+                            if street_ans := _try_street(payload, survey, fallback, d_cand, p_sro, p_vil):
                                 return street_ans
                         last_400 = e
                         continue
@@ -454,7 +473,7 @@ def lookup(payload: dict) -> dict:
     if ans.get("status") == "none":
         for r_dist, p_sro, p_vil in places:
             for d_cand in _gv_district_candidates(r_dist, payload.get("district", "")):
-                if street_ans := _try_street(payload, survey, d_cand, p_sro, p_vil):
+                if street_ans := _try_street(payload, survey, fallback, d_cand, p_sro, p_vil):
                     return street_ans
     return ans
 

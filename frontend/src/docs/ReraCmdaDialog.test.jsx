@@ -66,7 +66,6 @@ vi.mock("../lib/api.js", () => ({
         sources: [],
       };
     }
-    if (path === "/api/docs/rera-cmda/refresh") return { running: false, message: "Done" };
     if (path === "/api/docs/rera-cmda/status") return { running: false, message: "Done", counts: { CMDA: 1707, RERA: 13399 } };
     throw new Error("unexpected " + path);
   }),

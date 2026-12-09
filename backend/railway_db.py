@@ -11,6 +11,7 @@ DB_PATH = os.path.join(HERE, "data", "railway.db")
 
 EARTH_RADIUS_KM = 6371.0088
 CACHE_TTL_SECONDS = 24 * 60 * 60
+CACHE_MAX = 5000
 MAX_STATION_KM = 10.0
 TRACK_WARNING_KM = 0.5  # 500 metres
 
@@ -23,6 +24,17 @@ _LOADED = False
 _RAILWAY_STATIONS: list[tuple[str, str, float, float]] = []  # (name, district, lat, lng)
 _METRO_STATIONS: list[tuple[str, str, float, float]] = []    # (name, district, lat, lng)
 _TRACKS: list[tuple[str, list[list[tuple[float, float]]]]] = []  # (name, [polyline[(lat, lng), ...]])
+
+
+class DataMissing(LookupError):
+    """The lookup's database is not built on this machine (answered as HTTP 503)."""
+
+
+def remember(cache: dict, key, now: float, result: dict) -> None:
+    """Store a cached answer; start over when the cache is full so memory stays bounded."""
+    if len(cache) >= CACHE_MAX:
+        cache.clear()
+    cache[key] = (now, result)
 
 
 def init_db(db_path: str = DB_PATH) -> sqlite3.Connection:
@@ -203,6 +215,8 @@ def _nearest_track(lat: float, lng: float) -> dict | None:
 def nearby_railway(lat: float, lng: float, district: str = "") -> dict:
     """Return nearest railway station, nearest railway track, and Chennai Metro station (if in Chennai)."""
     _load_data()
+    if not _RAILWAY_STATIONS and not _TRACKS:
+        raise DataMissing("Railway data is not loaded on this server (run python seed_railway_data.py in backend/).")
     key = (round(lat, 5), round(lng, 5), district.strip().lower())
     now = time.time()
     with _LOCK:
@@ -222,7 +236,7 @@ def nearby_railway(lat: float, lng: float, district: str = "") -> dict:
     }
 
     with _LOCK:
-        _CACHE[key] = (now, result)
+        remember(_CACHE, key, now, result)
     return result
 
 

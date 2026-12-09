@@ -45,6 +45,7 @@ _STREET_STOP = {
     "EXTENSION", "EXTENTION", "NAGAR", "COLONY", "BLOCK", "SECTOR", "PHASE", "SALAI", "EAST", "WEST", "NORTH", "SOUTH",
 }
 TIMEOUT_S = 30
+MAX_STREET_REQUESTS = 20         # portal requests one street search may send
 SESSION_TTL_S = 20 * 60          # the portal's session (and its csrf token) is renewed after this
 LIST_TTL_S = 24 * 3600
 ANSWER_TTL_S = float(os.environ.get("GUIDELINE_CACHE_H", "24")) * 3600
@@ -281,8 +282,13 @@ def search_street(origin: str, reg_district: str, sro: str, reg_village: str, ca
     if hit:
         return {**hit, "cached": True}
 
+    budget = [MAX_STREET_REQUESTS]
+
     def fetch_page(q, page_num=1, param_name=None):
         nonlocal opener, csrf, home
+        if budget[0] <= 0:
+            return None
+        budget[0] -= 1
         res = _fetch_street_page(origin, opener, csrf, s[1], v[0], v[1], q, page_num, param_name)
         if res is None:
             opener, csrf, home = SESSION.get(origin, fresh=True)

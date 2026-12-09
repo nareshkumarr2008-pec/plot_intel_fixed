@@ -30,7 +30,7 @@ ALLOWED = {
               ("POST", "lookup"), ("POST", "logout")},
     "guideline": {("POST", "lookup"), ("GET", "rates")},
     "ecourts": {("POST", "start"), ("POST", "captcha"), ("POST", "search"), ("POST", "close")},
-    "rera-cmda": {("GET", "status"), ("POST", "search"), ("POST", "export"), ("POST", "refresh")},
+    "rera-cmda": {("GET", "status"), ("POST", "search"), ("POST", "export")},
 }
 SID_RE = re.compile(r"^[0-9a-fA-F-]{8,64}$")
 FILE_RE = re.compile(r"^[\w.()\-]{1,200}\.pdf$")

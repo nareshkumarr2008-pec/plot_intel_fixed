@@ -484,6 +484,8 @@ class H(SimpleHTTPRequestHandler):
             return
         try:
             result = route(q)
+        except railway_db.DataMissing as e:
+            return self.send_json({"detail": str(e)}, 503)
         except (KeyError, ValueError) as e:
             return self.send_json({"detail": bad_request_detail(e)}, 400)
         return self.send_json(result)

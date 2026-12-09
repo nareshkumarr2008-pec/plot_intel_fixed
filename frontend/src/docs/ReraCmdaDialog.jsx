@@ -133,7 +133,6 @@ export default function ReraCmdaDialog({ authority: initialAuthority = "RERA" })
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
   const [selected, setSelected] = useState(null);
-  const [refreshInfo, setRefreshInfo] = useState(null);
   const [busy, setBusy] = useState(false);
   const started = useRef(false);
   const alive = useRef(true);
@@ -216,32 +215,7 @@ export default function ReraCmdaDialog({ authority: initialAuthority = "RERA" })
     try {
       const res = await api("/api/docs/rera-cmda/export", { authority, query, kind, year, page: 1, page_size: 12 });
       downloadCsv(`${authority.toLowerCase()}-search-results.csv`, toCSV(res.items || []));
-    } catch (e) {
-      st.err(e.message);
-    }
-  };
-
-  const pollStatus = async () => {
-    if (!alive.current) return;
-    try {
-      const s = await api("/api/docs/rera-cmda/status");
-      if (!alive.current) return;
-      setRefreshInfo(s);
-      if (s.running) {
-        setTimeout(pollStatus, 2500);
-      } else {
-        runSearch({ auth: authority, q: query, k: kind, y: year, pg: 1 });
-      }
-    } catch (e) {
-      if (alive.current) st.err(e.message);
-    }
-  };
-
-  const onRefreshSources = async () => {
-    try {
-      const s = await api("/api/docs/rera-cmda/refresh", {});
-      setRefreshInfo(s);
-      setTimeout(pollStatus, 1500);
+      if (res.truncated) st.ok(`Downloaded the first ${res.items.length.toLocaleString("en-IN")} of ${res.total.toLocaleString("en-IN")} records. Narrow the search for the rest.`);
     } catch (e) {
       st.err(e.message);
     }
@@ -255,8 +229,8 @@ export default function ReraCmdaDialog({ authority: initialAuthority = "RERA" })
   const items = data?.items || [];
   const total = data?.total || 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const counts = data?.counts || refreshInfo?.counts || {};
-  const sources = (refreshInfo?.sources || data?.sources || []).filter((s) => s.authority === authority);
+  const counts = data?.counts || {};
+  const sources = (data?.sources || []).filter((s) => s.authority === authority);
 
   return (
     <Modal title={isCmda ? "CMDA approvals" : "RERA (TNRERA)"} busy={busy} wide>
@@ -516,28 +490,11 @@ export default function ReraCmdaDialog({ authority: initialAuthority = "RERA" })
 
       <details style={{ marginTop: 14 }}>
         <summary className="dhint" style={{ cursor: "pointer" }}>
-          Sources &amp; live official refresh ({fmtWhen(data?.generated_at || refreshInfo?.generated_at) || "snapshot"})
+          Sources &amp; coverage ({fmtWhen(data?.generated_at) || "snapshot"})
         </summary>
         <div className="subpick-box" style={{ marginTop: 8 }}>
           <div className="dhint" style={{ marginTop: 0 }}>
-            {data?.coverage || refreshInfo?.coverage}
-          </div>
-          <div className="drow" style={{ margin: "8px 0" }}>
-            <button
-              type="button"
-              id="rcRefresh"
-              className="dbtn ghost"
-              disabled={Boolean(refreshInfo?.running)}
-              onClick={onRefreshSources}
-            >
-              {refreshInfo?.running ? "Refreshing…" : "Refresh from official sources"}
-            </button>
-            {refreshInfo?.message && (
-              <span className="dhint">
-                {refreshInfo.message}
-                {refreshInfo.error ? ` · ${refreshInfo.error}` : ""}
-              </span>
-            )}
+            {data?.coverage}
           </div>
           {sources.length > 0 && (
             <table className="dtab">

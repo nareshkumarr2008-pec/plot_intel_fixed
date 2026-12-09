@@ -4,7 +4,7 @@ import sqlite3
 import threading
 import time
 
-from railway_db import CACHE_TTL_SECONDS, MAX_STATION_KM, haversine_km
+from railway_db import CACHE_TTL_SECONDS, DataMissing, haversine_km, remember
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(HERE, "data", "bus.db")
@@ -84,8 +84,10 @@ def _nearest(
 
 
 def nearby_bus(lat: float, lng: float) -> dict:
-    """Return nearest bus stand and nearest bus stop within 10km."""
+    """Return the nearest bus stand and the nearest bus stop."""
     _load_data()
+    if not _BUS_STANDS and not _BUS_STOPS:
+        raise DataMissing("Bus stop data is not loaded on this server (run python seed_bus_data.py in backend/).")
     key = (round(lat, 5), round(lng, 5))
     now = time.time()
     with _LOCK:
@@ -98,7 +100,7 @@ def nearby_bus(lat: float, lng: float) -> dict:
         "bus_stop": _nearest(lat, lng, _BUS_STOPS),
     }
     with _LOCK:
-        _CACHE[key] = (now, result)
+        remember(_CACHE, key, now, result)
     return result
 
 

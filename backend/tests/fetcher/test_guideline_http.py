@@ -172,3 +172,28 @@ def test_survey_with_letters_goes_to_the_browser_form(monkeypatch):
     monkeypatch.setattr(gs.guideline_http, "search", lambda *a: pytest.fail("http takes digits only"))
     monkeypatch.setattr(gs, "_lookup_browser", lambda payload, survey, *place: {"status": "success", "via": "browser"})
     assert gs.lookup({**PLACE, "survey_no": "12A"})["via"] == "browser"
+
+
+def test_street_fallback_geocodes_once_and_caps_portal_searches(monkeypatch):
+    places = [("Chennai", "AnnaNagar", f"VILLAGE{i}") for i in range(5)]
+    geocodes, searches = [], []
+    monkeypatch.setenv("GUIDELINE_MODE", "auto")
+    monkeypatch.setattr(gs, "_places", lambda payload: places)
+    monkeypatch.setattr(gs, "_street_candidates", lambda payload: geocodes.append(1) or ["SECOND AVENUE"])
+    monkeypatch.setattr(gh, "search", lambda origin, d, s, v, survey: {"place": (d, s, v), "header": [], "rows": [],
+                                                                       "cached": False})
+    monkeypatch.setattr(gh, "search_street", lambda *a: searches.append(a) or None)
+    ans = gs.lookup({"survey_no": "12", "district": "Chennai", "village": "Anna Nagar", "lat": 13.08, "lng": 80.21})
+    assert ans["status"] == "none"
+    assert len(geocodes) == 1
+    assert len(searches) == gs.MAX_STREET_TRIES
+
+
+def test_street_search_stops_at_its_request_budget(monkeypatch):
+    sent = []
+    monkeypatch.setattr(gh.SESSION, "get", lambda origin, fresh=False: (object(), "csrf", "home"))
+    monkeypatch.setattr(gh, "_lists", lambda *a, **k: (("1", "Chennai"), ("2", "AnnaNagar"), [("3", "MULLAM")]))
+    monkeypatch.setattr(gh, "_fetch_street_page", lambda *a: sent.append(a) or ([], [], None, 1))
+    words = " ".join(f"W{i}ORD" for i in range(12))
+    assert gh.search_street(ORIGIN, "Chennai", "AnnaNagar", "MULLAM", [words, words + " X", words + " Y"]) is None
+    assert len(sent) <= gh.MAX_STREET_REQUESTS
