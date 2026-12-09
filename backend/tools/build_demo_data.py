@@ -1,5 +1,5 @@
 """Build demo data for one district from the TN cadastral GeoParquet.
-Outputs into gl-viewer/data/:
+Outputs into plot-intel/data/:
   parcels.parquet   – survey polygons (WKB) + codes
   villages.geojson  – village outlines (dissolved from parcels, simplified)
   names.json        – LGD code -> English names (district, taluk, village)
