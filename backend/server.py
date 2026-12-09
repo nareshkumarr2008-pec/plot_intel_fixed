@@ -39,6 +39,8 @@ from shapely.geometry import Point, box
 import adjoining
 import plot_shape
 import fetcher_bridge
+import railway_db
+import bus_db
 from environment import (BurialGrounds, FloodHazard, Groundwater, MappedZones, Nearby, PowerLines, SoilType, TasmacShops,
                          WaterBodies)
 from parcel_store import Registry, Store
@@ -367,6 +369,12 @@ ROUTES = {
     "/api/parcel": lambda q: parcel_at(_number(q, "lng"), _number(q, "lat")),
     "/api/find": lambda q: find(q.get("village", ""), q.get("survey", "")),
     "/api/villages": lambda q: search_villages(q.get("q", "")),
+    "/api/nearby-railway": lambda q: railway_db.nearby_railway(
+        _number(q, "lat"), _number(q, "lng"), q.get("district", "")
+    ),
+    "/api/railway-stations": lambda q: railway_db.stations_in_bbox(_bbox(q), q.get("type")),
+    "/api/nearby-bus": lambda q: bus_db.nearby_bus(_number(q, "lat"), _number(q, "lng")),
+    "/api/bus-stops": lambda q: bus_db.stops_in_bbox(_bbox(q), q.get("type")),
 }
 
 
@@ -476,6 +484,8 @@ class H(SimpleHTTPRequestHandler):
             return
         try:
             result = route(q)
+        except railway_db.DataMissing as e:
+            return self.send_json({"detail": str(e)}, 503)
         except (KeyError, ValueError) as e:
             return self.send_json({"detail": bad_request_detail(e)}, 400)
         return self.send_json(result)

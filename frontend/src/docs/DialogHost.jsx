@@ -19,6 +19,8 @@ export const KINDS = {
   guideline: "GuidelineDialog", // guideline value (no captcha)        props: forReport
   waqf: "WaqfDialog", //           Waqf Board lands (captcha)          props: forReport
   ecourts: "EcourtsDialog", //     court cases by party name (captcha) props: none
+  reraCmda: "ReraCmdaDialog", //   TNRERA & CMDA online approval search   props: authority?
+  transit: "TransitDialog", //     nearest railway station & bus stand    props: mode: "railway"|"bus"
   upload: "UploadDialog", //       upload an EC / Patta PDF            props: fromHeader
   runReport: "RunReportDialog", // land report: what to fetch
   tools: "ToolsDialog", //         calculators, converters, lookups     props: tool?

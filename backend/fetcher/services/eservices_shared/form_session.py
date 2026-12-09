@@ -9,7 +9,7 @@ from core.errors import FetchError
 from .be_gentle import be_gentle
 from .browser import launch_browser
 from .constants import ESERVICES_URL
-from .open_form import open_form
+from .open_form import check_portal_maintenance, open_form
 from .send_otp import send_otp
 from .swal import read_and_dismiss_swal
 
@@ -37,7 +37,26 @@ def open_eservices_form(state: dict, link_text: str, tag: str, on_response: Call
         context.on("response", on_response)
     on_dialog = dialog_recorder(state.setdefault("dialogs", []), tag)
     page.on("dialog", on_dialog)
-    page.goto(ESERVICES_URL, timeout=60000)
+    try:
+        resp = page.goto(ESERVICES_URL, timeout=60000)
+        status = resp.status if resp is not None else 0
+    except Exception as e:
+        if "ERR_HTTP_RESPONSE_CODE_FAILURE" in str(e) or "403" in str(e):
+            raise FetchError(
+                "eservices.tn.gov.in refused the connection (HTTP 403 / access denied). "
+                "The portal is temporarily blocking requests from this IP or under maintenance; try again later.",
+                503,
+            )
+        raise FetchError(f"Could not reach eservices.tn.gov.in: {e}", 502)
+    if status == 429:
+        from .rate_state import RATE_LIMIT_MSG
+        raise FetchError(RATE_LIMIT_MSG, 503)
+    if status >= 400:
+        raise FetchError(
+            f"eservices.tn.gov.in returned HTTP {status}. The portal is temporarily blocking requests or unavailable; try again later.",
+            503,
+        )
+    check_portal_maintenance(page)
     form = open_form(context, page, link_text)
     if form is not page:
         form.on("dialog", on_dialog)

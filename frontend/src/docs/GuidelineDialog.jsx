@@ -9,14 +9,17 @@ import { advance, stepLabel } from "./chain.js";
 import { useLifetime } from "./useLifetime.js";
 import { GuidelineResult } from "./resultViews.jsx";
 
-const guidelineBody = (p, E = {}) => ({
+const guidelineBody = (p, E = {}, pin = null) => ({
   survey_no: p.survey_no,
   sub_division: subFor(p),
   district: p.district,
+  taluk: p.taluk || "",
   village: p.village,
   reg_district: E.reg_district || "",
   sro: E.sro || "",
   reg_village: E.reg_village || "",
+  lat: pin?.lat ?? null,
+  lng: pin?.lng ?? null,
 });
 
 export default function GuidelineDialog({ forReport = false }) {
@@ -38,7 +41,8 @@ export default function GuidelineDialog({ forReport = false }) {
       st.busy("Reading the guideline value from TNREGINET (Registration Department). This takes about 30 seconds.");
       try {
         await checkFetcher();
-        const r = await api("/api/docs/guideline/lookup", guidelineBody(p, useStore.getState().getFacts(p).ec));
+        const s = useStore.getState();
+        const r = await api("/api/docs/guideline/lookup", guidelineBody(p, s.getFacts(p).ec, s.pin));
         useStore.getState().setFact(p, "guideline", { when: new Date().toISOString(), ...r });
         if (!mounted.current) return;
         setResult(r);

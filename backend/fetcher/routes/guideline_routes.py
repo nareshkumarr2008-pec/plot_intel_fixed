@@ -12,10 +12,14 @@ class LookupIn(BaseModel):
     survey_no: str
     sub_division: str = ""
     district: str = ""
+    taluk: str = ""
     village: str = ""
     reg_district: str = ""      # from the EC step, if it ran
     sro: str = ""
     reg_village: str = ""
+    street: str = ""
+    lat: float | None = None
+    lng: float | None = None
 
 
 @router.post("/lookup")
