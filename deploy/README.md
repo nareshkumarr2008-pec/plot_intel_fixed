@@ -23,7 +23,7 @@ One script, [`deploy/ec2.sh`](ec2.sh), sets up a fresh instance and runs the app
 ## 2. Install and start: one command
 
 ```bash
-git clone https://github.com/realestate192/re-legal-demo.git
+git clone https://github.com/realestate192/plot-intel.git re-legal-demo   # the server folder keeps its old name: deploy.yml uses ~/re-legal-demo
 cd re-legal-demo
 bash deploy/ec2.sh
 ```

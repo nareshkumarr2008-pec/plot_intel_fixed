@@ -1,10 +1,17 @@
 """eservices.tn.gov.in URL, form selectors, data paths and settings."""
 import os
 
-ESERVICES_URL = "https://eservices.tn.gov.in/eservicesnew/index.html"
-DISTRICT_SELECT = "#districtCode"
-TALUK_SELECT = "#talukCode"
-VILLAGE_SELECT = "#villageCode"
+ESERVICES_URL = "https://eservices.tn.gov.in/"
+VIEWCHITTA_URL = "https://eservices.tn.gov.in/login/ViewChitta.html"
+MENU_IDS = {
+    "View Patta / Chitta / FMB - (": 1,
+    "View A-Register Extract": 2,
+    "FMB Sketch - (Rural / Natham)": 5,
+    "TSLR Extract": 6,
+}
+DISTRICT_SELECT = "#district, #districtCode"
+TALUK_SELECT = "#taluk, #talukCode"
+VILLAGE_SELECT = "#village, #villageCode"
 
 _FETCHER_DIR = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
 DATA_DIR = os.path.join(_FETCHER_DIR, "data")

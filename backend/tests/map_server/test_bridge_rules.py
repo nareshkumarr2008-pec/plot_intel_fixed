@@ -61,7 +61,8 @@ def test_whitelist_is_unchanged():
     otp_flow = {("GET", "hierarchy"), ("GET", "villages"), ("POST", "start-search"),
                 ("POST", "send-otp"), ("POST", "submit-otp")}
     assert bridge.ALLOWED["fmb"] == otp_flow
-    assert bridge.ALLOWED["patta"] == otp_flow | {("GET", "subdivisions")}
+    assert bridge.ALLOWED["patta"] == otp_flow | {("GET", "subdivisions"), ("POST", "submit-captcha")}
+    assert bridge.ALLOWED["areg"] == {("POST", "start-search"), ("POST", "send-otp"), ("POST", "submit-otp"), ("POST", "submit-captcha")}
 
 
 def test_id_patterns():

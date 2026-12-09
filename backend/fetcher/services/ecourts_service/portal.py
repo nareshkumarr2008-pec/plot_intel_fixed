@@ -69,12 +69,46 @@ def select_district(page, district_code: str) -> list:
     return [parse_complex(value, name) for value, name in page.evaluate(_OPTIONS_JS, COMPLEX_SELECT)]
 
 
+def _dismiss_modals(page) -> None:
+    """Close any open eCourts Bootstrap alert modal (#validateError) or backdrop blocking clicks."""
+    try:
+        close_btn = page.locator("#validateError .btn-close, .modal.show .btn-close").first
+        if close_btn.is_visible():
+            close_btn.click(timeout=3000)
+    except Exception:
+        pass
+    try:
+        page.evaluate(
+            """() => {
+                if (typeof closeModel === 'function') {
+                    try { closeModel({ modal_id: 'validateError' }); } catch (_) {}
+                }
+                document.querySelectorAll('.modal.show').forEach(m => {
+                    m.classList.remove('show');
+                    m.style.display = 'none';
+                    m.removeAttribute('aria-modal');
+                });
+                document.querySelectorAll('.modal-backdrop').forEach(b => b.remove());
+                document.body.classList.remove('modal-open');
+                document.body.style.overflow = '';
+            }"""
+        )
+    except Exception:
+        pass
+
+
 def open_party_form(page, complex_value: str) -> str:
     """Chooses the court complex (if not chosen yet), opens the Party Name tab, returns its captcha."""
     try:
+        _dismiss_modals(page)
+        if not page.locator(PARTY_TAB).is_visible():
+            back_btn = page.locator("#main_back_party").first
+            if back_btn.is_visible():
+                back_btn.click(timeout=5000)
         if page.locator(COMPLEX_SELECT).input_value() != complex_value:
             with page.expect_response(_ajax("set_data"), timeout=30000):
                 page.select_option(COMPLEX_SELECT, complex_value)
+            _dismiss_modals(page)
         with page.expect_response(_ajax("getCaptcha"), timeout=30000):
             page.locator(PARTY_TAB).click()
         page.locator(NAME_INPUT).wait_for(state="visible", timeout=15000)
@@ -95,6 +129,7 @@ def submit_party(page, name: str, year: str, case_status: str, captcha_text: str
     """Types the search and the person's captcha, presses Go and returns the portal's JSON answer
     ({status: 1, party_data: html} or {status: 0} for a captcha it did not accept)."""
     try:
+        _dismiss_modals(page)
         page.locator(NAME_INPUT).fill(name)
         page.locator(YEAR_INPUT).fill(year)
         page.locator(STATUS_RADIOS[case_status]).check()
@@ -109,6 +144,7 @@ def submit_party(page, name: str, year: str, case_status: str, captcha_text: str
     except ValueError:
         raise FetchError("eCourts sent an answer that is not a search result. Try again later.", 502)
     page.wait_for_timeout(300)        # the portal swaps in the next captcha from the same answer
+    _dismiss_modals(page)
     return obj if isinstance(obj, dict) else {}
 
 

@@ -19,12 +19,16 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from html import unescape
 
+import uuid
+import time
+
 from core.config import BROWSER_UA as UA, ESERVICES_IGNORE_TLS
 from core.errors import FetchError
 from services.eservices_shared.constants import ESERVICES_URL, RATE_LIMIT_MSG
 
 HOME = ESERVICES_URL
-BASE = HOME.rsplit("/", 1)[0] + "/"
+BASE = "https://eservices.tn.gov.in/"
+TOKEN_SECRET = "8fJrV9xB2sLz3NeYqWTmDk6AgChPXUoQ"
 FORM_LINK_RE = re.compile(r'href=["\'](land/chittaCheckNewRural_en\.html\?[^"\']+)["\']', re.I)
 CODE_RE = re.compile(r"^[0-9A-Za-z/_\-]{1,12}$")
 
@@ -35,17 +39,21 @@ def _opener():
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
     jar = http.cookiejar.CookieJar()
-    return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar),
-                                       urllib.request.HTTPSHandler(context=ctx))
+    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar),
+                                     urllib.request.HTTPSHandler(context=ctx))
+    op._cookie_jar = jar
+    return op
 
 
-def _get(opener, url, referer=None, ajax=False, timeout=30, data=None):
+def _get(opener, url, referer=None, ajax=False, timeout=30, data=None, headers_extra=None):
     headers = {"User-Agent": UA, "Accept-Language": "en-IN,en;q=0.9"}
     if referer:
         headers["Referer"] = referer
     if ajax:
         headers["X-Requested-With"] = "XMLHttpRequest"
         headers["Accept"] = "*/*"
+    if headers_extra:
+        headers.update(headers_extra)
     req = urllib.request.Request(url, data=data, headers=headers)
     try:
         with opener.open(req, timeout=timeout) as r:
@@ -60,16 +68,19 @@ def _get(opener, url, referer=None, ajax=False, timeout=30, data=None):
 
 
 def open_session() -> tuple:
-    """Home page -> View Patta form page, so the ajax calls carry the same cookies/referer as a browser."""
+    """Open CitizenServices -> menu 1 -> ViewChitta auth token on eservices.tn.gov.in."""
     opener = _opener()
-    home, _ = _get(opener, HOME)
-    m = FORM_LINK_RE.search(home)
-    if not m:
-        raise FetchError("The 'View Patta / Chitta / FMB' link is missing from the eservices.tn.gov.in home page; "
-                         "the page changed or did not load fully.", 502)
-    form_url = urllib.parse.urljoin(HOME, unescape(m.group(1)))
-    _get(opener, form_url, referer=HOME)
-    return opener, form_url
+    _get(opener, BASE)
+    _get(opener, BASE + "api/menu/open?id=1", referer=BASE)
+    tok_raw, _ = _get(opener, BASE + "api/auth/token", referer=BASE + "login/ViewChitta.html",
+                      headers_extra={"secretKey": TOKEN_SECRET})
+    try:
+        tok = json.loads(tok_raw).get("token", "")
+    except ValueError:
+        tok = ""
+    if not tok:
+        raise FetchError("Could not obtain session token from eservices.tn.gov.in.", 502)
+    return opener, tok
 
 
 def _clean(s):
@@ -213,27 +224,93 @@ def _village_value(villages, village_code):
     return hit
 
 
+def _post_api(opener, tok: str, fields: dict):
+    """Refresh CSRF token and POST multipart form data to /api/data on the new ViewChitta API."""
+    csrf_raw, _ = _get(opener, BASE + "csrf", referer=BASE + "login/ViewChitta.html")
+    jar = getattr(opener, "_cookie_jar", None)
+    xsrf = next((c.value for c in jar if c.name == "XSRF-TOKEN" and c.value), "") if jar else ""
+    if not xsrf:
+        try:
+            xsrf = json.loads(csrf_raw).get("token", "")
+        except ValueError:
+            xsrf = ""
+    ts = str(int(time.time() * 1000))
+    nonce = f"{ts}-{uuid.uuid4().hex[:10]}"
+    boundary = uuid.uuid4().hex
+    all_fields = {"lang": "en", "timestamp": ts, "nonce": nonce, "form_type": "Chitta", **fields}
+    parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+             for k, v in all_fields.items()]
+    parts.append(f"--{boundary}--\r\n".encode())
+    raw, ctype = _get(
+        opener,
+        BASE + "api/data",
+        referer=BASE + "login/ViewChitta.html",
+        data=b"".join(parts),
+        headers_extra={
+            "Authorization": "Bearer " + tok,
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+            "X-XSRF-TOKEN": xsrf,
+            "timestamp": ts,
+            "nonce": nonce,
+        },
+    )
+    try:
+        return json.loads(raw)
+    except ValueError:
+        raise _unexpected(raw, ctype)
+
+
 def get_taluks(district_value: str, session: tuple | None = None) -> list[dict]:
-    opener, form_url = session or open_session()
-    return _options_or_raise(*_choose_district(opener, form_url, district_value))
+    opener, tok = session or open_session()
+    if isinstance(tok, str) and tok and not tok.startswith("http"):
+        resp = _post_api(opener, tok, {"dist": district_value})
+        items = resp.get("data") or []
+        return [{"value": f"{str(t['tcode']).strip()}/{str(t.get('nflag') or 'N').strip()}",
+                 "label": _clean(t.get("tname"))}
+                for t in items if isinstance(t, dict) and t.get("tcode")]
+    return _options_or_raise(*_choose_district(opener, tok, district_value))
 
 
 def get_villages(district_value: str, taluk_value: str, session: tuple | None = None) -> list[dict]:
     """taluk_value like '01/Y' (hierarchy file) -> talukcode=01 (what the page sends)."""
-    opener, form_url = session or open_session()
-    _choose_district(opener, form_url, district_value)
-    return _ajax(opener, form_url, ser="vill", distcode=district_value, talukcode=taluk_value.split("/")[0])
+    opener, tok = session or open_session()
+    if isinstance(tok, str) and tok and not tok.startswith("http"):
+        resp = _post_api(opener, tok, {"dist": district_value, "tlk": taluk_value.split("/")[0]})
+        items = resp.get("data") or []
+        out = [{"value": str(v["villagecode"]).strip(), "label": _clean(v.get("villagename"))}
+               for v in items if isinstance(v, dict) and v.get("villagecode")]
+        if not out:
+            raise _unexpected(json.dumps(resp), "application/json")
+        return out
+    _choose_district(opener, tok, district_value)
+    return _ajax(opener, tok, ser="vill", distcode=district_value, talukcode=taluk_value.split("/")[0])
 
 
 def list_subdivisions(district_value: str, taluk_code: str, village_code: str, survey_no: str,
                       session: tuple | None = None) -> tuple[bool, list[str]]:
-    """Sub-divisions eservices lists today for a rural survey number: the call the View Patta page
-    makes when the survey box loses focus. Needs no captcha or OTP. Returns (known, codes)."""
-    opener, form_url = session or open_session()
-    taluks_text, _ = _choose_district(opener, form_url, district_value)
+    """Sub-divisions eservices lists today for a rural survey number. Returns (known, codes)."""
+    opener, tok = session or open_session()
+    if isinstance(tok, str) and tok and not tok.startswith("http"):
+        taluks_resp = _post_api(opener, tok, {"dist": district_value})
+        taluk = _taluk_value(json.dumps(taluks_resp.get("data") or []), taluk_code)
+        tcode = taluk.split("/")[0]
+        vills = get_villages(district_value, tcode, session=(opener, tok))
+        vcode = _village_value(vills, village_code)
+        resp = _post_api(opener, tok, {
+            "area_flag": "", "dist": district_value, "tlk": tcode,
+            "vill": vcode, "sur": survey_no, "ltype": "R" if taluk.endswith("/Y") else "R",
+        })
+        sub_obj = (resp.get("data") or {}).get("subdiv")
+        if sub_obj is None:
+            return False, []
+        if not isinstance(sub_obj, list):
+            return False, []
+        codes = [str(s.get("SubdivNo") or "").strip() for s in sub_obj if isinstance(s, dict) and str(s.get("SubdivNo") or "").strip()]
+        return bool(codes), list(dict.fromkeys(codes))
+    taluks_text, _ = _choose_district(opener, tok, district_value)
     taluk = _taluk_value(taluks_text, taluk_code)
-    villages = _ajax(opener, form_url, ser="vill", distcode=district_value, talukcode=taluk.split("/")[0])
-    text, _ = _post(opener, form_url, {
+    villages = _ajax(opener, tok, ser="vill", distcode=district_value, talukcode=taluk.split("/")[0])
+    text, _ = _post(opener, tok, {
         "page": "getSubdivNo", "districtCode": district_value, "talukCode": taluk,
         "villageCode": _village_value(villages, village_code), "surveyno": survey_no,
         # the Rural/Natham choice only exists for nflag=Y taluks; otherwise the page sends it empty

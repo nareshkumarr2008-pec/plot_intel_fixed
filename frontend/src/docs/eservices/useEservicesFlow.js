@@ -28,6 +28,9 @@ export function useEservicesFlow({ p, kind, forReport }) {
   const { st, rich, S, alive } = useEserviceStatus();
   const { vals, vref, setV, changeProps } = useEserviceInputs(p, () => startFill());
   const [otpShown, setOtpShown] = useState(false);
+  const [locking, setLocking] = useState(false);
+  const [captchaImg, setCaptchaImg] = useState("");
+  const [captchaText, setCaptchaText] = useState("");
   const [goLabel, setGoLabel] = useState("Get OTP");
   const [result, setResult] = useState(null); // {r, sid}
 
@@ -37,12 +40,17 @@ export function useEservicesFlow({ p, kind, forReport }) {
   const fillSeq = useRef(0); // a newer fill (the survey or sub-division was edited) makes older answers stale
   const timer = useRef(null);
   const otpInput = useRef(null);
+  const capInput = useRef(null);
   const [otpFocus, setOtpFocus] = useState(0);
+  const [capFocus, setCapFocus] = useState(0);
 
   useEffect(() => () => clearTimeout(timer.current), []); // closing the dialog stops the "next step" timer
   useEffect(() => {
     if (otpFocus) otpInput.current?.focus();
   }, [otpFocus]);
+  useEffect(() => {
+    if (capFocus) capInput.current?.focus();
+  }, [capFocus]);
 
   const body = (mob = "") => eservicesBody(kind, p, surveyOnly ? { ...vref.current, by: "survey" } : vref.current, mob);
   const by = () => (surveyOnly ? "survey" : vref.current.by);
@@ -73,6 +81,9 @@ export function useEservicesFlow({ p, kind, forReport }) {
     }
     if (by() === "survey" && !vref.current.survey.trim()) return null;
     sid.current = null;
+    setCaptchaImg("");
+    setCaptchaText("");
+    setOtpShown(false);
     const mine = ++fillSeq.current;
     const stale = () => mine !== fillSeq.current;
     S.busy("Opening eservices.tn.gov.in and choosing the district, taluk and village. Type your mobile number meanwhile.");
@@ -100,6 +111,7 @@ export function useEservicesFlow({ p, kind, forReport }) {
     saveMobile(mob);
     if (by() === "survey" && !vref.current.survey.trim()) return S.err("Enter the survey number.");
     if (by() === "patta" && !vref.current.patta.trim()) return S.err("Enter the patta number.");
+    if (alive.current) setLocking(true);
     try {
       if (!filled.current) startFill();
       if (filled.current) {
@@ -117,7 +129,7 @@ export function useEservicesFlow({ p, kind, forReport }) {
       }
       otpAsked(mob, res);
     } catch (e) {
-      if (/session expired|not found/i.test(e.message) && sid.current) {
+      if (/session.*expired|not found/i.test(e.message) && sid.current) {
         // the portal closed the earlier session: start over once
         sid.current = null;
         filled.current = null;
@@ -134,39 +146,114 @@ export function useEservicesFlow({ p, kind, forReport }) {
       sid.current = null;
       filled.current = null;
       S.err(e.message);
+      offerSubdivs(e.message);
+    } finally {
+      if (alive.current) setLocking(false);
+    }
+  };
+
+  const finishSuccess = (r) => {
+    S.ok(`Fetched from eservices.tn.gov.in · ${fmtWhen()}`);
+    rememberSub(p, vref.current.sub);
+    const when = new Date().toISOString();
+    const store = useStore.getState();
+    if (isAreg) {
+      store.setFact(p, "areg", aregFact(r, when, sid.current));
+      if (alive.current) setResult({ r, sid: sid.current });
+      if (forReport && useStore.getState().chain) {
+        S.rich({ kind: "next", text: "A-Register read. Opening the next step…" });
+        timer.current = setTimeout(() => advance(), 1200);
+      }
+      return;
+    }
+    store.setFact(p, isFmb ? "fmb" : "patta", isFmb ? fmbFact(r, when) : pattaFact(r, when, sid.current));
+    if (alive.current) setResult({ r, sid: sid.current });
+    if (forReport && !isFmb && useStore.getState().chain) {
+      S.rich({ kind: "next", text: "Patta read. Opening the next step…" });
+      timer.current = setTimeout(() => advance(), 900);
     }
   };
 
   const onOtpGo = async () => {
     const otp = vref.current.otp.trim();
     if (!isOtp(otp)) return S.err("Enter the OTP.");
+    if (alive.current) setLocking(true);
     S.busy(isFmb ? "Submitting OTP and downloading the FMB sketch…" : "Submitting OTP and reading the record…");
     try {
       const r = await api(`/api/docs/${kind}/submit-otp`, { session_id: sid.current, otp_text: otp });
       if (alive.current) setOtpShown(false);
-      if (r.status !== "success") return S.err(r.message || "No record found. Start again.");
-      S.ok(`Fetched from eservices.tn.gov.in · ${fmtWhen()}`);
-      rememberSub(p, vref.current.sub);
-      const when = new Date().toISOString();
-      const store = useStore.getState();
-      if (isAreg) {
-        store.setFact(p, "areg", aregFact(r, when, sid.current));
-        if (alive.current) setResult({ r, sid: sid.current });
-        if (forReport && useStore.getState().chain) {
-          S.rich({ kind: "next", text: "A-Register read. Opening the next step…" });
-          timer.current = setTimeout(() => advance(), 1200);
+      if (r.status === "captcha") {
+        if (alive.current) {
+          setCaptchaImg(r.captcha_image_base64 || "");
+          setCaptchaText("");
+          setCapFocus((n) => n + 1);
         }
+        S.ok(r.message || "OTP verified. Enter the captcha value shown above and click Submit.");
         return;
       }
-      store.setFact(p, isFmb ? "fmb" : "patta", isFmb ? fmbFact(r, when) : pattaFact(r, when, sid.current));
-      if (alive.current) setResult({ r, sid: sid.current });
-      if (forReport && !isFmb && useStore.getState().chain) {
-        S.rich({ kind: "next", text: "Patta read. Opening the next step…" });
-        timer.current = setTimeout(() => advance(), 900);
+      if (r.status !== "success") {
+        sid.current = null;
+        filled.current = null;
+        if (alive.current) setGoLabel("Get OTP");
+        return S.err(r.message || "No record found. Start again.");
       }
+      finishSuccess(r);
     } catch (e) {
+      sid.current = null;
+      filled.current = null;
+      if (alive.current) setGoLabel("Get OTP");
       S.err(e.message);
+    } finally {
+      if (alive.current) setLocking(false);
     }
+  };
+
+  const onCaptchaGo = async () => {
+    const cap = captchaText.trim();
+    if (!cap) return S.err("Enter the captcha value.");
+    if (alive.current) setLocking(true);
+    S.busy("Submitting captcha and reading the record…");
+    try {
+      const r = await api(`/api/docs/${kind}/submit-captcha`, { session_id: sid.current, captcha_text: cap });
+      if (r.status === "captcha") {
+        if (alive.current) {
+          setCaptchaImg(r.captcha_image_base64 || "");
+          setCaptchaText("");
+          setCapFocus((n) => n + 1);
+        }
+        return S.err(r.message || "Captcha incorrect. Try again.");
+      }
+      if (alive.current) setCaptchaImg("");
+      if (r.status !== "success") {
+        sid.current = null;
+        filled.current = null;
+        if (alive.current) setGoLabel("Get OTP");
+        return S.err(r.message || "No record found. Start again.");
+      }
+      finishSuccess(r);
+    } catch (e) {
+      if (alive.current) {
+        setCaptchaImg("");
+        setGoLabel("Get OTP");
+      }
+      sid.current = null;
+      filled.current = null;
+      S.err(e.message);
+    } finally {
+      if (alive.current) setLocking(false);
+    }
+  };
+
+  const onRefresh = () => {
+    sid.current = null;
+    filled.current = null;
+    setV("otp", "");
+    setOtpShown(false);
+    setCaptchaImg("");
+    setCaptchaText("");
+    setGoLabel("Get OTP");
+    setResult(null);
+    startFill();
   };
 
   // on open: check the fetcher, fill the form and, in a land-report run, send the OTP to the saved number
@@ -184,7 +271,7 @@ export function useEservicesFlow({ p, kind, forReport }) {
 
   return {
     ...{ isFmb, isAreg, surveyOnly, st, rich },
-    ...{ vals, setV, changeProps, otpShown, goLabel, result },
-    ...{ otpInput, onGo, startFill, onOtpGo, onPickSub },
+    ...{ vals, setV, changeProps, otpShown, locking, captchaImg, captchaText, setCaptchaText, goLabel, result },
+    ...{ otpInput, capInput, onGo, onRefresh, startFill, onOtpGo, onCaptchaGo, onPickSub },
   };
 }

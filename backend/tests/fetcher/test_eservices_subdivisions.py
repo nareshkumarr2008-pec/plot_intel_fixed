@@ -48,7 +48,7 @@ class FakePortal:
     def __init__(self):
         self.calls = []
 
-    def __call__(self, opener, url, referer=None, ajax=False, timeout=30, data=None):
+    def __call__(self, opener, url, referer=None, ajax=False, timeout=30, data=None, headers_extra=None):
         q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
         self.calls.append((q, data))
         if q.get("ser") == "dist":
@@ -63,7 +63,7 @@ class FakePortal:
 def test_list_subdivisions_replays_the_page(monkeypatch):
     portal = FakePortal()
     monkeypatch.setattr(eservices_ajax, "_get", portal)
-    known, codes = eservices_ajax.list_subdivisions("22", "14", "36", "369", session=(object(), "form"))
+    known, codes = eservices_ajax.list_subdivisions("22", "14", "36", "369", session=(object(), "https://eservices.tn.gov.in/form"))
     assert known and codes[:3] == ["1", "2A", "2B"]
     steps = [q.get("ser") or q["page"] for q, _ in portal.calls]
     assert steps == ["dist", "tlk", "vill", "getSubdivNo"]
@@ -75,7 +75,7 @@ def test_list_subdivisions_replays_the_page(monkeypatch):
 def test_list_subdivisions_unknown_village(monkeypatch):
     monkeypatch.setattr(eservices_ajax, "_get", FakePortal())
     with pytest.raises(FetchError) as e:
-        eservices_ajax.list_subdivisions("22", "14", "999", "369", session=(object(), "form"))
+        eservices_ajax.list_subdivisions("22", "14", "999", "369", session=(object(), "https://eservices.tn.gov.in/form"))
     assert e.value.status_code == 404
 
 

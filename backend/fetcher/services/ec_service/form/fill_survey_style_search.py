@@ -47,7 +47,16 @@ def _fill_survey_style_search(page, payload: dict, include_plot_flat: bool) -> N
         raise FetchError(f"Invalid date fields: {e}", 400)
 
     _select_or_raise(page, ZONE_SELECT, payload.get("zone_code", ""), zone, "zone")
-    _select_or_raise(page, DISTRICT_SELECT, payload.get("district_code", ""), district, "district")
+    # If an async portal reload cleared Zone before District options arrived, re-apply Zone once.
+    try:
+        _select_or_raise(page, DISTRICT_SELECT, payload.get("district_code", ""), district, "district")
+    except FetchError:
+        val = (page.locator(ZONE_SELECT).input_value() or "").strip()
+        if not val or val in ("-1", "Select"):
+            _select_or_raise(page, ZONE_SELECT, payload.get("zone_code", ""), zone, "zone")
+            _select_or_raise(page, DISTRICT_SELECT, payload.get("district_code", ""), district, "district")
+        else:
+            raise
     _select_or_raise(page, SRO_SELECT, payload.get("sro_code", ""), sro, "SRO")
     _pick_dates(page, start_date, end_date)
     _select_or_raise(page, VILLAGE_SELECT, payload.get("village_code", ""), village, "village")

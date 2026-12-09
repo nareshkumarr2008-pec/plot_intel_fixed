@@ -5,18 +5,82 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from core.errors import FetchError
 
-from .constants import DISTRICT_SELECT, FORM_TIMEOUT_MS
+from .constants import DISTRICT_SELECT, FORM_TIMEOUT_MS, MENU_IDS
 from .save_debug import save_debug
+from .swal import read_and_dismiss_swal
+
+
+def _dismiss_lang_modal(page) -> None:
+    """Select English and close the CitizenServices welcome modal if visible."""
+    try:
+        page.evaluate(
+            """() => {
+                try { localStorage.setItem('siteLang', 'en'); } catch (_) {}
+                const enBtn = document.getElementById('chooseEnglish')
+                    || document.querySelector('#langWelcomeOverlay .lang-option-btn');
+                if (enBtn) enBtn.click();
+                const overlay = document.getElementById('langWelcomeOverlay');
+                if (overlay) overlay.classList.add('hidden');
+            }"""
+        )
+    except Exception:
+        pass
+
+
+def _open_new_portal_menu(page, menu_id: int) -> None:
+    """Dismiss the CitizenServices language modal and invoke openMenu(id) until #districtCode attaches."""
+    if page.locator(DISTRICT_SELECT).first.count():
+        return
+    page.wait_for_function(
+        "() => typeof openMenu === 'function' && (document.documentElement.classList.contains('lang-en') || document.documentElement.classList.contains('lang-ta'))",
+        timeout=FORM_TIMEOUT_MS,
+    )
+    _dismiss_lang_modal(page)
+    page.evaluate(f"openMenu({menu_id})")
+    deadline = time.time() + FORM_TIMEOUT_MS / 1000
+    while time.time() < deadline:
+        try:
+            if page.locator(DISTRICT_SELECT).first.count():
+                page.locator(DISTRICT_SELECT).first.wait_for(state="attached", timeout=5000)
+                return
+            swal = read_and_dismiss_swal(page)
+            if swal:
+                raise FetchError(f"eservices.tn.gov.in: {swal}", 502)
+        except FetchError:
+            raise
+        except Exception:
+            pass
+        time.sleep(0.4)
+    raise PlaywrightTimeoutError(f"Timed out waiting for {DISTRICT_SELECT}")
 
 
 def open_form(context, page, link_text: str, allow_frame: bool = False):
-    """Click an eservices entry link and return the page, new tab or (with allow_frame) frame holding the form."""
+    """Open an eservices entry (new CitizenServices menu API or legacy link) and return the form page/frame."""
+    menu_id = MENU_IDS.get(link_text)
+    if menu_id and ("/login/" in (page.url or "") or not page.get_by_role("link", name=link_text).count()):
+        try:
+            _open_new_portal_menu(page, menu_id)
+            return page
+        except FetchError:
+            raise
+        except PlaywrightTimeoutError:
+            debug_path = save_debug(context.pages, "eservices_noform")
+            print(f"[open_form] Form did not open for {link_text!r} ({menu_id}); debug={debug_path}")
+            raise FetchError(
+                f"eservices.tn.gov.in could not open '{link_text}' in time. Click Refresh to try again.",
+                502,
+            )
+
     link = page.get_by_role("link", name=link_text).first
     try:
         link.wait_for(state="visible", timeout=FORM_TIMEOUT_MS)
     except PlaywrightTimeoutError:
-        raise FetchError(f"eservices.tn.gov.in loaded without the link '{link_text}'; the portal may be down "
-                         f"or changed. Debug: {save_debug(context.pages, 'eservices_nolink')}", 502)
+        debug_path = save_debug(context.pages, "eservices_nolink")
+        print(f"[open_form] Missing link {link_text!r}; debug={debug_path}")
+        raise FetchError(
+            f"eservices.tn.gov.in loaded without '{link_text}'. Click Refresh to try again.",
+            502,
+        )
     before = len(context.pages)
     link.click()
     deadline = time.time() + FORM_TIMEOUT_MS / 1000
@@ -25,15 +89,20 @@ def open_form(context, page, link_text: str, allow_frame: bool = False):
         candidates = pages[before:][::-1] + [page]
         for p in candidates:
             try:
-                if p.locator(DISTRICT_SELECT).count():
-                    p.locator(DISTRICT_SELECT).wait_for(state="attached", timeout=5000)
+                loc = p.locator(DISTRICT_SELECT).first
+                if loc.count():
+                    loc.wait_for(state="attached", timeout=5000)
                     return p
                 if allow_frame:
                     for fr in p.frames:
-                        if fr is not p.main_frame and fr.locator(DISTRICT_SELECT).count():
+                        if fr is not p.main_frame and fr.locator(DISTRICT_SELECT).first.count():
                             return fr
             except Exception:
                 continue
         time.sleep(0.5)
-    raise FetchError(f"The eservices.tn.gov.in form did not open after clicking '{link_text}'; the portal may be "
-                     f"slow or changed. Debug: {save_debug(context.pages, 'eservices_noform')}", 502)
+    debug_path = save_debug(context.pages, "eservices_noform")
+    print(f"[open_form] Form did not open after clicking {link_text!r}; debug={debug_path}")
+    raise FetchError(
+        f"eservices.tn.gov.in did not open the form for '{link_text}' in time. Click Refresh to try again.",
+        502,
+    )

@@ -116,6 +116,7 @@ describe("EcDialog", () => {
       "/api/docs/ec/submit-captcha": { status: "success", nil: true, message: "No docs" },
     };
     render(<EcDialog />);
+    fireEvent.click(screen.getByText("Auto-detect (Automation)"));
     await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
     fireEvent.change(screen.getByLabelText("Captcha"), { target: { value: "abc" } });
     fireEvent.click(screen.getByText("Submit"));
@@ -174,6 +175,7 @@ describe("EcDialog", () => {
       "/api/docs/ec/submit-captcha": { status: "too_many", message: "over 200" },
     };
     render(<EcDialog />);
+    fireEvent.click(screen.getByText("Auto-detect (Automation)"));
     await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
     fireEvent.change(screen.getByLabelText("Captcha"), { target: { value: "abc" } });
     fireEvent.click(screen.getByText("Submit"));
@@ -188,15 +190,109 @@ describe("EcDialog", () => {
     expect(screen.getByLabelText("From").value).toBe(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`);
   }, 10000);
 
+  it("too many entries with parent surveys: lets the user exclude parent surveys on the next search", async () => {
+    responses = {
+      ...base(),
+      "/api/docs/ec/start-search": { session_id: "S", captcha_image_base64: "AAA", parent_surveys: ["12"] },
+      "/api/docs/ec/submit-captcha": { status: "too_many", message: "over 200" },
+    };
+    useStore.setState({ parcel: { ...parcel, subdiv: "540" } });
+    render(<EcDialog />);
+    fireEvent.click(screen.getByText("Auto-detect (Automation)"));
+    await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Captcha"), { target: { value: "abc" } });
+    fireEvent.click(screen.getByText("Submit"));
+    await waitFor(() => expect(screen.getByText("Exclude parent surveys")).toBeTruthy());
+    fireEvent.click(screen.getByText("Exclude parent surveys"));
+    expect(screen.getByText(/Parent surveys excluded/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Get captcha"));
+    await waitFor(() =>
+      expect(calls.filter(([u]) => u === "/api/docs/ec/start-search")).toHaveLength(2),
+    );
+    const secondStart = calls.filter(([u]) => u === "/api/docs/ec/start-search")[1][1];
+    expect(secondStart.include_parent_surveys).toBe(false);
+  }, 10000);
+
   it("no exact SRO match: guesses by name, offers alternatives, does not auto-start", async () => {
     responses = {
       ...base(),
       "/api/docs/ec/find-village": { matches: [{ ...match, score: 0.8, village: "Ilupur Pudur" }] },
     };
     render(<EcDialog />);
+    fireEvent.click(screen.getByText("Auto-detect (Automation)"));
     await waitFor(() => expect(screen.getByText(/Couldn't find this village/)).toBeTruthy());
     expect(screen.getByText(/Ilupur Pudur · Ilupur SRO/)).toBeTruthy();
     expect(screen.getByLabelText("Registration district").className).toBe("auto");
     expect(calls.some(([u]) => u === "/api/docs/ec/start-search")).toBe(false);
+  }, 10000);
+
+  it("uncached village: auto-picks Zone, District, SRO, Village and starts search; falls back to dropdowns when village missing", async () => {
+    responses = {
+      ...base(),
+      "/api/docs/ec/find-village": { matches: [] },
+    };
+    render(<EcDialog />);
+    fireEvent.click(screen.getByText("Auto-detect (Automation)"));
+    await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
+    expect(screen.getByLabelText("Zone").className).toBe("auto");
+    expect(screen.getByLabelText("Village").value).toBe("0");
+
+    cleanup();
+    calls.length = 0;
+    responses = {
+      ...base(),
+      "/api/docs/ec/find-village": { matches: [] },
+      "/api/docs/ec/villages": { v9: { label: "Totally Different Village" } },
+    };
+    render(<EcDialog />);
+    fireEvent.click(screen.getByText("Auto-detect (Automation)"));
+    await waitFor(() => expect(screen.getByText(/Pick the village/)).toBeTruthy());
+    expect(screen.getByLabelText("SRO").className).toBe("auto");
+    expect(screen.getByLabelText("Village").value).toBe("");
+    expect(calls.some(([u]) => u === "/api/docs/ec/start-search")).toBe(false);
+  }, 10000);
+
+  it("asks Auto-detect vs Manual selection on open and lets manual users pick dropdowns without auto-detecting", async () => {
+    responses = { ...base() };
+    render(<EcDialog />);
+    expect(screen.getByText("Auto-detect (Automation)")).toBeTruthy();
+    expect(screen.getByText("Manual selection")).toBeTruthy();
+    await waitFor(() => expect(screen.getByLabelText("Zone").querySelectorAll("option").length).toBeGreaterThan(1));
+    expect(calls.some(([u]) => u.startsWith("/api/docs/ec/find-village"))).toBe(false);
+    expect(calls.some(([u]) => u === "/api/docs/ec/start-search")).toBe(false);
+
+    fireEvent.click(screen.getByText("Manual selection"));
+    expect(screen.getByText(/Manual selection: pick Zone/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Zone"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Registration district"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("SRO"), { target: { value: "0" } });
+    await waitFor(() => expect(screen.getByLabelText("Village").querySelectorAll("option").length).toBeGreaterThan(1));
+    expect(screen.getByLabelText("Zone").className).toBe("");
+    fireEvent.click(screen.getByText("Get captcha"));
+    await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
+  }, 10000);
+
+  it("allows changing period presets and editing dates/options after auto-detect", async () => {
+    responses = { ...base() };
+    render(<EcDialog />);
+    const expected13From = `${new Date().getFullYear() - 13}-01-01`;
+    expect(screen.getByLabelText("From").value).toBe(expected13From);
+    expect(screen.queryByLabelText("Auto-fetch captcha")).toBeNull();
+
+    fireEvent.click(screen.getByText("Auto-detect (Automation)"));
+    await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
+
+    // Changing period after captcha arrived re-enables Get captcha and hides the stale captcha
+    fireEvent.click(screen.getByText("Last 30 years"));
+    expect(screen.getByLabelText("From").value).toBe(`${new Date().getFullYear() - 30}-01-01`);
+    expect(screen.getByText("Get captcha").disabled).toBe(false);
+    expect(screen.queryByAltText("Captcha image")).toBeNull();
+
+    fireEvent.click(screen.getByText("Get captcha"));
+    await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
+
+    fireEvent.click(screen.getByText("Last 5 years"));
+    expect(screen.getByLabelText("From").value).toBe(`${new Date().getFullYear() - 5}-01-01`);
+    expect(screen.getByText("Get captcha").disabled).toBe(false);
   }, 10000);
 });

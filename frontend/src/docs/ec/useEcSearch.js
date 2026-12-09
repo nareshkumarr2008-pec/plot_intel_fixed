@@ -8,10 +8,11 @@ import { useCaptcha } from "./useCaptcha.js";
 
 export function useEcSearch({ p, st, mounted, later, target, putFacts, finishForReport, chosen }) {
   const period = useRef(defaultPeriod()).current;
-  const [from, setFrom] = useState(period.from);
-  const [to, setTo] = useState(period.to);
-  const [sv, setSv] = useState(String(p.survey_no ?? ""));
-  const [sd, setSd] = useState(() => subFor(p));
+  const [from, setFromRaw] = useState(period.from);
+  const [to, setToRaw] = useState(period.to);
+  const [sv, setSvRaw] = useState(String(p.survey_no ?? ""));
+  const [sd, setSdRaw] = useState(() => subFor(p));
+  const [includeParents, setIncludeParentsRaw] = useState(true);
   const [goDisabled, setGoDisabled] = useState(false);
   const [goLabel, setGoLabel] = useState("Get captcha");
   const [sdFocus, setSdFocus] = useState(0);
@@ -20,6 +21,39 @@ export function useEcSearch({ p, st, mounted, later, target, putFacts, finishFor
   const parents = useRef([]); // parent surveys the portal added to this search (148/1, 148 for 148/1A)
   const sdRef = useRef(null);
   const { cap, setCap, capRef, showCaptcha } = useCaptcha();
+
+  const resetSearch = () => {
+    setGoDisabled(false);
+    setGoLabel("Get captcha");
+    setCap((c) => (c.visible || c.img ? { ...c, visible: false, img: "", text: "" } : c));
+  };
+  const setFrom = (v) => {
+    resetSearch();
+    setFromRaw(v);
+  };
+  const setTo = (v) => {
+    resetSearch();
+    setToRaw(v);
+  };
+  const setSv = (v) => {
+    resetSearch();
+    setIncludeParentsRaw(true);
+    setSvRaw(v);
+  };
+  const setSd = (v) => {
+    resetSearch();
+    setIncludeParentsRaw(true);
+    setSdRaw(v);
+  };
+  const setIncludeParents = (v) => {
+    resetSearch();
+    setIncludeParentsRaw(v);
+  };
+  const withoutParents = () => {
+    resetSearch();
+    setIncludeParentsRaw(false);
+    st.ok("Parent surveys excluded for this search. Press Get captcha.");
+  };
 
   useEffect(() => {
     if (sdFocus) sdRef.current?.focus();
@@ -33,14 +67,17 @@ export function useEcSearch({ p, st, mounted, later, target, putFacts, finishFor
     setGoDisabled(true);
     st.busy("Opening tnreginet.gov.in and filling in the EC form. This can take a minute.");
     try {
-      const r = await api("/api/docs/ec/start-search", startBody({ z, d, s: sr, v, from, to, survey: sv, subdiv: sd }));
+      const r = await api(
+        "/api/docs/ec/start-search",
+        startBody({ z, d, s: sr, v, from, to, survey: sv, subdiv: sd, includeParents }),
+      );
       if (!mounted.current) return;
       sid.current = r.session_id;
       parents.current = r.parent_surveys || [];
       setGoDisabled(true);
       showCaptcha(r.captcha_image_base64);
-      if (r.ec_start_date) setFrom(r.ec_start_date);
-      if (r.ec_end_date) setTo(r.ec_end_date);
+      if (r.ec_start_date) setFromRaw(r.ec_start_date);
+      if (r.ec_end_date) setToRaw(r.ec_end_date);
       st.text("Type the characters shown in the image.");
     } catch (e) {
       if (!mounted.current) return;
@@ -73,8 +110,8 @@ export function useEcSearch({ p, st, mounted, later, target, putFacts, finishFor
       if (!mounted.current) return;
       const f = r.ec_start_date || from,
         tt = r.ec_end_date || to;
-      if (r.ec_start_date) setFrom(r.ec_start_date);
-      if (r.ec_end_date) setTo(r.ec_end_date);
+      if (r.ec_start_date) setFromRaw(r.ec_start_date);
+      if (r.ec_end_date) setToRaw(r.ec_end_date);
       if (r.status === "retry") {
         showCaptcha(r.captcha_image_base64);
         setGoDisabled(true);
@@ -86,12 +123,21 @@ export function useEcSearch({ p, st, mounted, later, target, putFacts, finishFor
         setGoLabel("Get captcha");
         setCap((c) => ({ ...c, visible: false }));
         const subMissing = !sd.trim();
-        setResult({ kind: "toobig", message: r.message, survey: sv, subMissing });
+        setResult({
+          kind: "toobig",
+          message: r.message,
+          survey: sv,
+          subdiv: sd.trim(),
+          subMissing,
+          parents: parents.current,
+        });
         if (subMissing) setSdFocus((n) => n + 1);
         return st.err("TNREGINET does not show more than 200 entries on screen. See the options below.");
       }
       if (r.status !== "success") {
         setGoDisabled(false);
+        setGoLabel("Get captcha");
+        setCap((c) => ({ ...c, visible: false }));
         return st.err(r.message || "The EC could not be fetched. Start again.");
       }
       setGoDisabled(false);
@@ -131,13 +177,18 @@ export function useEcSearch({ p, st, mounted, later, target, putFacts, finishFor
         });
       }
     } catch (e) {
-      if (mounted.current) st.err(e.message);
+      if (mounted.current) {
+        setGoDisabled(false);
+        setGoLabel("Get captcha");
+        setCap((c) => ({ ...c, visible: false }));
+        st.err(e.message);
+      }
     }
   };
 
   return {
-    ...{ from, setFrom, to, setTo, sv, setSv, sd, setSd, sdRef },
-    ...{ goDisabled, goLabel, result },
+    ...{ from, setFrom, to, setTo, sv, setSv, sd, setSd, sdRef, includeParents, setIncludeParents, withoutParents },
+    ...{ goDisabled, goLabel, result, resetSearch },
     ...{ cap, setCap, capRef, startSearch, submitCaptcha },
   };
 }

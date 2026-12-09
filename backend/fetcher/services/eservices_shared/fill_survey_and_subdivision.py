@@ -4,6 +4,7 @@ import re
 from core.errors import FetchError
 
 from .options import _options
+from .swal import read_and_dismiss_swal
 
 
 def _norm(x: str) -> str:
@@ -11,18 +12,22 @@ def _norm(x: str) -> str:
 
 
 def fill_survey_and_subdivision(page, survey_no: str, wanted: str = "", dialogs: list | None = None,
-                                survey_sel: str = "#surveyNo", subdiv_sel: str = "#subdivNo") -> str:
+                                survey_sel: str = "#surveyno, #surveyNo",
+                                subdiv_sel: str = "#subdvnno, #subdivNo") -> str:
     """Type the survey number and pick the sub-division asked for, else '-', else the only one listed.
 
     With several sub-divisions and none given, the FetchError lists them so the person can choose."""
-    box = page.locator(survey_sel)
+    box = page.locator(survey_sel).first
     box.fill("")
     box.fill(str(survey_no).strip())
     box.press("Tab")                                 # the portal loads the sub-division list on blur
-    sel = page.locator(subdiv_sel)
+    sel = page.locator(subdiv_sel).first
     opts = []
     for _ in range(30):
         page.wait_for_timeout(500)
+        swal = read_and_dismiss_swal(page)
+        if swal:
+            raise FetchError(f"eservices.tn.gov.in says: {swal}", 400)
         opts = [(v, t) for v, t in _options(sel) if (v or "").strip() and not re.search(r"select", t or "", re.I)]
         if opts:
             break
