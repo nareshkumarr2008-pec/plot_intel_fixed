@@ -8,6 +8,7 @@ import PlotPanel from "./panel/PlotPanel.jsx";
 import DialogHost from "./docs/DialogHost.jsx";
 import TngisBadge from "./docs/TngisBadge.jsx";
 import { useMapPage } from "./lib/route.js";
+import { openLink } from "./lib/deepLink.js";
 import { useStore } from "./store/useStore.js";
 
 // the report preview is loaded the first time a report is opened
@@ -42,6 +43,9 @@ function MapPage({ shown }) {
 export default function App() {
   const onMap = useMapPage();
   const [started, setStarted] = useState(onMap);
+  useEffect(() => {
+    openLink();
+  }, []);
   useEffect(() => {
     if (onMap) setStarted(true);
   }, [onMap]);

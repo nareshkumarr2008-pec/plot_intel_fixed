@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { DS } from "../lib/dataSource.js";
 import { fmtIN } from "../lib/format.js";
 import { openMapPage } from "../lib/route.js";
+import { WEBSITE_URL } from "../lib/site.js";
 import { useStore } from "../store/useStore.js";
 
 const CHECKS = ["Patta & FMB", "Encumbrance (EC)", "Guideline value", "Flood & water bodies", "Soil", "Plot facing"];
@@ -56,6 +57,14 @@ export default function Home() {
         <span className="home-mark">
           Plot<span>Choice</span>
         </span>
+        {WEBSITE_URL && (
+          <a className="home-site" id="homeSite" href={WEBSITE_URL}>
+            <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M19 12H5M11 6l-6 6 6 6" />
+            </svg>
+            Back to PlotChoice
+          </a>
+        )}
       </div>
       <section className="home-hero" aria-labelledby="homeTitle">
         <div className="home-copy">

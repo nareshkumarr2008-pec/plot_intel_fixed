@@ -32,6 +32,19 @@
 .home-mark span {
   color: var(--blue);
 }
+.home-site {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 14px;
+  text-decoration: none;
+}
+.home-site:hover,
+.home-site:focus-visible {
+  color: var(--blue);
+}
 .home-hero {
   flex: 1;
   display: grid;
