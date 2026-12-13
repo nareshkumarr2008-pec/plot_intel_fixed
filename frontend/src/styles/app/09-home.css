@@ -32,7 +32,6 @@
   padding: 0 22px;
   display: flex;
   align-items: center;
-  border-right: 1px solid var(--line);
 }
 .home-topbar {
   padding: 12px clamp(16px, 3vw, 40px);

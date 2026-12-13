@@ -9,9 +9,9 @@ const CHECKS = [
   { label: "Patta & FMB", tool: "tngis" },
   { label: "Encumbrance (EC)", tool: "ec" },
   { label: "Guideline value", tool: "guideline" },
-  { label: "Flood & water bodies", tool: "site" },
-  { label: "Soil", tool: "site" },
-  { label: "Plot facing", tool: "site" },
+  { label: "Flood & water bodies", tool: "flood" },
+  { label: "Soil", tool: "soil" },
+  { label: "Plot facing", tool: "shape" },
 ];
 
 function Coverage() {

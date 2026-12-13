@@ -83,6 +83,14 @@ describe("home page", () => {
 
     fireEvent.click(document.querySelector('[data-check-tool="tngis"]'));
     expect(document.querySelector('[data-home-tool="tngis"]').className).toContain("active");
+
+    expect(document.querySelector('[data-home-tool="site"]')).toBeNull();
+    for (const id of ["soil", "road_widening", "power", "water", "flood", "groundwater", "shape", "aerodrome", "defence", "tasmac", "nearby"]) {
+      expect(document.querySelector(`[data-home-tool="${id}"]`)).toBeTruthy();
+    }
+    fireEvent.click(document.querySelector('[data-check-tool="soil"]'));
+    expect(document.querySelector('[data-home-tool="soil"]').className).toContain("active");
+    expect(document.getElementById("homeActiveToolTitle").textContent).toBe("Soil Type & Foundation Characteristics");
   });
 
   it("sidebar Calculators & Lookups opens Tools inline without leaving the home page", async () => {

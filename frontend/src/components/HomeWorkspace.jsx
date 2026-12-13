@@ -21,7 +21,6 @@ import {
   nearbyCheck,
   tasmacCheck,
   floodCheck,
-  railwayCheck,
   aerodromeCheck,
   defenceCheck,
 } from "../panel/checks.jsx";
@@ -92,39 +91,40 @@ function ToolGuideBox({ toolId }) {
   );
 }
 
-function SiteChecksView({ parcel, only }) {
-  const keys =
-    only === "burial"
-      ? [["burial", burialCheck(parcel.burial)]]
-      : only === "quarry"
-        ? [["quarry", quarryCheck(parcel.quarry)]]
-        : [
-            ["shape", shapeCheck(parcel.shape)],
-            ["rw", rwCheck(parcel.road_widening)],
-            ["water", waterCheck(parcel.water)],
-            ["gw", gwCheck(parcel.groundwater)],
-            ["soil", soilCheck(parcel.soil)],
-            ["power", powerCheck(parcel.power)],
-            ["flood", floodCheck(parcel.flood)],
-            ["tasmac", tasmacCheck(parcel.tasmac)],
-            ["railway", railwayCheck(parcel.railway)],
-            ["aerodrome", aerodromeCheck(parcel.aerodrome)],
-            ["quarry", quarryCheck(parcel.quarry)],
-            ["burial", burialCheck(parcel.burial)],
-            ["defence", defenceCheck(parcel.defence)],
-            ["nearby", nearbyCheck(parcel.nearby)],
-          ];
-  const visible = keys.filter(([, box]) => !!box);
-  if (!visible.length) {
-    return <div className="dnote">No site-check data is available for this plot. Search a Village + Survey above to load map layers.</div>;
+const SITE_CHECKS = {
+  soil: (p) => ["soil", soilCheck(p.soil)],
+  road_widening: (p) => ["rw", rwCheck(p.road_widening)],
+  water: (p) => ["water", waterCheck(p.water)],
+  power: (p) => ["power", powerCheck(p.power)],
+  flood: (p) => ["flood", floodCheck(p.flood)],
+  groundwater: (p) => ["gw", gwCheck(p.groundwater)],
+  shape: (p) => ["shape", shapeCheck(p.shape)],
+  burial: (p) => ["burial", burialCheck(p.burial)],
+  quarry: (p) => ["quarry", quarryCheck(p.quarry)],
+  aerodrome: (p) => ["aerodrome", aerodromeCheck(p.aerodrome)],
+  defence: (p) => ["defence", defenceCheck(p.defence)],
+  tasmac: (p) => ["tasmac", tasmacCheck(p.tasmac)],
+  nearby: (p) => ["nearby", nearbyCheck(p.nearby)],
+};
+
+function SiteChecksView({ parcel, tool }) {
+  const getter = SITE_CHECKS[tool.id];
+  const entry = getter ? getter(parcel) : null;
+  const box = entry?.[1] || null;
+  if (!box) {
+    return (
+      <div className={parcel.centroid ? "rw small good" : "dnote"}>
+        {parcel.centroid
+          ? `Clear — no issue or overlap was detected on mapped ${tool.label} layers for this plot.`
+          : `No spatial coordinates for this manual entry. Search a Village + Survey number above or pick a plot on the map to run ${tool.label}.`}
+      </div>
+    );
   }
   return (
     <div className="home-site-checks">
-      {visible.map(([k, box]) => (
-        <div key={k} className={`${box.cls} ${box.tone}`}>
-          {box.body}
-        </div>
-      ))}
+      <div key={entry[0]} className={`${box.cls} ${box.tone}`}>
+        {box.body}
+      </div>
     </div>
   );
 }
@@ -321,15 +321,10 @@ function ActiveToolView({ tool, parcel }) {
       return <TransitDialog key={key} mode="railway" />;
     case "bus":
       return <TransitDialog key={key} mode="bus" />;
-    case "burial":
-      return <SiteChecksView parcel={parcel} only="burial" />;
-    case "quarry":
-      return <SiteChecksView parcel={parcel} only="quarry" />;
-    case "site":
-      return <SiteChecksView parcel={parcel} only="all" />;
     case "calculators":
       return <ToolsDialog key="tools-inline" />;
     default:
+      if (SITE_CHECKS[tool.id]) return <SiteChecksView parcel={parcel} tool={tool} />;
       return <EcDialog key={key} />;
   }
 }
