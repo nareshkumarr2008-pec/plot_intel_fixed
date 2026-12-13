@@ -197,3 +197,19 @@ def test_street_search_stops_at_its_request_budget(monkeypatch):
     words = " ".join(f"W{i}ORD" for i in range(12))
     assert gh.search_street(ORIGIN, "Chennai", "AnnaNagar", "MULLAM", [words, words + " X", words + " Y"]) is None
     assert len(sent) <= gh.MAX_STREET_REQUESTS
+
+
+def test_alnum_survey_falls_back_to_base_survey_and_matches_letter_subdiv(monkeypatch):
+    monkeypatch.delenv("GUIDELINE_MODE", raising=False)
+    monkeypatch.setattr(gs, "_lookup_browser", lambda payload, survey, *place: {
+        "status": "none", "message": "none", "place": {"reg_district": "Coimbatore", "sro": "Pollachi", "reg_village": "MAKKINAMPATTY"}, "via": "browser",
+    })
+    monkeypatch.setattr(gh, "search", lambda origin, d, s, v, survey: {
+        "place": (d, s, v), "header": [], "cached": False,
+        "rows": [
+            {"survey": "35/3B", "value_british": "100/ Acre", "value_metric": "", "classification": "", "effective_from": ""},
+            {"survey": "35/A18", "value_british": "675/ Square Feet", "value_metric": "7265/ Square Metre", "classification": "Residential", "effective_from": ""},
+        ],
+    })
+    ans = gs.lookup({"survey_no": "35A", "reg_district": "Coimbatore", "sro": "Pollachi", "reg_village": "MAKKINAMPATTY"})
+    assert ans["status"] == "success" and ans["best"]["survey"] == "35/A18"

@@ -11,7 +11,7 @@ export default function RichStatus({ rich, onPickSub }) {
       {rich.kind === "next" && <span className="dok">{rich.text}</span>}
       {rich.kind === "urban" && (
         <div>
-          <div className="derr">
+          <div className="dnote">
             {rich.msg ||
               `${rich.taluk || "This Chennai"} taluk is an urban Town Survey area. eservices.tn.gov.in's Rural / Natham Patta, FMB and A-Register forms only cover Chennai's outer taluks (Alandur, Madhavaram, Maduravoyal, Sholinganallur, Thiruvottiyur).`}
           </div>

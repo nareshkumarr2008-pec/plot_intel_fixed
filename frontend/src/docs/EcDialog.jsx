@@ -9,16 +9,18 @@
 //   facts      initial facts object for that off-map plot ({} if omitted).
 //   onFacts    optional callback (facts) => void, called with the full facts object after each change.
 // The parts are in ./ec/ (EcBody is the layout, useEcFlow the state machine).
-import { useEffect } from "react";
+import { useContext, useEffect } from "react";
 import { useStore } from "../store/useStore.js";
+import { InlineModalContext } from "./Modal.jsx";
 import EcBody from "./ec/EcBody.jsx";
 
 export default function EcDialog(props) {
+  const inline = useContext(InlineModalContext);
   const current = useStore((s) => s.parcel);
   const p = props.parcel || current;
   useEffect(() => {
-    if (!p) useStore.getState().closeDialog();
-  }, [p]);
-  if (!p) return null;
-  return <EcBody {...props} p={p} />;
+    if (!p && !inline) useStore.getState().closeDialog();
+  }, [p, inline]);
+  if (!p && !inline) return null;
+  return <EcBody {...props} p={p || {}} />;
 }

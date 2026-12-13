@@ -268,3 +268,55 @@ def test_chromium_launch_args_skips_nat64_when_ipv4_works(monkeypatch):
     ])
     monkeypatch.setattr(core_browser, "_can_connect", lambda addr, fam, port=443, timeout=1.5: fam == core_browser.socket.AF_INET)
     assert core_browser.chromium_launch_args("tnreginet.gov.in") == ["--disable-features=AsyncDns"]
+
+
+def test_ec_patterns_and_stuck_response_messages():
+    from services.ec_service.captcha.stuck_response import _ui_message
+    from services.ec_service.result.patterns import _BAD_CAPTCHA_RE, _NIL_RE, _PORTAL_MSG_RE
+
+    assert _BAD_CAPTCHA_RE.search("Captcha does not match")
+    assert _NIL_RE.search("No transactions found for the given period")
+    assert _PORTAL_MSG_RE.search("Survey number should be numeric")
+    assert "new captcha" in _ui_message("no message", False, True).lower()
+    assert _ui_message("no message", False, False) == "TNREGINET did not return a result. Please try again."
+
+
+def test_dialog_recorder_ignores_benign_landtype_debug_alert():
+    from services.eservices_shared.form_session import dialog_recorder
+
+    seen = []
+    dismissed = []
+    on_dialog = dialog_recorder(seen, "a-register")
+
+    class FakeDialog:
+        def __init__(self, msg):
+            self.message = msg
+
+        def dismiss(self):
+            dismissed.append(self.message)
+
+    on_dialog(FakeDialog("landtype== R"))
+    on_dialog(FakeDialog("Invalid Captcha"))
+    assert seen == ["Invalid Captcha"] and dismissed == ["landtype== R", "Invalid Captcha"]
+
+
+def test_tslr_read_options_filters_portal_undefined_placeholders():
+    from services import tslr_selenium_service as tslr_sel
+
+    class FakeOpt:
+        def __init__(self, value, text):
+            self._value, self.text = value, text
+
+        def get_attribute(self, name):
+            return self._value if name == "value" else None
+
+    class FakeSelect:
+        def find_elements(self, _by, _tag):
+            return [FakeOpt("0", "-- Select --"), FakeOpt("undefined", "undefined"), FakeOpt("12", "Block 12")]
+
+    class FakeDriver:
+        def find_element(self, _by, _sel):
+            return FakeSelect()
+
+    assert tslr_sel._read_options(FakeDriver(), "#blockno") == [{"value": "12", "label": "Block 12"}]
+    assert len(tslr_sel._read_options(FakeDriver(), "#blockno", include_invalid=True)) == 2

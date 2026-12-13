@@ -33,22 +33,62 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("home page", () => {
-  it("has the hero with Start and Tools", async () => {
+  it("puts PlotChoice top-left, defaults to EC, keeps Start on the map top-right, and keeps the hero below", async () => {
     render(<Home />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Check a plot before you buy it.");
-    expect($("#homeStart")).toBeTruthy();
-    expect($("#homeTools")).toBeTruthy();
+    expect(document.querySelector(".home-brand-cell").textContent).toBe("PlotChoice");
+    expect(document.getElementById("homeActiveToolTitle").textContent).toBe("Online EC (Encumbrance Certificate)");
+    expect(document.querySelector('[data-home-tool="ec"]').className).toContain("active");
+    expect(document.getElementById("homeStart").closest(".home-header")).toBeTruthy();
+    expect(document.getElementById("homeTools")).toBeNull();
     await screen.findByText(/1,23,456 survey plots · 210 villages · 2 districts/);
   });
+
   it("Start opens the map page", () => {
     render(<Home />);
     fireEvent.click($("#homeStart"));
     expect(location.hash).toBe("#map");
   });
-  it("Tools opens the tools dialog without leaving the home page", () => {
+
+  it("shows distinct 4-step guide and glossary per tool, manual selection without duplicate map buttons, and clickable check chips", async () => {
     render(<Home />);
-    fireEvent.click($("#homeTools"));
-    expect(useStore.getState().dialog.kind).toBe("tools");
+    expect(screen.queryByText(/Key terms & glossary/)).toBeNull();
+    fireEvent.click(screen.getByText(/Full guide & 4 steps/));
+    expect(document.querySelectorAll(".home-guide-steps li").length).toBe(4);
+    const ecGlossary = document.querySelector(".home-guide-glossary").textContent;
+    expect(ecGlossary.length).toBeGreaterThan(20);
+
+    fireEvent.click(document.querySelector('[data-home-tool="patta"]'));
+    expect(document.getElementById("homeActiveToolTitle").textContent).toBe("Patta / Chitta (Rural & Natham)");
+    fireEvent.click(screen.getByText(/Full guide & 4 steps/));
+    expect(document.querySelectorAll(".home-guide-steps li").length).toBe(4);
+    const pattaGlossary = document.querySelector(".home-guide-glossary").textContent;
+    expect(pattaGlossary).not.toBe(ecGlossary);
+    expect(screen.getByLabelText("Manual District")).toBeTruthy();
+    expect(screen.queryAllByText(/Pick plot on the map/).length).toBe(0);
+
+    fireEvent.click(document.querySelector('[data-home-tool="ecourts"]'));
+    fireEvent.click(screen.getByText(/Full guide & 4 steps/));
+    const ecourtsGlossary = document.querySelector(".home-guide-glossary").textContent;
+    expect(ecourtsGlossary).not.toBe(ecGlossary);
+    expect(ecourtsGlossary).not.toBe(pattaGlossary);
+
+    fireEvent.click(document.querySelector('[data-home-tool="quarry"]'));
+    expect(document.getElementById("homeActiveToolTitle").textContent).toBe("Quarry & Mining Proximity Check");
+    expect(screen.getAllByText(/Pick plot on the map/).length).toBe(1);
+
+    fireEvent.click(document.querySelector('[data-check-tool="guideline"]'));
+    expect(document.querySelector('[data-home-tool="guideline"]').className).toContain("active");
+    expect(document.getElementById("homeActiveToolTitle").textContent).toBe("Guideline Value (TNREGINET)");
+
+    fireEvent.click(document.querySelector('[data-check-tool="tngis"]'));
+    expect(document.querySelector('[data-home-tool="tngis"]').className).toContain("active");
+  });
+
+  it("sidebar Calculators & Lookups opens Tools inline without leaving the home page", async () => {
+    render(<Home />);
+    fireEvent.click(document.querySelector('[data-home-tool="calculators"]'));
+    expect(document.getElementById("homeActiveToolTitle").textContent).toBe("Calculators, Unit Converters & Glossary");
     expect(location.hash).toBe("");
   });
   it("does not ask for the coverage again when it is known, and hides it when the server is down", async () => {

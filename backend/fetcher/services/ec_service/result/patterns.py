@@ -35,9 +35,17 @@ _POPUP_TEXT_JS = """() => {
 }"""
 
 # Plain-text answers TNREGINET prints under the Search button.
-_NIL_RE = re.compile(r"no\s+documents?\s+registered|no\s+records?\s+found|no\s+data\s+found|nil\s+encumbrance", re.I)
-_BAD_CAPTCHA_RE = re.compile(r"[^.\n]*(?:invalid|incorrect|wrong)[^.\n]*(?:captcha|code)[^.\n]*\.?"
-                             r"|[^.\n]*(?:captcha|code)[^.\n]*(?:invalid|incorrect|wrong|mismatch)[^.\n]*\.?", re.I)
+_NIL_RE = re.compile(
+    r"no\s+documents?\s+registered|no\s+records?\s+found|no\s+data\s+found"
+    r"|no\s+(?:transactions?|encumbrances?|entry|entries)\b|nil\s+encumbrance",
+    re.I,
+)
+_BAD_CAPTCHA_RE = re.compile(
+    r"[^.\n]*(?:invalid|incorrect|wrong)[^.\n]*(?:captcha|code)[^.\n]*\.?"
+    r"|[^.\n]*(?:captcha|code)[^.\n]*(?:invalid|incorrect|wrong|mismatch|does\s*not\s*match|doesn'?t\s*match|expired|failed)[^.\n]*\.?"
+    r"|(?:enter|provide)\s+valid\s+(?:captcha|code)[^.\n]*\.?",
+    re.I,
+)
 # TNREGINET will not show an EC with more than 200 schedules on screen; it offers to email it instead.
 _TOO_MANY_RE = re.compile(
     r"number\s+of\s+schedules[^.]*more\s+than\s+\d+[^.]*(?:\.\s*[^.\n]+\.)?"
@@ -47,6 +55,9 @@ _TOO_MANY_RE = re.compile(
     re.I,
 )
 _PORTAL_MSG_RE = re.compile(
-    r"invalid|incorrect|wrong\s+captcha|not\s+available|digital\s+data|please\s+(?:select|enter|apply)|error",
+    r"invalid|incorrect|wrong\s+captcha|mismatch|not\s+available|digital\s+data"
+    r"|please\s+(?:select|enter|apply|check|wait)|error|session\s*(?:expired|timed\s*out)"
+    r"|timed\s*out|unable\s+to|try\s+again|not\s+found|no\s+transaction|valid\s+captcha"
+    r"|numeric|digits?\s+only|select\s+at\s*least|add\s+at\s*least",
     re.I,
 )

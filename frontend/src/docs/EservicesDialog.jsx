@@ -38,7 +38,7 @@ export default function EservicesDialog({ kind = "patta", forReport = false }) {
       )}
       {!f.urbanOnly && (
         <>
-          {!surveyOnly && <SearchByRadios by={vals.by} setV={f.setV} startFill={f.startFill} />}
+          {!surveyOnly && <SearchByRadios by={vals.by} setV={f.setV} resetPortalSession={f.resetPortalSession} />}
           <SurveyBox show={bySurvey} surveyOnly={surveyOnly} changeProps={f.changeProps} />
           <PattaBox show={!bySurvey} changeProps={f.changeProps} />
           <MobileRow value={vals.mobile} onChange={(v) => f.setV("mobile", v)} onEnter={() => !st.isBusy && f.onGo()} />

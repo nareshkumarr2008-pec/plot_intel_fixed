@@ -280,7 +280,7 @@ def _places(payload) -> list[tuple[str, str, str]]:
     for m in ec_matches:
         add_place(m["district"], m["sro"], m["village"])
 
-    # 3. Last resort: allow strong (>= 0.9) cross-border match or taluk lookup in the same district
+    # 3. Last resort: allow strong (>= 0.9) cross-border match, >= 0.8 in hint district, or taluk lookup
     if not places and raw_v:
         for q in [*variants, *([payload.get("taluk", "")] if payload.get("taluk") else [])]:
             if not q:
@@ -290,7 +290,7 @@ def _places(payload) -> list[tuple[str, str, str]]:
             except FetchError:
                 continue
             for m in r.get("matches", []):
-                if m["score"] >= 0.9:
+                if m["score"] >= 0.9 or (m.get("in_hint_district") and m["score"] >= 0.8):
                     add_place(m["district"], m["sro"], m["village"])
             if places:
                 break
@@ -381,8 +381,12 @@ def _answer(payload: dict, survey: str, got, head, rows, via: str, cached: bool 
         sub = _norm(str(payload.get("sub_division") or ""))
         wanted = (f"{sv}/{sub}", f"{sv}-{sub}")
         exact = [r for r in rows if sub and sub != "-" and _norm(r["survey"]) in wanted]
+        pref = [
+            r for r in rows
+            if sub and sub != "-" and (_norm(r["survey"]).startswith(f"{sv}/{sub}") or _norm(r["survey"]).startswith(f"{sv}-{sub}"))
+        ]
         same = [r for r in rows if _norm(r["survey"]).split("/")[0].split("-")[0] == sv]
-        best = (exact or same or rows)[:1]
+        best = (exact or pref or same or rows)[:1]
     print(f"[guideline] {len(rows)} row(s) via {via}{' (cached)' if cached else ''}; "
           f"picked {best[0]['survey'] if best else '-'}", flush=True)
     out = {"status": "success", "rows": rows[:40], "best": best[0] if best else None,
@@ -423,6 +427,35 @@ def _try_street(payload: dict, survey: str, fallback: "_StreetFallback", d_cand:
     except FetchError as e:
         print(f"[guideline] street fallback failed ({e})", flush=True)
     return None
+
+
+def _split_alnum_survey(survey: str) -> tuple[str, str] | None:
+    """Split '35A' into ('35', 'A') so guideline searches can fall back to the numeric base survey."""
+    m = re.match(r"^(\d+)\s*[/-]?\s*([A-Za-z][A-Za-z0-9/\-]*)$", survey.strip())
+    return (m.group(1), m.group(2)) if m else None
+
+
+def _base_survey_fallback(payload: dict, survey: str, places: list, mode: str) -> dict | None:
+    """Retry TNREGINET guideline search with the numeric base survey (e.g. '35' for '35A')."""
+    split = _split_alnum_survey(survey)
+    if not split:
+        return None
+    base, inferred_sub = split
+    sub_payload = payload if payload.get("sub_division") else {**payload, "sub_division": inferred_sub}
+    if mode != "browser":
+        for r_dist, p_sro, p_vil in places:
+            for d_cand in _gv_district_candidates(r_dist, payload.get("district", "")):
+                try:
+                    r = guideline_http.search(ec_service.TNREGINET_ORIGIN, d_cand, p_sro, p_vil, base)
+                    if r["rows"]:
+                        return _answer(sub_payload, base, r["place"], r["header"], r["rows"], "http", r["cached"])
+                except FetchError as e:
+                    if e.status_code != 400:
+                        break
+    r_dist, sro, reg_village = places[0]
+    gv_district = _gv_district_candidates(r_dist, payload.get("district", ""))[0]
+    ans = _lookup_browser(sub_payload, base, gv_district, sro, reg_village)
+    return ans if ans.get("status") == "success" else None
 
 
 def lookup(payload: dict) -> dict:
@@ -472,6 +505,8 @@ def lookup(payload: dict) -> dict:
             raise last_400
     ans = _lookup_browser(payload, survey, gv_district, sro, reg_village)
     if ans.get("status") == "none":
+        if base_ans := _base_survey_fallback(payload, survey, places, mode):
+            return base_ans
         for r_dist, p_sro, p_vil in places:
             for d_cand in _gv_district_candidates(r_dist, payload.get("district", "")):
                 if street_ans := _try_street(payload, survey, fallback, d_cand, p_sro, p_vil):

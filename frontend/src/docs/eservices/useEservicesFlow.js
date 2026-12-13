@@ -27,7 +27,9 @@ export function useEservicesFlow({ p, kind, forReport }) {
     surveyOnly = isFmb || isAreg;
 
   const { st, rich, S, alive } = useEserviceStatus();
-  const { vals, vref, setV, changeProps } = useEserviceInputs(p, () => startFill());
+  const sid = useRef(null);
+  const filled = useRef(null); // promise of any active form fill
+  const fillSeq = useRef(0); // a newer fill makes older answers stale
   const [otpShown, setOtpShown] = useState(false);
   const [locking, setLocking] = useState(false);
   const [captchaImg, setCaptchaImg] = useState("");
@@ -35,10 +37,21 @@ export function useEservicesFlow({ p, kind, forReport }) {
   const [goLabel, setGoLabel] = useState("Get OTP");
   const [result, setResult] = useState(null); // {r, sid}
 
+  const resetPortalSession = () => {
+    sid.current = null;
+    filled.current = null;
+    setOtpShown(false);
+    setCaptchaImg("");
+    setCaptchaText("");
+    setGoLabel("Get OTP");
+  };
+
+  const { vals, vref, setV, changeProps } = useEserviceInputs(p, () => {
+    if (forReport) startFill();
+    else resetPortalSession();
+  });
+
   const started = useRef(false);
-  const sid = useRef(null);
-  const filled = useRef(null); // promise of the background form fill
-  const fillSeq = useRef(0); // a newer fill (the survey or sub-division was edited) makes older answers stale
   const timer = useRef(null);
   const otpInput = useRef(null);
   const capInput = useRef(null);
@@ -129,8 +142,7 @@ export function useEservicesFlow({ p, kind, forReport }) {
     if (by() === "patta" && !vref.current.patta.trim()) return S.err("Enter the patta number.");
     if (alive.current) setLocking(true);
     try {
-      if (!filled.current) startFill();
-      if (filled.current) {
+      if (filled.current && !sid.current) {
         S.busy("Waiting for the eservices form to be filled…");
         await filled.current;
       }
@@ -272,7 +284,7 @@ export function useEservicesFlow({ p, kind, forReport }) {
     startFill();
   };
 
-  // on open: check the fetcher, fill the form and, in a land-report run, send the OTP to the saved number
+  // on open: pre-fill plot details cleanly; only auto-launch eservices Playwright session in land-report automation mode
   useEffect(() => {
     if (started.current || !p) return;
     started.current = true; // once, even under StrictMode's double effect
@@ -281,7 +293,12 @@ export function useEservicesFlow({ p, kind, forReport }) {
       return;
     }
     checkFetcher()
-      .then(() => (alive.current ? startFill() : null))
+      .then(() => {
+        if (!alive.current) return null;
+        if (forReport) return startFill();
+        S.ok("Plot details loaded. Review survey, sub-division or patta number, enter your 10-digit mobile number, and press Get OTP.");
+        return null;
+      })
       .then((okFill) => {
         if (forReport && okFill === true && isMobile(vref.current.mobile)) onGo();
       })
@@ -293,6 +310,6 @@ export function useEservicesFlow({ p, kind, forReport }) {
   return {
     ...{ isFmb, isAreg, surveyOnly, urbanOnly, st, rich },
     ...{ vals, setV, changeProps, otpShown, locking, captchaImg, captchaText, setCaptchaText, goLabel, result },
-    ...{ otpInput, capInput, onGo, onRefresh, startFill, onOtpGo, onCaptchaGo, onPickSub },
+    ...{ otpInput, capInput, onGo, onRefresh, startFill, resetPortalSession, onOtpGo, onCaptchaGo, onPickSub },
   };
 }

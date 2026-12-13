@@ -1,11 +1,18 @@
-// Home page: what PlotChoice does, with the two ways in: Start (the map) and Tools (calculators and lookups).
+// Home page: left-sidebar tool workspace (EC selected first) with "Check a plot before you buy it." overview below.
 import { useEffect } from "react";
 import { DS } from "../lib/dataSource.js";
 import { fmtIN } from "../lib/format.js";
-import { openMapPage } from "../lib/route.js";
 import { useStore } from "../store/useStore.js";
+import HomeWorkspace from "./HomeWorkspace.jsx";
 
-const CHECKS = ["Patta & FMB", "Encumbrance (EC)", "Guideline value", "Flood & water bodies", "Soil", "Plot facing"];
+const CHECKS = [
+  { label: "Patta & FMB", tool: "tngis" },
+  { label: "Encumbrance (EC)", tool: "ec" },
+  { label: "Guideline value", tool: "guideline" },
+  { label: "Flood & water bodies", tool: "site" },
+  { label: "Soil", tool: "site" },
+  { label: "Plot facing", tool: "site" },
+];
 
 function Coverage() {
   const meta = useStore((s) => s.meta);
@@ -52,51 +59,41 @@ function PlotsArt() {
 export default function Home() {
   return (
     <main className="home" id="home">
-      <div className="home-bar">
-        <span className="home-mark">
-          Plot<span>Choice</span>
-        </span>
-      </div>
-      <section className="home-hero" aria-labelledby="homeTitle">
-        <div className="home-copy">
-          <p className="eyebrow">Tamil Nadu · land check by survey number</p>
-          <h1 id="homeTitle">
-            Check a plot <em>before</em> you buy it.
-          </h1>
-          <p className="home-lead">
-            Find a survey number on the map and get one land report from the government records and maps: ownership,
-            loans, guideline value, flood risk and more.
-          </p>
-          <ul className="home-checks" aria-label="What the land report covers">
-            {CHECKS.map((c) => (
-              <li key={c}>{c}</li>
-            ))}
-          </ul>
-          <div className="home-actions">
-            <button type="button" className="home-start" id="homeStart" onClick={openMapPage}>
-              Start on the map
-              <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M5 12h14M13 6l6 6-6 6" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              className="home-tools"
-              id="homeTools"
-              onClick={() => useStore.getState().openDialog("tools", {})}
-            >
-              <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M4 7h16M4 12h16M4 17h10" />
-              </svg>
-              Tools
-            </button>
-          </div>
-          <p className="home-tools-note">Tools: stamp duty, capital gains, flat value, unit converters, SRO and owner lookup.</p>
-          <Coverage />
-        </div>
-        <PlotsArt />
-      </section>
-      <p className="home-foot">A guide to the public records, not legal advice. Confirm with the original documents.</p>
+      <HomeWorkspace>
+        {(selectTool) => (
+          <>
+            <section className="home-hero home-hero-below" aria-labelledby="homeTitle">
+              <div className="home-copy">
+                <p className="eyebrow">Tamil Nadu · land check by survey number</p>
+                <h1 id="homeTitle">
+                  Check a plot <em>before</em> you buy it.
+                </h1>
+                <p className="home-lead">
+                  Find a survey number on the map and get one land report from the government records and maps:
+                  ownership, loans, guideline value, flood risk and more.
+                </p>
+                <ul className="home-checks" aria-label="What the land report covers">
+                  {CHECKS.map((c) => (
+                    <li key={c.label}>
+                      <button
+                        type="button"
+                        className="home-check-btn"
+                        data-check-tool={c.tool}
+                        onClick={() => selectTool(c.tool)}
+                      >
+                        {c.label}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <Coverage />
+              </div>
+              <PlotsArt />
+            </section>
+            <p className="home-foot">A guide to the public records, not legal advice. Confirm with the original documents.</p>
+          </>
+        )}
+      </HomeWorkspace>
     </main>
   );
 }

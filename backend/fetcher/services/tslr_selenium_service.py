@@ -496,7 +496,10 @@ def _dismiss_alert(driver) -> str:
         return ""
 
 
-def _read_options(driver, sel: str) -> list[dict]:
+_INVALID_OPTION_TOKENS = frozenset({"undefined", "null", "none", "nan"})
+
+
+def _read_options(driver, sel: str, *, include_invalid: bool = False) -> list[dict]:
     """Read non-placeholder <option> items from a <select> safely."""
     try:
         el = driver.find_element(By.CSS_SELECTOR, sel)
@@ -504,8 +507,11 @@ def _read_options(driver, sel: str) -> list[dict]:
         for o in el.find_elements(By.TAG_NAME, "option"):
             v = (o.get_attribute("value") or "").strip()
             t = (o.text or "").strip()
-            if v and v != "0" and not re.search(r"select", t, re.I):
-                opts.append({"value": v, "label": t})
+            if not v or v == "0" or re.search(r"select", t, re.I):
+                continue
+            if not include_invalid and (v.lower() in _INVALID_OPTION_TOKENS or t.lower() in _INVALID_OPTION_TOKENS):
+                continue
+            opts.append({"value": v, "label": t})
         return opts
     except StaleElementReferenceException:
         return []
@@ -513,7 +519,8 @@ def _read_options(driver, sel: str) -> list[dict]:
 
 def _wait_for_options(driver, sel: str, what: str, stage: str) -> list[dict]:
     """Explicitly wait until a dependent dropdown is populated."""
-    deadline = time.time() + OPTIONS_TIMEOUT_S
+    started = time.time()
+    deadline = started + OPTIONS_TIMEOUT_S
     while time.time() < deadline:
         _check_portal_restrictions(driver, stage)
         alert = _dismiss_alert(driver)
@@ -522,10 +529,26 @@ def _wait_for_options(driver, sel: str, what: str, stage: str) -> list[dict]:
         opts = _read_options(driver, sel)
         if opts:
             return opts
+        if time.time() - started >= 3.0:
+            raw_opts = _read_options(driver, sel, include_invalid=True)
+            if raw_opts and all(
+                o["value"].lower() in _INVALID_OPTION_TOKENS or o["label"].lower() in _INVALID_OPTION_TOKENS
+                for o in raw_opts
+            ):
+                shot = _save_debug(driver, f"tslr_sel_undefined_{what.replace(' ', '_')}", stage=stage)
+                log.warning("[tslr-sel] %s only had portal placeholder %r (debug: %s)", what, raw_opts, shot)
+                raise FetchError(
+                    f"eservices.tn.gov.in has no {what} / TSLR records listed for this selection "
+                    f"(the portal returned 'undefined'). Try another Ward or Town, or use Rural Patta / Chitta for village land.",
+                    400,
+                    "no_tslr_data",
+                )
         time.sleep(0.25)
     shot = _save_debug(driver, f"tslr_sel_no_{what.replace(' ', '_')}", stage=stage)
+    log.warning("[tslr-sel] %s did not populate within %ds (debug: %s)", what, OPTIONS_TIMEOUT_S, shot)
     raise FetchError(
-        f"eservices.tn.gov.in did not populate the {what} list within {OPTIONS_TIMEOUT_S} s. Debug: {shot}",
+        f"eservices.tn.gov.in did not populate the {what} list within {OPTIONS_TIMEOUT_S} s. "
+        f"This ward or block may have no Town Survey (TSLR) records on the portal.",
         504,
         "portal_timeout",
     )

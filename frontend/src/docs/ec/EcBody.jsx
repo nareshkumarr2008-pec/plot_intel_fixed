@@ -13,37 +13,17 @@ import EcResult from "./EcResult.jsx";
 
 export default function EcBody({ p, forReport, parcel: parcelProp, facts, onFacts }) {
   const chain = useStore((s) => s.chain);
-  const { mode, chooseAuto, chooseManual, st, loc, search, skip, goUpload } = useEcFlow({
+  const { st, loc, search, skip, goUpload } = useEcFlow({
     p,
     forReport,
     parcel: parcelProp,
     facts,
     onFacts,
   });
+  const hasParcel = !!p?.village;
   return (
     <Modal title="Encumbrance Certificate (EC)" busy={st.isBusy}>
-      <ParcelLine p={p} />
-      <div className="ecmode" role="group" aria-label="Selection mode">
-        <span className="ecmode-lbl">
-          {mode === "ask" ? "Choose how to select office & village:" : "Selection mode:"}
-        </span>
-        <button
-          type="button"
-          id="eModeAuto"
-          className={`ecmode-btn${mode === "auto" ? " on" : ""}`}
-          onClick={chooseAuto}
-        >
-          Auto-detect (Automation)
-        </button>
-        <button
-          type="button"
-          id="eModeManual"
-          className={`ecmode-btn${mode === "manual" ? " on" : ""}`}
-          onClick={chooseManual}
-        >
-          Manual selection
-        </button>
-      </div>
+      {hasParcel && <ParcelLine p={p} />}
       <EcLocationRow
         H={loc.H}
         dists={loc.dists}
@@ -57,7 +37,7 @@ export default function EcBody({ p, forReport, parcel: parcelProp, facts, onFact
         onVillage={loc.onVillage}
       />
       {forReport && <EcRunBanner chain={chain} parcelProp={parcelProp} onSkip={skip} />}
-      <EcHint hint={loc.hint} mode={mode} />
+      <EcHint hint={loc.hint} />
       <EcAlts
         alts={loc.alts}
         onPick={(m) => {
