@@ -1,5 +1,6 @@
 from urllib.parse import urlparse
 
+from core.browser import goto_with_retry
 from core.config import TNREGINET_PROXY_ORIGIN
 
 from .config import ORIGIN_MODE, TNREGINET_HOME_URL
@@ -11,7 +12,7 @@ def _open_portal(page, purpose: str) -> None:
     _watch_bypass(page)
     print(f"[ec] {purpose}: opening {TNREGINET_HOME_URL} ({ORIGIN_MODE})", flush=True)
     try:
-        response = page.goto(TNREGINET_HOME_URL, timeout=90000)
+        response = goto_with_retry(page, TNREGINET_HOME_URL, timeout=90000, tag=f"ec {purpose}")
     except Exception as e:
         reason = str(e).splitlines()[0] if str(e) else type(e).__name__
         print(f"[ec] {purpose}: navigation failed: {type(e).__name__}: {reason}", flush=True)

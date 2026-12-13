@@ -110,4 +110,24 @@ describe("EservicesDialog (areg)", () => {
     fireEvent.click(document.getElementById("xRefresh"));
     expect(document.getElementById("xGo").textContent).toBe("Get OTP");
   });
+
+  it("redirects core Chennai urban taluks (e.g. Aminjikarai) to TSLR and TNGIS without calling rural eservices", () => {
+    useStore.setState({
+      parcel: {
+        id: 28,
+        district: "Chennai",
+        taluk: "Aminjikarai",
+        village: "Aminjikarai",
+        survey_no: "28",
+        subdiv: "50",
+        rev_codes: { district: "2", taluk: "5", village: "120" },
+      },
+    });
+    render(<EservicesDialog kind="fmb" />);
+    expect(calls).toHaveLength(0);
+    expect(screen.getByText(/Aminjikarai taluk is an urban Town Survey area/)).toBeTruthy();
+    expect(document.getElementById("xGo")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open TSLR (town)" }));
+    expect(useStore.getState().dialog).toMatchObject({ kind: "tslr", props: {} });
+  });
 });

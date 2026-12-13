@@ -2,7 +2,7 @@
 import re
 from typing import Callable
 
-from core.browser import open_session_browser
+from core.browser import goto_with_retry, open_session_browser
 from core.config import BROWSER_UA, ESERVICES_IGNORE_TLS, PLAYWRIGHT_HEADLESS
 from core.errors import FetchError
 
@@ -38,7 +38,7 @@ def open_eservices_form(state: dict, link_text: str, tag: str, on_response: Call
     on_dialog = dialog_recorder(state.setdefault("dialogs", []), tag)
     page.on("dialog", on_dialog)
     try:
-        resp = page.goto(ESERVICES_URL, timeout=60000)
+        resp = goto_with_retry(page, ESERVICES_URL, timeout=60000, tag=tag)
         status = resp.status if resp is not None else 0
     except Exception as e:
         if "ERR_HTTP_RESPONSE_CODE_FAILURE" in str(e) or "403" in str(e):

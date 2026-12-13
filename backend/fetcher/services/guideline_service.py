@@ -15,6 +15,7 @@ import urllib.request
 
 from playwright.sync_api import TimeoutError as PWTimeout, sync_playwright
 
+from core.browser import goto_with_retry
 from core.config import PLAYWRIGHT_HEADLESS
 from core.errors import FetchError
 from services import ec_service, eservices_shared, guideline_http
@@ -480,10 +481,10 @@ def lookup(payload: dict) -> dict:
 
 def _lookup_browser(payload: dict, survey: str, reg_district: str, sro: str, reg_village: str) -> dict:
     with sync_playwright() as pw:
-        browser = eservices_shared.launch_browser(pw, PLAYWRIGHT_HEADLESS)
+        browser = eservices_shared.launch_browser(pw, PLAYWRIGHT_HEADLESS, hosts=("tnreginet.gov.in",))
         try:
             page = browser.new_context().new_page()
-            page.goto(GV_URL, timeout=90000)
+            goto_with_retry(page, GV_URL, timeout=60000, tag="guideline")
             try:
                 page.locator("#MobileAppModal").get_by_text("×").click(timeout=4000)
             except PWTimeout:

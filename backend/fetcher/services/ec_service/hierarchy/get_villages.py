@@ -1,13 +1,16 @@
 import json
 import os
+from urllib.parse import urlparse
 
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
 
+from core.browser import chromium_launch_args
 from core.errors import FetchError
 from services.eservices_shared.options import _options
 
 from ..form.wait_for_cascade import _wait_for_cascade
 from ..form.wait_not_busy import _wait_not_busy
+from ..portal.config import TNREGINET_ORIGIN
 from ..portal.open_portal import _open_portal
 from ..portal_selectors import (
     DISTRICT_SELECT, EC_LINK_TEXT, SRO_SELECT, VILLAGE_SELECT, ZONE_SELECT,
@@ -56,7 +59,8 @@ def get_villages(zone_value: str, district_value: str, sro_value: str) -> list[d
             return json.load(f)
     try:
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=True)
+            host = urlparse(TNREGINET_ORIGIN).hostname or "tnreginet.gov.in"
+            browser = pw.chromium.launch(headless=True, args=chromium_launch_args(host))
             try:
                 villages = _read_villages(browser.new_context().new_page(), zone_value, district_value, sro_value)
             finally:

@@ -31,7 +31,7 @@ def create_session() -> str:
         _sessions[sid] = {
             "executor": executor,
             "created_at": time.time(),
-            "state": {},
+            "state": {"session_id": sid},
             "busy": False,
         }
     return sid
@@ -89,6 +89,19 @@ def close_session(sid: str) -> None:
                 playwright.stop()
             except Exception:
                 pass
+        driver = state.get("driver")
+        if driver is not None:
+            try:
+                driver.quit()
+            except Exception:
+                pass
+        dl_dir = state.get("dl_dir")
+        if dl_dir and os.path.isdir(dl_dir):
+            import shutil
+            try:
+                shutil.rmtree(dl_dir)
+            except FileNotFoundError:
+                pass
 
     try:
         session["executor"].submit(_do_close).result(timeout=15)
@@ -108,13 +121,19 @@ def cleanup_stale_sessions() -> None:
 def sweep_downloads(max_age_seconds: int = DOWNLOAD_RETENTION_SECONDS) -> int:
     """Delete fetched documents older than max_age_seconds; returns how many were removed."""
     removed, cutoff = 0, time.time() - max_age_seconds
-    for root, _dirs, files in os.walk(DOWNLOADS_DIR):
+    for root, _dirs, files in os.walk(DOWNLOADS_DIR, topdown=False):
         for name in files:
             path = os.path.join(root, name)
             try:
                 if os.path.getmtime(path) < cutoff:
                     os.remove(path)
                     removed += 1
+            except OSError:
+                pass
+        if root != DOWNLOADS_DIR:
+            try:
+                if not os.listdir(root):
+                    os.rmdir(root)
             except OSError:
                 pass
     return removed

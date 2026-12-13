@@ -12,6 +12,7 @@ import {
   isMobile,
   isOtp,
   maskMobile,
+  isCoreChennaiUrban,
   aregFact,
   fmbFact,
   pattaFact,
@@ -64,10 +65,21 @@ export function useEservicesFlow({ p, kind, forReport }) {
   };
 
   const offerSubdivs = (msg) => {
+    if (/urban town-survey|Core Chennai taluks/i.test(msg)) {
+      showUrbanRedirect(msg);
+      return;
+    }
     const list = parseSubdivs(msg);
     if (!list.length) return;
     S.rich({ kind: "subdivs", survey: vref.current.survey, list });
   };
+  const showUrbanRedirect = (msg = "") =>
+    S.rich({
+      kind: "urban",
+      taluk: p.taluk,
+      msg,
+      onOpen: (target) => useStore.getState().openDialog(target, forReport ? { forReport: true } : {}),
+    });
   const onPickSub = (v) => {
     setV("sub", v);
     startFill();
@@ -77,6 +89,10 @@ export function useEservicesFlow({ p, kind, forReport }) {
   const startFill = () => {
     if (!p.district || !p.taluk || !p.village) {
       S.err("This plot has no district, taluk or village on the map.");
+      return null;
+    }
+    if (isCoreChennaiUrban(p)) {
+      showUrbanRedirect();
       return null;
     }
     if (by() === "survey" && !vref.current.survey.trim()) return null;
@@ -260,6 +276,10 @@ export function useEservicesFlow({ p, kind, forReport }) {
   useEffect(() => {
     if (started.current || !p) return;
     started.current = true; // once, even under StrictMode's double effect
+    if (isCoreChennaiUrban(p)) {
+      showUrbanRedirect();
+      return;
+    }
     checkFetcher()
       .then(() => (alive.current ? startFill() : null))
       .then((okFill) => {
@@ -269,8 +289,9 @@ export function useEservicesFlow({ p, kind, forReport }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const urbanOnly = isCoreChennaiUrban(p) || rich?.kind === "urban";
   return {
-    ...{ isFmb, isAreg, surveyOnly, st, rich },
+    ...{ isFmb, isAreg, surveyOnly, urbanOnly, st, rich },
     ...{ vals, setV, changeProps, otpShown, locking, captchaImg, captchaText, setCaptchaText, goLabel, result },
     ...{ otpInput, capInput, onGo, onRefresh, startFill, onOtpGo, onCaptchaGo, onPickSub },
   };
