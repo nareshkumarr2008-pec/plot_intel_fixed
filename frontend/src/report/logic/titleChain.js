@@ -29,7 +29,19 @@ export function titleChain(f, o = ownership(f)) {
     .forEach(({ e, t }) => {
       const survey = e.survey || f.ec?.survey || "";
       if (!groups.has(survey)) groups.set(survey, []);
-      groups.get(survey).push({ ...e, dated: t !== null, compared: e === o.last });
+      groups.get(survey).push({ ...e, t, dated: t !== null, compared: e === o.last });
     });
   return [...groups].map(([survey, events]) => ({ survey, events }));
 }
+
+const YEAR_MS = 365.25 * 864e5;
+
+/** "held about 6 years" between two dated transfers of a chain; "" when either date is not read */
+export function heldFor(e, next) {
+  if (e.t == null || next?.t == null || next.t < e.t) return "";
+  const y = (next.t - e.t) / YEAR_MS;
+  return y < 1 ? "held under a year" : `held about ${Math.round(y)} year${Math.round(y) === 1 ? "" : "s"}`;
+}
+
+/** "since 2015" for the latest owner of a chain, from the year of the transfer */
+export const ownerSince = (e) => (e.t == null ? "" : `owner since ${new Date(e.t).getUTCFullYear()}`);

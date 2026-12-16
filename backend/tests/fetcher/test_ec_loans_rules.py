@@ -140,7 +140,7 @@ def test_json_from_ai_reply():
     reply = '{"entries":[{"doc_no":"12/2001","nature":"Mortgage","refers_to":"see 5/1999"},{"nature":"x"}]}'
     out = loans._json_from(reply)
     assert out == [{"doc_no": "12/2001", "date": "", "nature": "Mortgage", "executant": "", "claimant": "",
-                    "amount": "", "refers_to": ["5/1999"], "surveys": []}]
+                    "amount": "", "extent": "", "refers_to": ["5/1999"], "surveys": []}]
 
 
 MARK_LINES = [
@@ -201,3 +201,19 @@ def test_ai_entries_keep_their_surveys():
     from services.ec_loans.json_from import entries_from
     got = entries_from([{"doc_no": "1/2020", "surveys": "148 / 1, 148/2"}, {"doc_no": "2/2020"}])
     assert [e["surveys"] for e in got] == [["148/1", "148/2"], []]
+
+
+@pytest.mark.parametrize("block, want", [
+    ("Sale 1234/2005 Survey No./ : 148/1 Extent : 0.24.00 Hect Boundaries", "0.24.00 Hect"),
+    ("Property: S.No. 146/2, Extent: 2,400 Sq.Ft. East: road", "2,400 Sq.Ft"),
+    ("Extent - 50 cents of punjai land", "50 cents"),
+    ("பரப்பு: 1.5 ஏக்கர்", "1.5 ஏக்கர்"),
+    ("Mortgage 12/2001 consideration Rs.50,000", ""),          # no extent label
+    ("Extent : 1200 of land", ""),                             # no unit: not taken
+])
+def test_extent_is_read_only_after_its_label_with_a_unit(block, want):
+    assert loans.extent_in(block) == want
+
+
+def test_rule_reader_and_ai_reply_carry_the_extent():
+    assert loans.entries_from([{"doc_no": "1/2001", "extent": "0.24.00 Hect"}])[0]["extent"] == "0.24.00 Hect"

@@ -2,11 +2,15 @@ import { Kv } from "../../bodies/ui/Kv.jsx";
 import { NotChecked } from "../../bodies/ui/NotChecked.jsx";
 import { pattaSurveyMismatch } from "../../logic.js";
 import { dateTime } from "../../logic/dates.js";
+import { extentUnits, landTypeWords, mapVsPatta, pattaExtent } from "../../logic/pattaExtent.js";
 
 export function PattaBody({ p, f }) {
   if (!f.patta) return <NotChecked what="the patta was not read from eservices.tn.gov.in or uploaded" />;
   const fl = Object.entries(f.patta.fields || {});
   const pm = pattaSurveyMismatch(f.patta, p);
+  const ext = pattaExtent(f.patta, p),
+    words = landTypeWords(f.patta.fields?.["Land type"]),
+    vsMap = ext ? mapVsPatta(p, ext.m2) : "";
   const prow = (f.patta.rows || []).filter((r) => Array.isArray(r) && r.length > 2).length
     ? f.patta.rows.filter((r) => r.length > 2)
     : null;
@@ -31,6 +35,15 @@ export function PattaBody({ p, f }) {
         · checked {dateTime(f.patta.when)}
       </div>
       {fl.length ? <Kv rows={fl.map(([k, v]) => [k, String(v ?? "")])} /> : null}
+      {ext || words ? (
+        <Kv
+          rows={[
+            ["Extent of this survey", ext ? <>{ext.text} (hectare - are) = {extentUnits(ext.m2)}</> : ""],
+            ["Land type, in plain words", words],
+          ]}
+        />
+      ) : null}
+      {vsMap ? <div className="nc">{vsMap}</div> : null}
       {prow ? (
         <table className="tb">
           <tbody>
