@@ -1,12 +1,14 @@
 // "Land report: what to fetch". The ticked online checks run one dialog after another (docs/chain.js), then the
-// report opens. The choice is remembered in this browser (RUN_KEY).
+// report opens. The choice is remembered in this browser (RUN_KEY). For several surveys, each ticked step runs for
+// every survey that does not have its record yet.
 import { useEffect, useState } from "react";
 import { fmtDay, fmtWhen } from "../lib/format.js";
-import { useStore, useFacts } from "../store/useStore.js";
+import { useStore } from "../store/useStore.js";
 import { openReport } from "../report/openReport.js";
+import { surveyLabel } from "../report/logic/plot.js";
 import { Modal, DocStatus, useDocStatus } from "./Modal.jsx";
 import { ParcelLine } from "./shared.jsx";
-import { STEP_INFO, RUN_KEY, isUrban, ecDone, startChain } from "./chain.js";
+import { STEP_INFO, RUN_KEY, offeredSteps, stepDone, groupSteps, startChain } from "./chain.js";
 
 const readSaved = () => {
   try {
@@ -16,9 +18,12 @@ const readSaved = () => {
   }
 };
 
+const NO_FACTS = {};
+
 export default function RunReportDialog() {
   const p = useStore((s) => s.parcel);
-  const F = useFacts(p);
+  const group = useStore((s) => s.group);
+  const facts = useStore((s) => s.facts);
   const st = useDocStatus();
   const [saved] = useState(readSaved);
   const [picks, setPicks] = useState({}); // what the person ticked / unticked in this dialog
@@ -31,19 +36,17 @@ export default function RunReportDialog() {
   }, [p]);
   if (!p) return null;
 
-  const urban = isUrban(p);
-  const done = {
-    ec: ecDone(F, p),
-    waqf: !!F.waqf,
-    patta: !!F.patta,
-    areg: !!F.areg,
-    tslr: !!(F.tslr || (urban && F.patta)),
-    tngis: !!F.tngis,
-    gv: !!(F.guideline?.status === "success" || F.tngis?.guideline),
+  const many = group.length > 1;
+  const plots = many ? group : [p];
+  const factsOf = (q) => facts[q.id] ?? NO_FACTS;
+  const offered = [...new Set(plots.flatMap(offeredSteps))];
+  /** how many of the plots that offer step k already have its record, and how many offer it */
+  const tally = (k) => {
+    const mine = plots.filter((q) => offeredSteps(q).includes(k));
+    return { have: mine.filter((q) => stepDone(k, factsOf(q), q)).length, of: mine.length };
   };
-  const offered = urban
-    ? ["ec", "tngis", "gv", "tslr", "waqf"]
-    : ["ec", "tngis", "gv", "patta", "areg", "waqf"];
+  const done = Object.fromEntries(offered.map((k) => [k, tally(k).have === tally(k).of]));
+  const savedAt = plots.map((q) => factsOf(q)._saved).filter(Boolean);
   const on = (k) => (k in picks ? picks[k] : k in saved ? saved[k] : STEP_INFO[k][3]);
 
   const runNow = () => {
@@ -51,7 +54,7 @@ export default function RunReportDialog() {
     openReport({ force: true });
   };
   const forget = () => {
-    useStore.getState().forgetFacts(p);
+    plots.forEach((q) => useStore.getState().forgetFacts(q));
     setPicks({}); // the ticks go back to the saved choice
   };
   const go = () => {
@@ -64,12 +67,27 @@ export default function RunReportDialog() {
     } catch {
       /* storage is off */
     }
-    startChain(offered.filter((k) => !done[k] && pick[k]));
+    startChain(many ? groupSteps(group, pick, factsOf) : offered.filter((k) => !done[k] && pick[k]));
+  };
+  const fetchedNote = (k) => {
+    if (many) {
+      const t = tally(k);
+      return t.have ? (t.have === t.of ? `Fetched for all ${t.of} surveys` : `Fetched for ${t.have} of ${t.of} surveys`) : "";
+    }
+    return done[k] ? (factsOf(p)._saved ? "Saved " + fmtDay(factsOf(p)._saved) : "Already fetched") : "";
   };
 
   return (
     <Modal title="Land report: what to fetch" busy={st.isBusy}>
-      <ParcelLine p={p} />
+      {many ? (
+        <div className="dparcel" id="runSurveys">
+          {group.length} surveys in one report: <b>{group.map((q) => "S.No. " + surveyLabel(q)).join(", ")}</b>
+          {" · "}
+          {[...new Set(group.map((q) => q.village))].join(", ")}
+        </div>
+      ) : (
+        <ParcelLine p={p} />
+      )}
       <div className="dhint">
         Always included, from the map: the survey details and the map checks (road widening, water bodies,
         groundwater, power lines, burial grounds, flood hazard, TASMAC shops and others).
@@ -91,12 +109,10 @@ export default function RunReportDialog() {
                 />
                 <span>
                   <b>{name}</b> · {site} · {step}
-                  {done[k] && (
+                  {fetchedNote(k) && (
                     <>
                       {" "}
-                      <span className="dok">
-                        {F._saved ? "Saved " + fmtDay(F._saved) : "Already fetched"}
-                      </span>
+                      <span className="dok">{fetchedNote(k)}</span>
                     </>
                   )}
                 </span>
@@ -104,9 +120,17 @@ export default function RunReportDialog() {
             );
           })}
         </div>
-        {F._saved ? (
+        {many ? (
           <div className="dhint">
-            Records for this survey were saved on {fmtWhen(F._saved)} and are reused, so no new OTP is needed.{" "}
+            Each ticked check runs once for every survey that does not have it yet, so it asks for a captcha or an OTP
+            per survey. The TNGIS GI Viewer needs its login captcha only once.
+          </div>
+        ) : null}
+        {savedAt.length ? (
+          <div className="dhint">
+            {many
+              ? `Records of ${savedAt.length} of the ${plots.length} surveys were saved earlier and are reused, so no new OTP is needed for them. `
+              : `Records for this survey were saved on ${fmtWhen(savedAt[0])} and are reused, so no new OTP is needed. `}
             <button type="button" className="linkbtn" id="runForget" onClick={forget}>
               Forget them and fetch again
             </button>

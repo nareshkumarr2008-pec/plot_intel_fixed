@@ -22,7 +22,7 @@ export function perFrame(fn, raf = requestAnimationFrame, caf = cancelAnimationF
   return run;
 }
 
-/** the parcel under a click; a newer click cancels the older request so a slow answer cannot select the wrong plot */
+/** the parcel under a click (added to or taken out of the group while adding); a newer click cancels the older request so a slow answer cannot select the wrong plot */
 export function createPicker(getParcelAt = DS.getParcelAt) {
   let ctl = null;
   const pick = async (lng, lat) => {
@@ -32,8 +32,8 @@ export function createPicker(getParcelAt = DS.getParcelAt) {
     try {
       const p = await getParcelAt(lng, lat, { signal: mine.signal });
       if (mine.signal.aborted) return;
-      if (p) s().selectParcel(p, lng, lat);
-      else s().clearParcel();
+      if (p) (s().adding ? s().toggleInGroup : s().selectParcel)(p, lng, lat);
+      else if (!s().adding) s().clearParcel();
     } catch (err) {
       if (!mine.signal.aborted && !isAbort(err)) s().setStatus(`This plot could not be loaded: ${err.message}`);
     }

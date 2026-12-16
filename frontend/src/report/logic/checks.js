@@ -54,9 +54,12 @@ export function registerCheck(def) {
 }
 BUILTIN_CHECKS.forEach(registerCheck);
 
-/** Items of NOT_COVERED that no check of this report covers (a registered check that was not done covers nothing). */
+/**
+ * Items of NOT_COVERED that no check of this report covers (a registered check that was not done covers nothing).
+ * `base` is the registered id of a check the multi-survey report renamed per survey.
+ */
 export function notCovered(checks) {
-  const done = new Set(checks.filter((c) => c.status !== NOT_CHECKED).map((c) => c.id));
+  const done = new Set(checks.filter((c) => c.status !== NOT_CHECKED).map((c) => c.base || c.id));
   return NOT_COVERED.filter((n) => !done.has(n.coveredBy));
 }
 

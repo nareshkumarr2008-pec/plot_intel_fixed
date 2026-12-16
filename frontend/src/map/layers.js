@@ -1,6 +1,17 @@
 // MapLibre sources and layers. Every source is added once; the loaders only call setData on it.
 export const EMPTY = { type: "FeatureCollection", features: [] };
 
+/** the "selected" source: every survey of the group (the shown one drawn thicker), or the one selected plot */
+export const selectionData = (parcel, group = []) => {
+  const list = group.length ? group : parcel ? [parcel] : [];
+  return {
+    type: "FeatureCollection",
+    features: list
+      .filter((q) => q.geometry)
+      .map((q) => ({ type: "Feature", properties: { focus: q.id === parcel?.id }, geometry: q.geometry })),
+  };
+};
+
 export const SURVEY_MIN_ZOOM = 13;
 export const SURVEY_DETAIL_ZOOM = 14.5; // the server sends lighter outlines below this zoom
 export const SURVEY_LABEL_ZOOM = 15.5;
@@ -122,7 +133,7 @@ export function addBaseLayers(map) {
     id: "selected-line",
     type: "line",
     source: "selected",
-    paint: { "line-color": "#00e5ff", "line-width": 4 },
+    paint: { "line-color": "#00e5ff", "line-width": ["case", ["boolean", ["get", "focus"], false], 4, 2.5] },
   });
   map.addLayer({
     id: "survey-label",
