@@ -4,7 +4,7 @@ import re
 from services.tamil import fix_order
 
 from .patterns import AMOUNT_RE, CONSID_RE, DATE_RE, DOC_RE, NOT_A_ROW_RE, PREV_RE, SHORT_DOC_RE
-from .ec_marks import surveys_in
+from .ec_marks import extent_in, surveys_in
 from .words import ALL_WORDS
 
 
@@ -67,5 +67,6 @@ def read_with_rules(text: str) -> list[dict]:
             "executant": "", "claimant": "", "amount": amount.strip(","),
             "refers_to": [x for x in dict.fromkeys(refs) if x != doc],
             "surveys": surveys_in(block),
+            "extent": extent_in(block),
         })
     return entries

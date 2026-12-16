@@ -38,6 +38,7 @@ import { SoilCard } from "./page/cards/SoilCard.jsx";
 import { ShapeCard } from "./page/cards/ShapeCard.jsx";
 import { FmbCard } from "./page/cards/FmbCard.jsx";
 import { EcourtsCard } from "./page/cards/EcourtsCard.jsx";
+import { ApprovalsCard } from "./page/cards/ApprovalsCard.jsx";
 import { LocationCard, LOCATION_IDS, ZONE_IDS, ZONE_SUB } from "./page/cards/LocationCard.jsx";
 import { Sec } from "./page/SecContext.jsx";
 
@@ -90,6 +91,7 @@ function SurveyRecords({ m, i, n, share, checks }) {
       <Sec id="ecourts"><EcourtsCard f={f} c={C.ecourts} /></Sec>
       <Sec id="shape"><ShapeCard p={p} /></Sec>
       <Sec id="guideline"><GvCard p={p} f={f} c={C.guideline} /></Sec>
+      <Sec id="approvals"><ApprovalsCard p={p} c={C.approvals} /></Sec>
     </>
   );
 }

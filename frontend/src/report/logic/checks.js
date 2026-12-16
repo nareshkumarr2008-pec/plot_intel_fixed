@@ -23,6 +23,7 @@ const RECORDS = {
     name: "TNGIS map layers",
     at: (p, f, now) => ["reserve_forest", "sanctuary", "eco_zone", "haca", "sipcot"].map((k) => p[k]?.dataset_date).find(Boolean) || now.toISOString(),
   },
+  rera: { name: "TNRERA registers", at: (p, f, now) => p.approvals?.dataset_date || now.toISOString() },
   osm: {
     name: "OpenStreetMap zones",
     at: (p, f, now) => ["railway", "aerodrome", "quarry", "defence"].map((k) => p[k]?.dataset_date).find(Boolean) || now.toISOString(),
@@ -35,7 +36,7 @@ const NOT_COVERED = [
   { coveredBy: "lis_pendens", label: "Lis pendens: pending suits noted at the Sub-Registrar office" },
   { coveredBy: "cersai", label: "Bank charges registered with CERSAI" },
   { coveredBy: "deeds", label: "Contents of the title deeds (only the EC index was read)" },
-  { coveredBy: "approvals", label: "Layout and building approvals (DTCP, CMDA, local body)" },
+  { coveredBy: "approval_docs", label: "The layout and building approval documents themselves (DTCP, CMDA, local body)" },
   { coveredBy: "zoning", label: "Zoning and master-plan land use" },
   { coveredBy: "flood_zone", label: "Flood-prone areas" },
   { coveredBy: "railway", label: "Railway land and railway proximity" },

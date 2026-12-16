@@ -46,7 +46,7 @@ describe("report on several surveys", () => {
     expect($("h1").textContent).toBe("Surveys 148/1 and 148/2, Padappai.");
     expect($("#landReport").className).toBe("block");
     const rows = [...container.querySelectorAll("#blockSummary tr")].map((r) => r.textContent);
-    expect(rows[1]).toContain("S.No. 148/1Rajesh Kumar SPunjai10,764 sq ft");
+    expect(rows[1]).toContain("S.No. 148/1Rajesh Kumar SPunjai–10,764 sq ft");
     expect(rows[3]).toContain("21,528 sq ft");
     expect($("#blockSummary").textContent).toContain("2 different owners");
     expect($("#sv-0 h2").textContent).toBe("S.No. 148/1, records");

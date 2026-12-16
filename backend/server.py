@@ -40,6 +40,7 @@ import adjoining
 import plot_shape
 import fetcher_bridge
 import railway_db
+from approvals import Approvals
 import bus_db
 from environment import (BurialGrounds, FloodHazard, Groundwater, LocalBodies, MappedZones, Nearby, PowerLines, SoilType,
                          TasmacShops, TngisZones, merge_water,
@@ -129,6 +130,7 @@ TASMAC = TasmacShops(DATA)
 ZONES = MappedZones(DATA)
 TNGIS_ZONES = TngisZones(DATA)
 LOCAL_BODIES = LocalBodies(DATA)
+APPROVALS = Approvals()
 FLOOD = FloodHazard(DATA)
 SOIL = SoilType(DATA)
 print(f"Nearby places: {NEARBY.stats()}")
@@ -136,6 +138,7 @@ print(f"Water bodies: {WATER.stats()} · Groundwater: {GW.stats()} · Burial gro
 print(f"TASMAC shops: {TASMAC.stats()}")
 print(f"OSM zones: {ZONES.stats()} · Flood hazard: {FLOOD.stats()} · Soil: {SOIL.stats()}")
 print(f"TNGIS zones: {TNGIS_ZONES.stats()} · TNGIS water: {TNGIS_WATER.stats()} · Local bodies: {LOCAL_BODIES.stats()}")
+print(f"Approvals: {APPROVALS.stats()}")
 
 
 def area_m2(g) -> float:
@@ -217,6 +220,8 @@ def info(st: Store, i: int) -> dict:
         **{name: ZONES.check(g, name) for name in ZONE_CHECKS},
         **{name: TNGIS_ZONES.check(g, name) for name in TNGIS_ZONE_CHECKS},
         "local_body": LOCAL_BODIES.check(g),
+        "approvals": APPROVALS.check(NAMES["village"].get(r["lgd_village_code"]) or "", district, r["survey_number"],
+                                     r["sub_division"] or ""),
         "geometry": round_geom(g),
     }
 

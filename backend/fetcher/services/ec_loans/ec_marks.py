@@ -1,4 +1,4 @@
-"""ec_marks: survey numbers named in an EC entry, and Section 47-A remarks in the EC text.
+"""ec_marks: survey numbers and the extent named in an EC entry, and Section 47-A remarks in the EC text.
 
 Both read only what is written next to a clear label, so an EC laid out in another way gives nothing (the report
 then says "not checked") rather than a wrong flag."""
@@ -21,6 +21,19 @@ S47A_RE = re.compile(
     r"|(?<![\d/])47\s*-?\s*\(?a\)?\s+(?:of\s+)?(?:the\s+)?(?:indian\s+)?stamp)",
     re.I,
 )
+
+
+# "Extent: 0.24.00 Hect", "Extent : 2400 Sq.Ft.", "பரப்பு: 50 சென்ட்": a number with its unit after an extent label
+_UNIT = (r"(?:sq\.?\s*(?:ft|feet)|square\s*(?:feet|met(?:re|er)s?)|sq\.?\s*m(?:t|ts|etres?|eters?)?\b|cents?|acres?"
+         r"|hect(?:ares?)?|ares?\b|சதுர\s*அடி|சென்ட்|ஏக்கர்|ஹெக்டேர்)")
+EXTENT_RE = re.compile(r"(?:extent|பரப்பு|பரப்பளவு)\s*[:\-.]?\s*((?:\d{1,3}\s*[-.]\s*\d{1,2}\s*[.]\s*\d{1,2}|\d[\d,]*(?:\.\d+)?)"
+                       r"\s*" + _UNIT + r")", re.I)
+
+
+def extent_in(block: str) -> str:
+    """The extent written after an extent label in one EC entry, with its unit ("0.24.00 Hect", "2400 Sq.Ft"), or ""."""
+    m = EXTENT_RE.search(block)
+    return re.sub(r"\s+", " ", m.group(1)).strip() if m else ""
 
 
 def _norm(s: str) -> str:
