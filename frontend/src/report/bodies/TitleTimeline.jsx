@@ -1,4 +1,4 @@
-import { titleChain } from "../logic/titleChain.js";
+import { heldFor, ownerSince, titleChain } from "../logic/titleChain.js";
 import { s } from "./ui/s.js";
 
 // Ownership chain from the EC, oldest first, one timeline per survey. `o` is ownership(f).
@@ -7,6 +7,12 @@ export function TitleTimeline({ f, o }) {
   return titleChain(f, o).map(({ survey, events }) => (
     <div className="chain" key={survey}>
       <h4>Ownership chain from the EC{survey ? ` · survey ${survey}` : ""}</h4>
+      {events[0]?.executant ? (
+        <p className="tn">
+          Earliest owner on record: <b>{s(events[0].executant)}</b>
+          {events[0].date ? `, before ${s(events[0].date)}` : ""}
+        </p>
+      ) : null}
       <ol className="tl">
         {events.map((e, i) => (
           <li key={i} className={e.compared ? (match === false ? "cmp bad" : match ? "cmp ok" : "cmp") : ""}>
@@ -19,6 +25,11 @@ export function TitleTimeline({ f, o }) {
               <span>
                 {s(e.executant || "Name not read")} → {s(e.claimant || "Name not read")}
               </span>
+              {(() => {
+                const held = i < events.length - 1 ? heldFor(e, events[i + 1]) : ownerSince(e);
+                const bits = [e.extent ? `extent ${s(e.extent)}` : "", held].filter(Boolean);
+                return bits.length ? <small className="th">{bits.join(" · ")}</small> : null;
+              })()}
               {e.compared ? (
                 <span className="tn">
                   {match === false

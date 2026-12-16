@@ -98,6 +98,7 @@ export function EcBody({ p, ec, L }) {
                 <th>From</th>
                 <th>To</th>
                 <th>Consideration</th>
+                {docs.some((d) => d.extent) ? <th>Extent</th> : null}
               </tr>
               {docs.map((d, i) => (
                 <tr key={i}>
@@ -107,6 +108,7 @@ export function EcBody({ p, ec, L }) {
                   <td>{d.executant || "–"}</td>
                   <td>{d.claimant || "–"}</td>
                   <td>{d.amount ? "₹" + d.amount : "–"}</td>
+                  {docs.some((x) => x.extent) ? <td>{d.extent || "–"}</td> : null}
                 </tr>
               ))}
             </tbody>

@@ -6,7 +6,7 @@ from core.errors import FetchError
 
 from .patterns import DOC_RE
 
-_FIELDS = ("doc_no", "date", "nature", "executant", "claimant", "amount")
+_FIELDS = ("doc_no", "date", "nature", "executant", "claimant", "amount", "extent")
 
 
 def entries_from(items: list) -> list[dict]:
