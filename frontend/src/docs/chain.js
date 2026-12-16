@@ -44,15 +44,36 @@ export function stepDone(k, F, p) {
   return !!F[k];
 }
 
+const villageKey = (p) => [p.district, p.taluk, p.village].map((x) => String(x || "").trim().toLowerCase()).join("|");
+
 /**
  * The run for several surveys: each ticked step for every survey that still needs it, one step kind after another
- * (all ECs, then all TNGIS lookups, ...), as {k, id}. `factsOf(p)` gives a survey's facts.
+ * (all ECs, then all TNGIS lookups, ...), as {k, id}. The EC is one search per village (a joint EC, one captcha):
+ * {k: "ec", id, with: [ids of the other surveys searched with it]}. `factsOf(p)` gives a survey's facts.
  */
 export function groupSteps(group, picked, factsOf) {
   const order = [...new Set(group.flatMap(offeredSteps))];
-  return order.flatMap((k) =>
-    picked[k] ? group.filter((p) => offeredSteps(p).includes(k) && !stepDone(k, factsOf(p), p)).map((p) => ({ k, id: p.id })) : [],
-  );
+  return order.flatMap((k) => {
+    if (!picked[k]) return [];
+    const need = group.filter((p) => offeredSteps(p).includes(k) && !stepDone(k, factsOf(p), p));
+    if (k !== "ec") return need.map((p) => ({ k, id: p.id }));
+    const byVillage = new Map();
+    for (const p of need) byVillage.set(villageKey(p), [...(byVillage.get(villageKey(p)) || []), p]);
+    return [...byVillage.values()].map(([p, ...rest]) => (rest.length ? { k, id: p.id, with: rest.map((q) => q.id) } : { k, id: p.id }));
+  });
+}
+
+/**
+ * A joint EC that TNREGINET will not show (over 200 entries): replace the running step by one EC per survey and
+ * open the first of them.
+ */
+export function splitJointEc() {
+  const { chain, setChain } = useStore.getState();
+  const cur = chain?.steps[chain.i];
+  if (!cur?.with?.length) return;
+  const each = [cur.id, ...cur.with].map((id) => ({ k: "ec", id }));
+  setChain({ steps: [...chain.steps.slice(0, chain.i), ...each, ...chain.steps.slice(chain.i + 1)], i: chain.i - 1 });
+  advance();
 }
 
 /** "Land report · step 2 of 4" for the title of a dialog opened by the chain */
@@ -87,5 +108,6 @@ export function advance() {
   const props = { forReport: true };
   if (step === "gv") s.openDialog("guideline", props);
   else if (step === "patta" || step === "areg") s.openDialog("eservices", { ...props, kind: step });
+  else if (step === "ec" && next.with?.length) s.openDialog("ec", { ...props, joint: next.with });
   else s.openDialog(step, props);
 }

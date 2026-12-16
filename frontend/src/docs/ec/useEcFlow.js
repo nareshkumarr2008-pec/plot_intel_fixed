@@ -8,7 +8,7 @@ import { useEcFinish } from "./useEcFinish.js";
 import { useEcLocation } from "./useEcLocation.js";
 import { useEcSearch } from "./useEcSearch.js";
 
-export function useEcFlow({ p, forReport, parcel: parcelProp, facts: factsProp, onFacts }) {
+export function useEcFlow({ p, forReport, parcel: parcelProp, facts: factsProp, onFacts, others }) {
   const st = useDocStatus();
   const [mode, setMode] = useState(forReport ? "auto" : "ask");
   const { mounted, later } = useLifetime();
@@ -24,7 +24,7 @@ export function useEcFlow({ p, forReport, parcel: parcelProp, facts: factsProp, 
       searchRef.current?.resetSearch();
     },
   });
-  const search = useEcSearch({ p, st, mounted, later, target, putFacts, finishForReport, chosen: loc.chosen });
+  const search = useEcSearch({ p, st, mounted, later, target, putFacts, finishForReport, chosen: loc.chosen, others });
   searchRef.current = search;
 
   const runAuto = async () => {

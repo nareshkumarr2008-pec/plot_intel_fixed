@@ -653,3 +653,13 @@
     break-after: avoid;
   }
 }
+#landReport .ecjoint {
+  margin: 18px 0 8px;
+  padding: 10px 14px;
+  border-left: 4px solid var(--blue);
+  background: var(--surface);
+}
+#landReport .ecjoint a {
+  color: var(--blue-text);
+  font-weight: 600;
+}

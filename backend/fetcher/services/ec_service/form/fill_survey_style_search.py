@@ -9,7 +9,7 @@ from ..portal_selectors import (
 )
 from ..result.clamp import _clamp
 from ..result.read_availability_popup import _read_availability_popup
-from .add_parent_surveys import _add_parent_surveys
+from .add_parent_surveys import _add_other_surveys, _add_parent_surveys, _label
 from .ensure_dates import _ensure_dates
 from .pick_date import _pick_date
 from .select_field import _select_or_raise
@@ -74,9 +74,16 @@ def _fill_survey_style_search(page, payload: dict, include_plot_flat: bool) -> N
         start_date, end_date = _clamp(start_date, end_date, avail)
         payload["ec_start_date"], payload["ec_end_date"] = start_date.isoformat(), end_date.isoformat()
         _pick_dates(page, start_date, end_date)
-    if payload.get("include_parent_surveys", True):
+    with_parents = payload.get("include_parent_surveys", True)
+    rows = {_label(payload.get("survey_no", ""), payload.get("sub_division", "")).upper()}
+    if with_parents:
         payload["parent_surveys"] = _add_parent_surveys(page, payload.get("survey_no", ""),
-                                                        payload.get("sub_division", ""))
+                                                        payload.get("sub_division", ""), rows)
+    if payload.get("extra_surveys"):
+        # A joint EC: the other surveys of the block in this village, behind the same captcha.
+        added, parents = _add_other_surveys(page, payload["extra_surveys"], with_parents, rows)
+        payload["joint_surveys"] = added
+        payload["parent_surveys"] = payload.get("parent_surveys", []) + parents
     # The Add button has been seen to clear the end date.
     _ensure_dates(page, start_date, end_date)
 

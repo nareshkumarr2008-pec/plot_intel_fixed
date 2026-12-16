@@ -1,3 +1,4 @@
+import { jointEcFacts, rowLabel } from "./ecLogic.js";
 import { describe, expect, it } from "vitest";
 import {
   EC_YEARS_BACK,
@@ -215,5 +216,34 @@ describe("loan table", () => {
     const v = loanView({ verdict: "No loans", method: "rules" });
     expect(v).toMatchObject({ cls: "good", open: 0, method: "rules on this computer", note: "", unmatched: "", loans: [], all: [] });
     expect(loanView({ method: "" }).method).toBe("–");
+  });
+});
+
+describe("joint EC", () => {
+  const z = { label: "Z", value: "z" };
+  it("startBody lists the other surveys of the search", () => {
+    const b = startBody({ z, d: z, s: z, v: z, from: "a", to: "b", survey: "148", subdiv: "1", others: [{ survey: " 148 ", subdiv: "2" }] });
+    expect(b.extra_surveys).toEqual([{ survey_no: "148", sub_division: "2" }]);
+    expect(startBody({ z, d: z, s: z, v: z, from: "a", to: "b", survey: "148", subdiv: "1" }).extra_surveys).toBeUndefined();
+  });
+  it("every survey the portal searched gets the EC with its own survey number, all tagged with one joint_id", () => {
+    const ec = { survey: "148", subdiv: "1", sro: "X", download_url: "/d" };
+    const P2 = { id: 2 },
+      P3 = { id: 3 };
+    const J = jointEcFacts({
+      main: { ec },
+      others: [
+        { p: P2, survey: "148", subdiv: "2" },
+        { p: P3, survey: "146", subdiv: "2" },
+      ],
+      searched: ["148/2"],
+      sid: "S1",
+    });
+    expect(J.main).toMatchObject({ survey: "148", joint: ["148/1", "148/2"], joint_id: "S1" });
+    expect(J.others).toEqual([{ p: P2, ec: { ...ec, subdiv: "2", joint: ["148/1", "148/2"], joint_id: "S1" } }]);
+    expect(jointEcFacts({ main: { ec }, others: [{ p: P3, survey: "146", subdiv: "2" }], searched: [], sid: "S" })).toEqual({ main: ec, others: [] });
+  });
+  it("rowLabel matches the portal's row names", () => {
+    expect([rowLabel("148", "1A"), rowLabel(" 148 ", ""), rowLabel(148)]).toEqual(["148/1A", "148", "148"]);
   });
 });

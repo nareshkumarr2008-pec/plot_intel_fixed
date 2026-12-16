@@ -169,7 +169,11 @@ class H(BaseHTTPRequestHandler):
             if not all(body.get(k) for k in ("zone", "district", "sro", "village", "ec_start_date", "ec_end_date", "survey_no")):
                 return self.j({"detail": "zone, district, sro, village, dates and survey_no are required"}, 400)
             sid = str(uuid.uuid4()); SESS[sid] = {"kind": "ec", "req": body, "tries": 0}
-            return self.j({"session_id": sid, "captcha_image_base64": base64.b64encode(png()).decode()})
+            out = {"session_id": sid, "captcha_image_base64": base64.b64encode(png()).decode()}
+            if body.get("extra_surveys"):  # a joint EC: the other surveys of the block, same captcha
+                out["joint_surveys"] = [f"{o['survey_no']}/{o['sub_division']}" if o.get("sub_division") else o["survey_no"]
+                                        for o in body["extra_surveys"]]
+            return self.j(out)
         if p == "/api/ec/submit-captcha":
             s = SESS.get(body.get("session_id"))
             if not s: return self.j({"detail": "Session expired or not found. Please restart the search."}, 404)

@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from core import session_store
 from core.http import file_response, run_blocking, run_step, start_flow
@@ -29,6 +29,11 @@ async def document_sros():
     return ec_service.get_document_sros()
 
 
+class ExtraSurvey(BaseModel):
+    survey_no: str = ""
+    sub_division: str = ""
+
+
 class StartSearchRequest(BaseModel):
     search_mode: str = "survey"
     zone: str = ""
@@ -40,6 +45,8 @@ class StartSearchRequest(BaseModel):
     survey_no: str = ""
     sub_division: str = ""
     include_parent_surveys: bool = True    # also search 148/1 and 148 for 148/1A (same captcha)
+    # A joint EC: other surveys of the same village searched with this one (same captcha), at most 7.
+    extra_surveys: list[ExtraSurvey] = Field(default_factory=list, max_length=7)
     plot_no: str = ""
     flat_no: str = ""
     document_no: str = ""
