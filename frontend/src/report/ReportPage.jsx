@@ -33,6 +33,7 @@ import { SoilCard } from "./page/cards/SoilCard.jsx";
 import { ShapeCard } from "./page/cards/ShapeCard.jsx";
 import { FmbCard } from "./page/cards/FmbCard.jsx";
 import { EcourtsCard } from "./page/cards/EcourtsCard.jsx";
+import { ApprovalsCard } from "./page/cards/ApprovalsCard.jsx";
 import { LocationCard, ZONE_IDS, ZONE_SUB } from "./page/cards/LocationCard.jsx";
 import { Sec } from "./page/SecContext.jsx";
 import BlockReportPage from "./BlockReportPage.jsx";
@@ -97,6 +98,7 @@ function SurveyReportPage({ parcel: p, facts, now, ai = null, onPrint }) {
         <Sec id="nearby"><NearbyCard p={p} c={C.nearby} /></Sec>
         <Sec id="facilities"><FacilitiesCard p={p} f={f} c={C.facilities} /></Sec>
         <Sec id="guideline"><GvCard p={p} f={f} c={C.guideline} /></Sec>
+        <Sec id="approvals"><ApprovalsCard p={p} c={C.approvals} /></Sec>
         <NextSteps steps={txt.nextSteps} />
         <ScoreRules />
         <Disclaimer by={txt.by} />

@@ -130,7 +130,7 @@ describe("local body", () => {
       },
     });
     expect(JSON.stringify(L.ruleText(P, {}, L.score(P, {})))).toContain(
-      "(local body: Padappai Village Panchayat)",
+      "(planning authority: CMDA or DTCP; local body: Padappai Village Panchayat)",
     );
   });
 });
