@@ -48,38 +48,16 @@ export function tngisFacts(r, when = new Date().toISOString()) {
 }
 
 /**
- * The "have we been logged in to the GI Viewer?" check made once after the app loads.
- * Returns what happened: "off" (not configured / fetcher not running), "in", or "asked" / "out" (not logged in;
- * "asked" = we opened the login dialog, which happens once per browser session).
+ * The "are we logged in to the GI Viewer?" check made once after the app loads. It only sets the badge:
+ * the login captcha is asked when a Patta / FMB lookup or the land report needs it, never on load.
+ * Returns "off" (not configured / fetcher not running), "in" or "out".
  */
-export async function tngisOnLoad({ api, setTngis, openLogin, storage }) {
+export async function tngisOnLoad({ api, setTngis }) {
   try {
     const st = await api("/api/docs/tngis/status");
     if (!st.configured) return "off"; // no GI Viewer login in .env: stay quiet
     setTngis({ configured: true, loggedIn: !!st.logged_in });
-    if (st.logged_in) return "in";
-    let asked = false;
-    try {
-      asked = storage.getItem("pc_tngis_asked") === "1";
-    } catch {
-      /* off */
-    }
-    if (asked) return "out";
-    try {
-      storage.setItem("pc_tngis_asked", "1");
-    } catch {
-      /* off */
-    }
-    if (openLogin() === false) {
-      // another dialog is open (the person got there first): do not replace it; ask again on the next load
-      try {
-        storage.removeItem("pc_tngis_asked");
-      } catch {
-        /* off */
-      }
-      return "busy";
-    }
-    return "asked";
+    return st.logged_in ? "in" : "out";
   } catch {
     return "off"; // fetcher not running: nothing to show
   }
