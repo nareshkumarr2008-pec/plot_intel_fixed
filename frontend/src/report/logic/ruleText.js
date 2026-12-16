@@ -8,6 +8,7 @@ import { ownership } from "./ownership.js";
 import { restrictedLabels } from "./restrictedLabels.js";
 import { noticesLoaded } from "./checkDefs.js";
 import { NOT_CHECKED } from "./checkStatus.js";
+import { localBodyName } from "./offices.js";
 import { titleDocs } from "./ecMarks.js";
 
 const TOC_CHECKS = ["stamp_47a", "parent_only", "wet_land"];
@@ -219,7 +220,10 @@ export function ruleText(p, f, sc) {
     steps.push("Search eCourts for court cases naming the owners in the patta and the EC.");
   // checks whose finding is itself the point to confirm (EC remarks and entries, patta land type)
   for (const c of sc?.checks || []) if (TOC_CHECKS.includes(c.id) && c.severity) toc.push({ title: c.finding, detail: c.action, source: c.source });
-  steps.push("Confirm the land use and the layout or building approvals before paying an advance.");
+  const body = localBodyName(p);
+  steps.push(
+    `Confirm the land use and the layout or building approvals${body ? ` (local body: ${body})` : ""} before paying an advance.`,
+  );
   return {
     headline: sc.verdict.label,
     summary: s.join(" "),

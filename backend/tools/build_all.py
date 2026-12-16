@@ -5,11 +5,14 @@ For developers / servers (e.g. a fresh EC2 machine). The data is NOT in git; thi
   python tools/build_all.py                  # build whatever is missing, then run check_setup
   python tools/build_all.py --list           # what exists / what is missing, no changes
   python tools/build_all.py --dry-run        # show the commands that would run
-  python tools/build_all.py --only osm       # just one step (statewide | osm | groundwater | flood | soil | tasmac)
+  python tools/build_all.py --only osm       # just one step (statewide | osm | groundwater | flood | soil | tasmac | tngis)
   python tools/build_all.py --skip osm       # everything except these
   python tools/build_all.py --force          # rebuild even if the output is already there
   python tools/build_all.py --tasmac         # also build the TASMAC shop list (off by default: read the terms
                                              #   in docs/tasmac_findings.md first)
+  python tools/build_all.py --tngis          # also build the TNGIS forest, sanctuary, HACA, SIPCOT, water and
+                                             #   local body layers (off by default: TNGIS data needs TNeGA's
+                                             #   approval for commercial use)
   python tools/build_all.py --overpass       # OpenStreetMap layers from the public Overpass servers instead of the
                                              #   ~530 MB Geofabrik download (slower, can be rate-limited)
   python tools/build_all.py --low-memory     # OSM step keeps node positions on disk (for machines under 8 GB)
@@ -24,6 +27,7 @@ Steps (in order) and what they need:
                                                                         download it by hand and the build goes on
   soil         SoilGrids soil type and texture (ISRIC, CC BY 4.0)       about a minute, downloads ~10 MB
   tasmac       TASMAC shops (opt-in)                                    ~2 minutes
+  tngis        TNGIS zones, water bodies, local bodies (opt-in)         a few minutes, downloads ~250 MB
 
 NOT built here (kept in git because it is curated by hand): data/road_notifications.json
 (made one gazette at a time with tools/extract_gazette.py, needs an AI key).
@@ -51,7 +55,9 @@ STEPS = {
     "flood": ["flood/chennai_flood_hazard.geojson"],
     "soil": ["soil/soil_tn.npz"],
     "tasmac": ["tasmac_shops.json"],
+    "tngis": ["tngis_zones.geojson", "tngis_water.geojson", "tngis_local_bodies.geojson"],
 }
+OPT_IN = ("tasmac", "tngis")
 
 
 def missing(step):
@@ -122,7 +128,15 @@ def do_tasmac(a):
     run("tools/build_tasmac.py", *(["--refresh"] if a.force else []))
 
 
-DO = {"statewide": do_statewide, "osm": do_osm, "groundwater": do_groundwater, "flood": do_flood, "soil": do_soil, "tasmac": do_tasmac}
+def do_tngis(a):
+    sys.path.insert(0, HERE)
+    from build_tngis_layers import OUTPUTS
+    run("tools/download_tngis.py", *[layer[0] for layers in OUTPUTS.values() for layer in layers])
+    run("tools/build_tngis_layers.py")
+
+
+DO = {"statewide": do_statewide, "osm": do_osm, "groundwater": do_groundwater, "flood": do_flood, "soil": do_soil,
+      "tasmac": do_tasmac, "tngis": do_tngis}
 
 
 def main():
@@ -133,12 +147,13 @@ def main():
     ap.add_argument("--skip", nargs="+", choices=list(STEPS), default=[], help="leave these steps out")
     ap.add_argument("--force", action="store_true", help="rebuild even when the output already exists")
     ap.add_argument("--tasmac", action="store_true", help="also build the TASMAC shop list (opt-in)")
+    ap.add_argument("--tngis", action="store_true", help="also build the TNGIS layers (opt-in)")
     ap.add_argument("--overpass", action="store_true", help="OSM layers from Overpass instead of the Geofabrik file")
     ap.add_argument("--low-memory", action="store_true", help="OSM step: keep node positions on disk")
     ap.add_argument("--no-check", action="store_true", help="do not run check_setup.py at the end")
     a = ap.parse_args()
 
-    wanted = a.only or [s for s in STEPS if s != "tasmac" or a.tasmac]
+    wanted = a.only or [s for s in STEPS if s not in OPT_IN or getattr(a, s)]
     wanted = [s for s in wanted if s not in a.skip]
 
     print(f"data folder: {DATA}")

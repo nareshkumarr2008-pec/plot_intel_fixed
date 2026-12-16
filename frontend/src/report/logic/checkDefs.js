@@ -16,7 +16,7 @@ import { pattaSurveyMismatch } from "./surveyMismatch.js";
 import { landClasses } from "./landClass.js";
 import { sroOffice, tahsildarOffice, vaoOffice } from "./offices.js";
 import { ecourts } from "./ecourtsCheck.js";
-import { LOCATION_CHECKS } from "./locationChecks.js";
+import { LOCATION_CHECKS, TNGIS_ZONE_CHECKS } from "./locationChecks.js";
 import { parentOnlyEntries } from "./ecMarks.js";
 
 /** The rules printed next to a finding (checked against the published texts; see the PR that added them). */
@@ -690,6 +690,7 @@ export const BUILTIN_CHECKS = [
   burial,
   htLine,
   ...LOCATION_CHECKS,
+  ...TNGIS_ZONE_CHECKS,
   guideline,
   nuisance,
   tasmac,

@@ -33,7 +33,7 @@ import { SoilCard } from "./page/cards/SoilCard.jsx";
 import { ShapeCard } from "./page/cards/ShapeCard.jsx";
 import { FmbCard } from "./page/cards/FmbCard.jsx";
 import { EcourtsCard } from "./page/cards/EcourtsCard.jsx";
-import { LocationCard } from "./page/cards/LocationCard.jsx";
+import { LocationCard, ZONE_IDS, ZONE_SUB } from "./page/cards/LocationCard.jsx";
 import { Sec } from "./page/SecContext.jsx";
 import BlockReportPage from "./BlockReportPage.jsx";
 
@@ -87,6 +87,9 @@ function SurveyReportPage({ parcel: p, facts, now, ai = null, onPrint }) {
         <Sec id="burial"><BurialCard p={p} c={C.burial} /></Sec>
         <Sec id="power"><PowerCard p={p} c={C.ht_line} /></Sec>
         <Sec id="location"><LocationCard p={p} C={C} /></Sec>
+        <Sec id="zones">
+          <LocationCard p={p} C={C} ids={ZONE_IDS} title="Protected and regulated areas" sub={ZONE_SUB} />
+        </Sec>
         <Sec id="nuisance"><NuisanceCard p={p} c={C.nuisance} /></Sec>
         <Sec id="tasmac"><TasmacCard p={p} c={C.tasmac} /></Sec>
         <Sec id="groundwater"><GwCard p={p} c={C.groundwater} /></Sec>
