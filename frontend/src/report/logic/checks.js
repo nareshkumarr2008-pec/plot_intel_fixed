@@ -1,5 +1,6 @@
 // The check registry. Each check resolves once per report to
-//   { id, label, status, severity, finding, factFinding, badge, source, record, checkedAt, action, floor, key, deny, data }
+//   { id, label, status, severity, finding, factFinding, badge, source, record, checkedAt, action, rule, floor, key, deny, data }
+// (rule: the law or rule the finding is tested against, printed next to it).
 // and every section (score, hard stops, verdict, red flags, coverage, card badges, summary facts) reads only these.
 // registerCheck() takes the definition shape documented in checkDefs.js. A NOT_COVERED item whose `coveredBy` names
 // a check leaves the "Not covered by this report" list once that check has been done for the plot.
@@ -81,6 +82,7 @@ function resolveOne(def, p, f, now) {
     record: def.record || null,
     checkedAt: done && def.record ? asIso(RECORDS[def.record].at(p, f, now) || f._saved) : null,
     action: r.action || "",
+    rule: r.rule || "",
     floor: r.floor || null,
     key: !!def.key,
     deny: def.deny || null,

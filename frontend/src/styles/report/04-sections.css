@@ -663,3 +663,17 @@
   color: var(--blue-text);
   font-weight: 600;
 }
+#landReport .flag p.rule {
+  color: var(--muted);
+}
+#landReport .chklines {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
+#landReport .chkline {
+  padding: 10px 0;
+  border-bottom: 1px dashed var(--line);
+}
+#landReport .chkline .lbl {
+  margin-right: 6px;
+}

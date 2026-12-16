@@ -5,6 +5,7 @@ from core.errors import FetchError
 
 from .ai_config import PROVIDER_NAMES
 from .ai_order import first_reply
+from .ec_marks import section_47a
 from .find_loans import find_loans
 from .method_label import method_label
 from .pdf_text import pdf_text
@@ -47,6 +48,7 @@ def analyse(pdf_path: str) -> dict:
     if entries is None:
         entries = read_with_rules(text)
     out = find_loans(entries)
-    out.update(method=method, note=note, text_chars=len(text))
+    out.update(method=method, note=note, text_chars=len(text),
+               stamp_47a=section_47a(text, [e["doc_no"] for e in entries]))
     print(f"[ec-loans] {method}: {len(entries)} documents, {out['open_loans']} open loan(s)", flush=True)
     return out
