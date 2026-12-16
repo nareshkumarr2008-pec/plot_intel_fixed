@@ -1,7 +1,7 @@
 // The land report for several adjoining surveys (a "block"). Each survey keeps its own model (reportModel.js); the
 // block adds two checks of its own (owners, one block on the map) and reads everything else from the surveys:
 //   - record checks (EC, patta, owner, A-Register, Waqf, court cases, FMB, boundary, guideline value) stay per survey,
-//     renamed "… , S.No. 148/1";
+//     renamed "… , S.No. 148/1"; the EC checks of surveys searched in one joint EC appear once for all of them;
 //   - site checks (read from the map around the plot) are shown once, from the survey with the worst result;
 //   - each score part takes the survey with the most points, so one risky survey cannot hide behind the others;
 //   - hard stops and the verdict run on the combined checks, with the same rules as a one-survey report.
@@ -147,6 +147,51 @@ const forSurvey = (c, m, i) => ({
   survey: m.label,
 });
 
+/** checks read from the EC: one check for the surveys a joint EC covers (the same loans would count once per survey) */
+export const EC_CHECKS = ["encumbrance", "ec_coverage"];
+const EC_SOURCE = "Encumbrance certificate";
+
+/**
+ * For each survey, the joint EC it shares with other surveys of the report, or null: {lead (index of the survey whose
+ * EC check is shown), labels (the surveys it covers)}. Surveys share an EC when their facts carry the same joint_id.
+ */
+export function ecShares(members) {
+  const by = new Map();
+  members.forEach((m, i) => {
+    const id = m.f.ec?.joint_id;
+    if (id) by.set(id, [...(by.get(id) || []), i]);
+  });
+  return members.map((m) => {
+    const idx = by.get(m.f.ec?.joint_id);
+    return idx?.length > 1 ? { lead: idx[0], labels: idx.map((j) => members[j].label) } : null;
+  });
+}
+
+/** an EC check shown once for the surveys of a joint EC */
+const forShared = (c, share, i) => {
+  const who = `S.No. ${andList(share.labels)}`;
+  return {
+    ...c,
+    base: c.id,
+    id: `${c.id}@${i}`,
+    label: `${c.label}, ${who}`,
+    finding: `${who} (one EC): ${c.finding}`,
+    factFinding: `${who} (one EC): ${c.factFinding}`,
+    survey: share.labels.join(", "),
+    shared: share.labels,
+  };
+};
+
+/** a survey's record checks for the block: an EC check of a joint EC only once, at its lead survey */
+function recordChecks(m, i, share) {
+  return m.model.checks
+    .filter((c) => !SITE_CHECKS.includes(c.id))
+    .flatMap((c) => {
+      if (!share || !EC_CHECKS.includes(c.id)) return [forSurvey(c, m, i)];
+      return share.lead === i ? [forShared(c, share, i)] : [];
+    });
+}
+
 /** a site check from the survey with the worst result; `bySurvey` keeps every survey's result for the card */
 function siteCheck(id, members) {
   const list = members.map((m, i) => ({ c: m.model.C[id], i })).filter((x) => x.c);
@@ -199,7 +244,16 @@ function mergeSteps(members) {
   );
 }
 
-function blockRules(members, sc, own, area) {
+/** a survey's points to confirm: those from a joint EC once, at its lead survey, naming every survey it covers */
+function surveyToConfirm(m, i, share) {
+  const items = m.model.rules.to_confirm;
+  if (!share) return items.map((t) => ({ ...t, title: `S.No. ${m.label}: ${t.title}` }));
+  return items
+    .filter((t) => t.source !== EC_SOURCE || share.lead === i)
+    .map((t) => ({ ...t, title: `S.No. ${t.source === EC_SOURCE ? andList(share.labels) : m.label}: ${t.title}` }));
+}
+
+function blockRules(members, sc, own, area, shares) {
   const villages = [...new Set(members.map((m) => m.p.village).filter(Boolean))];
   const head = `This report covers ${members.length} surveys in ${andList(villages)} village${villages.length > 1 ? "s" : ""}: ${andList(members.map((m) => "S.No. " + m.label))}, about ${fmt(area.sqft)} sq ft (${area.acres.toFixed(2)} acre) in all as drawn on the TNGIS map.`;
   const flagged = own.filter((c) => c.severity);
@@ -208,7 +262,7 @@ function blockRules(members, sc, own, area) {
     summary: [head, ...own.map((c) => c.finding + "."), ...members.map((m) => m.model.rules.summary)].join(" "),
     to_confirm: [
       ...flagged.map((c) => ({ title: c.finding, detail: c.action, source: c.source })),
-      ...members.flatMap((m) => m.model.rules.to_confirm.map((t) => ({ ...t, title: `S.No. ${m.label}: ${t.title}` }))),
+      ...members.flatMap((m, i) => surveyToConfirm(m, i, shares[i])),
     ],
     next_steps: [...flagged.map((c) => c.action), ...mergeSteps(members)],
     written_by: "",
@@ -230,7 +284,8 @@ export function blockModel(group, now) {
   });
   const own = [ownersCheck(members), layoutCheck(members, now)];
   const site = Object.fromEntries(SITE_CHECKS.map((id) => [id, siteCheck(id, members)]).filter(([, c]) => c));
-  const records = members.flatMap((m, i) => m.model.checks.filter((c) => !SITE_CHECKS.includes(c.id)).map((c) => forSurvey(c, m, i)));
+  const shares = ecShares(members);
+  const records = members.flatMap((m, i) => recordChecks(m, i, shares[i]));
   const checks = [...own, ...records, ...Object.values(site)];
   const sc = blockScore(members, checks);
   const area = areaUnits({ area_sqm: members.reduce((a, m) => a + (m.p.area_sqm || 0), 0) });
@@ -240,11 +295,12 @@ export function blockModel(group, now) {
     members,
     own,
     site,
+    shares,
     area,
     checks,
     sc,
     lists: checklists(checks),
-    rules: blockRules(members, sc, own, area),
+    rules: blockRules(members, sc, own, area, shares),
     fresh: freshness(checks),
     rid: reportId(members[0].p, now),
   };
@@ -274,7 +330,12 @@ export function blockSummaryRequest(model) {
       },
       surveys: members.map((m) => {
         const all = factsForAI(m.p, m.f, m.model.sc);
-        return { survey: m.label, ...Object.fromEntries(SURVEY_FACTS.map((k) => [k, all[k]])) };
+        const joint = m.f.ec?.joint;
+        return {
+          survey: m.label,
+          ...Object.fromEntries(SURVEY_FACTS.map((k) => [k, all[k]])),
+          ...(joint?.length > 1 ? { ec_is_one_joint_ec_for_surveys: joint } : {}),
+        };
       }),
       not_checked_by_this_tool: [
         ...sc.checks.filter((c) => c.status === NOT_CHECKED).map((c) => c.label),

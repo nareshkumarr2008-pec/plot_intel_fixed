@@ -10,8 +10,9 @@ import EcAlts from "./EcAlts.jsx";
 import EcPeriodRow from "./EcPeriodRow.jsx";
 import CaptchaBox from "./CaptchaBox.jsx";
 import EcResult from "./EcResult.jsx";
+import { surveyLabel } from "../../report/logic/plot.js";
 
-export default function EcBody({ p, forReport, parcel: parcelProp, facts, onFacts }) {
+export default function EcBody({ p, forReport, parcel: parcelProp, facts, onFacts, others = [] }) {
   const chain = useStore((s) => s.chain);
   const { mode, chooseAuto, chooseManual, st, loc, search, skip, goUpload } = useEcFlow({
     p,
@@ -19,10 +20,17 @@ export default function EcBody({ p, forReport, parcel: parcelProp, facts, onFact
     parcel: parcelProp,
     facts,
     onFacts,
+    others,
   });
   return (
     <Modal title="Encumbrance Certificate (EC)" busy={st.isBusy}>
       <ParcelLine p={p} />
+      {others.length ? (
+        <div className="dhint" id="eJoint">
+          One EC for {others.length + 1} surveys: S.No. {surveyLabel(p)} and {others.map((q) => "S.No. " + surveyLabel(q)).join(", ")} are
+          searched together with one captcha, and each gets the EC and its loan check.
+        </div>
+      ) : null}
       <div className="ecmode" role="group" aria-label="Selection mode">
         <span className="ecmode-lbl">
           {mode === "ask" ? "Choose how to select office & village:" : "Selection mode:"}
@@ -56,7 +64,7 @@ export default function EcBody({ p, forReport, parcel: parcelProp, facts, onFact
         onSro={loc.onSro}
         onVillage={loc.onVillage}
       />
-      {forReport && <EcRunBanner chain={chain} parcelProp={parcelProp} onSkip={skip} />}
+      {forReport && <EcRunBanner chain={chain} parcelProp={parcelProp} onSkip={skip} joint={others.length > 0} />}
       <EcHint hint={loc.hint} mode={mode} />
       <EcAlts
         alts={loc.alts}

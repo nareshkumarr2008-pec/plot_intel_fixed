@@ -1,7 +1,7 @@
 // The land report for several surveys, rendered by ReportPage when the report has a group. One blockModel() call
 // feeds every section: the block summary and red flags first, then each survey's records, then the site checks once.
 import { useMemo } from "react";
-import { blockModel } from "./logic/blockModel.js";
+import { blockModel, andList } from "./logic/blockModel.js";
 import { reportText } from "./logic/reportText.js";
 import { ReportBar } from "./page/ReportBar.jsx";
 import { Hero } from "./page/Hero.jsx";
@@ -42,8 +42,26 @@ import { Sec } from "./page/SecContext.jsx";
 
 const LOCATION = ["flood_zone", "railway", "aerodrome", "quarry", "defence"];
 
+/** the EC card of a survey: its own EC, the joint EC at its lead survey, or a pointer to that survey */
+function SurveyEc({ m, i, share, checks }) {
+  if (!share) return <EcCard p={m.p} f={m.f} c={m.model.C.encumbrance} />;
+  if (share.lead !== i)
+    return (
+      <div className="ecjoint">
+        The EC of S.No. {m.label} was searched together with S.No. {andList(share.labels.filter((l) => l !== m.label))}{" "}
+        in one EC; see <a href={`#sv-${share.lead}`}>S.No. {share.labels[0]}</a>.
+      </div>
+    );
+  return (
+    <>
+      <div className="ecjoint">One EC covers S.No. {andList(share.labels)}.</div>
+      <EcCard p={m.p} f={m.f} c={checks.find((c) => c.id === `encumbrance@${i}`)} />
+    </>
+  );
+}
+
 /** one survey's records, under its own heading (each <Sec id> matches an entry of SECTIONS in sections.js) */
-function SurveyRecords({ m, i, n }) {
+function SurveyRecords({ m, i, n, share, checks }) {
   const { p, f } = m;
   const C = m.model.C;
   return (
@@ -61,7 +79,7 @@ function SurveyRecords({ m, i, n }) {
       <Sec id="patta"><PattaCard p={p} f={f} c={C.patta} /></Sec>
       <Sec id="areg"><AregCard f={f} C={C} /></Sec>
       <Sec id="fmb"><FmbCard f={f} c={C.fmb} /></Sec>
-      <Sec id="ec"><EcCard p={p} f={f} c={C.encumbrance} /></Sec>
+      <Sec id="ec"><SurveyEc m={m} i={i} share={share} checks={checks} /></Sec>
       <Sec id="waqf"><WaqfCard f={f} c={C.waqf} /></Sec>
       <Sec id="ecourts"><EcourtsCard f={f} c={C.ecourts} /></Sec>
       <Sec id="shape"><ShapeCard p={p} /></Sec>
@@ -110,7 +128,7 @@ export default function BlockReportPage({ group, now, ai = null, onPrint }) {
         />
         <Coverage checks={checks} notCovered={lists.notCovered} />
         {members.map((m, i) => (
-          <SurveyRecords key={m.p.id ?? i} m={m} i={i} n={members.length} />
+          <SurveyRecords key={m.p.id ?? i} m={m} i={i} n={members.length} share={model.shares[i]} checks={checks} />
         ))}
         <div className="bhead" id="svSite">
           <div className="eyebrow">All {members.length} surveys</div>

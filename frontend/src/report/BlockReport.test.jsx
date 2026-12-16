@@ -60,6 +60,22 @@ describe("report on several surveys", () => {
     expect([...container.querySelectorAll("#rSteps li")].length).toBeGreaterThan(0);
   });
 
+  it("a joint EC is shown once, and the other survey points to it", () => {
+    const ec = (sub) => ({ survey: "148", subdiv: sub, from: "2000-01-01", to: "2026-10-31", sro: "Padappai", nil: true, joint: ["148/1", "148/2"], joint_id: "S1" });
+    const loans = { open_loans: 0, loans: [], entries: [], verdict: "No documents", method: "nil EC" };
+    const g = group();
+    g[0].facts = { ...g[0].facts, ec: ec("1"), loans };
+    g[1].facts = { ...g[1].facts, ec: ec("2"), loans };
+    const { container } = render(<ReportPage group={g} now={NOW} />);
+    expect(container.querySelectorAll('[data-sec="ec"]')).toHaveLength(1);
+    const notes = [...container.querySelectorAll(".ecjoint")].map((n) => n.textContent);
+    expect(notes).toEqual([
+      "One EC covers S.No. 148/1 and 148/2.",
+      "The EC of S.No. 148/2 was searched together with S.No. 148/1 in one EC; see S.No. 148/1.",
+    ]);
+    expect(container.querySelector('.ecjoint a[href="#sv-0"]')).toBeTruthy();
+  });
+
   it("a one-survey report has no block parts", () => {
     const { container } = render(<ReportPage parcel={P(1, 80)} facts={{}} now={NOW} />);
     expect(container.querySelector("#blockSummary")).toBeNull();

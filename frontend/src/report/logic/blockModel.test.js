@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { blockModel, blockTitle, blockSummaryRequest, sameOwner, andList } from "./blockModel.js";
+import { blockModel, blockTitle, blockSummaryRequest, sameOwner, andList, ecShares } from "./blockModel.js";
 import { touches, blockLayout } from "./blockLayout.js";
 import { ADVERSE, CONFIRM, CLEAR, NOT_CHECKED } from "./checkStatus.js";
 import { VERDICTS } from "./verdict.js";
@@ -168,6 +168,37 @@ describe("blockModel", () => {
   it("keeps the last result for the same group and time", () => {
     const g = [{ parcel: A(), facts: {} }, { parcel: B(), facts: {} }];
     expect(blockModel(g, NOW)).toBe(blockModel(g, NOW));
+  });
+});
+
+describe("joint EC in the block", () => {
+  const joint = (survey, sub) => ({ ...ec(survey), subdiv: sub, joint: ["148/1", "148/2"], joint_id: "S1" });
+  const g = () => [
+    { parcel: A(), facts: { ec: { ...joint("148", "1") }, loans: loansOpen } },
+    { parcel: B(), facts: { ec: { ...joint("148", "2") }, loans: loansOpen } },
+    { parcel: far(), facts: { ec: ec("148/3"), loans: loansNil } },
+  ];
+
+  it("the EC checks of a joint EC appear once, naming every survey it covers", () => {
+    const m = blockModel(g(), NOW);
+    expect(m.shares.map((x) => x && x.lead)).toEqual([0, 0, null]);
+    const enc = m.checks.filter((c) => c.base === "encumbrance");
+    expect(enc.map((c) => c.id)).toEqual(["encumbrance@0", "encumbrance@2"]);
+    expect(enc[0]).toMatchObject({ label: "Loans and charges (EC), S.No. 148/1 and 148/2", shared: ["148/1", "148/2"], status: ADVERSE });
+    expect(enc[0].finding).toMatch(/^S\.No\. 148\/1 and 148\/2 \(one EC\): /);
+    expect(m.checks.filter((c) => c.base === "ec_coverage")).toHaveLength(2);
+    expect(m.checks.filter((c) => c.base === "patta")).toHaveLength(3);
+  });
+
+  it("an open loan of the joint EC is one point to confirm, not one per survey", () => {
+    const m = blockModel(g(), NOW);
+    const loans = m.rules.to_confirm.filter((t) => /^S\.No\. [^:]+: Loan /.test(t.title));
+    expect(loans.map((t) => t.title.split(":")[0])).toEqual(["S.No. 148/1 and 148/2", "S.No. 148/1 and 148/2"]);
+    expect(blockSummaryRequest(m).facts.surveys[1].ec_is_one_joint_ec_for_surveys).toEqual(["148/1", "148/2"]);
+  });
+
+  it("surveys with their own ECs share nothing", () => {
+    expect(ecShares([{ f: { ec: { joint_id: "a" } } }, { f: { ec: {} } }, { f: {} }])).toEqual([null, null, null]);
   });
 });
 

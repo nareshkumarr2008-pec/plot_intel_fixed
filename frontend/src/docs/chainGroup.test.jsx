@@ -3,20 +3,27 @@ import { render, fireEvent, cleanup } from "@testing-library/react";
 
 vi.mock("../report/openReport.js", () => ({ openReport: vi.fn() }));
 const { useStore } = await import("../store/useStore.js");
-const { groupSteps, stepDone, offeredSteps, startChain, advance } = await import("./chain.js");
+const { groupSteps, stepDone, offeredSteps, startChain, advance, splitJointEc } = await import("./chain.js");
 const { default: RunReportDialog } = await import("./RunReportDialog.jsx");
 const { openReport } = await import("../report/openReport.js");
 
 const P = (id, district = "Kancheepuram") => ({ id, survey_no: "148", subdiv: String(id), village: "Padappai", taluk: "Kundrathur", district, centroid: [12.9, 80] });
 
 describe("groupSteps", () => {
-  it("runs each ticked step for every survey that lacks it, one step kind after another", () => {
+  it("runs each ticked step for every survey that lacks it, one step kind after another; one EC per village", () => {
     const facts = { 2: { tngis: {} } };
     const steps = groupSteps([P(1), P(2)], { ec: true, tngis: true, waqf: false }, (p) => facts[p.id] || {});
     expect(steps).toEqual([
-      { k: "ec", id: 1 },
-      { k: "ec", id: 2 },
+      { k: "ec", id: 1, with: [2] },
       { k: "tngis", id: 1 },
+    ]);
+  });
+  it("surveys of another village get their own EC; a survey with its EC is left out", () => {
+    const kovur = { ...P(3), village: "Kovur" };
+    const facts = { 4: { ec: { survey: "148" }, loans: {} } };
+    expect(groupSteps([P(1), kovur, P(2), P(4)], { ec: true }, (p) => facts[p.id] || {})).toEqual([
+      { k: "ec", id: 1, with: [2] },
+      { k: "ec", id: 3 },
     ]);
   });
   it("town plots get the TSLR, village plots the patta", () => {
@@ -64,9 +71,15 @@ describe("a run over a group", () => {
     fireEvent.click(document.querySelector("#runGo"));
     const steps = useStore.getState().chain.steps;
     expect(steps.filter((s) => s.k === "waqf")).toEqual([{ k: "waqf", id: 2 }]);
-    expect(steps.filter((s) => s.k === "ec")).toEqual([
-      { k: "ec", id: 1 },
-      { k: "ec", id: 2 },
-    ]);
+    expect(steps.filter((s) => s.k === "ec")).toEqual([{ k: "ec", id: 1, with: [2] }]);
+  });
+
+  it("a joint EC step opens the EC dialog with the other surveys; too many entries splits it into one EC each", () => {
+    startChain([{ k: "ec", id: 1, with: [2] }, { k: "waqf", id: 1 }]);
+    expect(useStore.getState().dialog).toMatchObject({ kind: "ec", props: { forReport: true, joint: [2] } });
+    splitJointEc();
+    expect(useStore.getState().chain.steps).toEqual([{ k: "ec", id: 1 }, { k: "ec", id: 2 }, { k: "waqf", id: 1 }]);
+    expect(useStore.getState().dialog.props.joint).toBeUndefined();
+    expect(useStore.getState().parcel.id).toBe(1);
   });
 });

@@ -243,7 +243,7 @@ export function resolveCodes(H, m) {
 }
 
 /** the request body of /api/docs/ec/start-search */
-export function startBody({ z, d, s: sro, v, from, to, survey, subdiv, includeParents }) {
+export function startBody({ z, d, s: sro, v, from, to, survey, subdiv, includeParents, others = [] }) {
   const body = {
     search_mode: "survey",
     zone: z.label,
@@ -260,7 +260,33 @@ export function startBody({ z, d, s: sro, v, from, to, survey, subdiv, includePa
     sub_division: s(subdiv).trim(),
   };
   if (includeParents === false) body.include_parent_surveys = false;
+  if (others.length) body.extra_surveys = others.map((o) => ({ survey_no: s(o.survey).trim(), sub_division: s(o.subdiv).trim() }));
   return body;
+}
+
+/** "148/1" from a survey number and sub-division, as TNREGINET's search rows name it */
+export const rowLabel = (survey, subdiv) => {
+  const sv = s(survey).trim(),
+    sd = s(subdiv).trim();
+  return sd ? `${sv}/${sd}` : sv;
+};
+
+/**
+ * A joint EC (one search for several surveys of the block): the facts.ec of each survey the portal searched.
+ * `main` is this dialog's survey and its fact; `others` are [{p, survey, subdiv}]; `searched` the labels the portal
+ * added (joint_surveys). Every fact names all the surveys of the search and one joint_id, so the report shows the
+ * EC once for them.
+ */
+export function jointEcFacts({ main, others, searched, sid }) {
+  const hit = new Set(searched.map((x) => s(x).toUpperCase()));
+  const used = others.filter((o) => hit.has(rowLabel(o.survey, o.subdiv).toUpperCase()));
+  const joint = [rowLabel(main.ec.survey, main.ec.subdiv), ...used.map((o) => rowLabel(o.survey, o.subdiv))];
+  if (joint.length < 2) return { main: main.ec, others: [] };
+  const tag = { joint, joint_id: sid };
+  return {
+    main: { ...main.ec, ...tag },
+    others: used.map((o) => ({ p: o.p, ec: { ...main.ec, survey: s(o.survey).trim(), subdiv: s(o.subdiv).trim(), ...tag } })),
+  };
 }
 
 /** facts.ec of a finished search */

@@ -123,7 +123,8 @@ export default function RunReportDialog() {
         {many ? (
           <div className="dhint">
             Each ticked check runs once for every survey that does not have it yet, so it asks for a captcha or an OTP
-            per survey. The TNGIS GI Viewer needs its login captcha only once.
+            per survey. The EC is one search per village (one captcha for all its surveys), and the TNGIS GI Viewer
+            needs its login captcha only once.
           </div>
         ) : null}
         {savedAt.length ? (
