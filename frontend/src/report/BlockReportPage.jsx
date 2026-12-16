@@ -17,6 +17,7 @@ import { Disclaimer } from "./page/Disclaimer.jsx";
 import { BlockSummary } from "./page/BlockSummary.jsx";
 import { BySurvey } from "./page/BySurvey.jsx";
 import { CardFoot } from "./page/CardFoot.jsx";
+import { CheckLines } from "./page/CheckLines.jsx";
 import { PropertyCard } from "./page/cards/PropertyCard.jsx";
 import { EcCard } from "./page/cards/EcCard.jsx";
 import { RoadCard } from "./page/cards/RoadCard.jsx";
@@ -37,25 +38,30 @@ import { SoilCard } from "./page/cards/SoilCard.jsx";
 import { ShapeCard } from "./page/cards/ShapeCard.jsx";
 import { FmbCard } from "./page/cards/FmbCard.jsx";
 import { EcourtsCard } from "./page/cards/EcourtsCard.jsx";
-import { LocationCard } from "./page/cards/LocationCard.jsx";
+import { LocationCard, LOCATION_IDS, ZONE_IDS, ZONE_SUB } from "./page/cards/LocationCard.jsx";
 import { Sec } from "./page/SecContext.jsx";
 
-const LOCATION = ["flood_zone", "railway", "aerodrome", "quarry", "defence"];
+const plotsFor = (ids, from) => Object.fromEntries(ids.map((id) => [id, from(id).p]));
 
 /** the EC card of a survey: its own EC, the joint EC at its lead survey, or a pointer to that survey */
 function SurveyEc({ m, i, share, checks }) {
-  if (!share) return <EcCard p={m.p} f={m.f} c={m.model.C.encumbrance} />;
+  const at = (id) => checks.find((c) => c.id === `${id}@${i}`);
+  const more = [at("stamp_47a"), at("parent_only")];
+  if (!share) return <EcCard p={m.p} f={m.f} c={at("encumbrance")} more={more} />;
   if (share.lead !== i)
     return (
-      <div className="ecjoint">
-        The EC of S.No. {m.label} was searched together with S.No. {andList(share.labels.filter((l) => l !== m.label))}{" "}
-        in one EC; see <a href={`#sv-${share.lead}`}>S.No. {share.labels[0]}</a>.
-      </div>
+      <>
+        <div className="ecjoint">
+          The EC of S.No. {m.label} was searched together with S.No. {andList(share.labels.filter((l) => l !== m.label))}{" "}
+          in one EC; see <a href={`#sv-${share.lead}`}>S.No. {share.labels[0]}</a>.
+        </div>
+        <CheckLines checks={[at("parent_only")]} />
+      </>
     );
   return (
     <>
       <div className="ecjoint">One EC covers S.No. {andList(share.labels)}.</div>
-      <EcCard p={m.p} f={m.f} c={checks.find((c) => c.id === `encumbrance@${i}`)} />
+      <EcCard p={m.p} f={m.f} c={at("encumbrance")} more={more} />
     </>
   );
 }
@@ -76,7 +82,7 @@ function SurveyRecords({ m, i, n, share, checks }) {
       </div>
       <Sec id="property"><PropertyCard p={p} f={f} onMap={!!p.geometry} c={C.boundary} /></Sec>
       <Sec id="owner"><OwnershipCard f={f} c={C.owner_match} /></Sec>
-      <Sec id="patta"><PattaCard p={p} f={f} c={C.patta} /></Sec>
+      <Sec id="patta"><PattaCard p={p} f={f} c={C.patta} more={[C.wet_land]} /></Sec>
       <Sec id="areg"><AregCard f={f} C={C} /></Sec>
       <Sec id="fmb"><FmbCard f={f} c={C.fmb} /></Sec>
       <Sec id="ec"><SurveyEc m={m} i={i} share={share} checks={checks} /></Sec>
@@ -142,7 +148,10 @@ export default function BlockReportPage({ group, now, ai = null, onPrint }) {
         <Site sec="burial" c={S.burial}><BurialCard p={from("burial").p} c={S.burial} /></Site>
         <Site sec="power" c={S.ht_line}><PowerCard p={from("ht_line").p} c={S.ht_line} /></Site>
         <Sec id="location">
-          <LocationCard p={p0} C={S} P={Object.fromEntries(LOCATION.map((id) => [id, from(id).p]))} />
+          <LocationCard p={p0} C={S} P={plotsFor(LOCATION_IDS, from)} />
+        </Sec>
+        <Sec id="zones">
+          <LocationCard p={p0} C={S} P={plotsFor(ZONE_IDS, from)} ids={ZONE_IDS} title="Protected and regulated areas" sub={ZONE_SUB} />
         </Sec>
         <Site sec="nuisance" c={S.nuisance}><NuisanceCard p={from("nuisance").p} c={S.nuisance} /></Site>
         <Site sec="tasmac" c={S.tasmac}><TasmacCard p={from("tasmac").p} c={S.tasmac} /></Site>

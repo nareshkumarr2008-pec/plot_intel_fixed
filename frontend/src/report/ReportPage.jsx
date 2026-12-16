@@ -33,7 +33,7 @@ import { SoilCard } from "./page/cards/SoilCard.jsx";
 import { ShapeCard } from "./page/cards/ShapeCard.jsx";
 import { FmbCard } from "./page/cards/FmbCard.jsx";
 import { EcourtsCard } from "./page/cards/EcourtsCard.jsx";
-import { LocationCard } from "./page/cards/LocationCard.jsx";
+import { LocationCard, ZONE_IDS, ZONE_SUB } from "./page/cards/LocationCard.jsx";
 import { Sec } from "./page/SecContext.jsx";
 import BlockReportPage from "./BlockReportPage.jsx";
 
@@ -75,10 +75,10 @@ function SurveyReportPage({ parcel: p, facts, now, ai = null, onPrint }) {
         {/* each <Sec id> must match an entry of SECTIONS (sections.js), for "Download separately" */}
         <Sec id="property"><PropertyCard p={p} f={f} onMap={onMap} c={C.boundary} /></Sec>
         <Sec id="owner"><OwnershipCard f={f} c={C.owner_match} /></Sec>
-        <Sec id="patta"><PattaCard p={p} f={f} c={C.patta} /></Sec>
+        <Sec id="patta"><PattaCard p={p} f={f} c={C.patta} more={[C.wet_land]} /></Sec>
         <Sec id="areg"><AregCard f={f} C={C} /></Sec>
         <Sec id="fmb"><FmbCard f={f} c={C.fmb} /></Sec>
-        <Sec id="ec"><EcCard p={p} f={f} c={C.encumbrance} /></Sec>
+        <Sec id="ec"><EcCard p={p} f={f} c={C.encumbrance} more={[C.stamp_47a, C.parent_only]} /></Sec>
         <Sec id="waqf"><WaqfCard f={f} c={C.waqf} /></Sec>
         <Sec id="ecourts"><EcourtsCard f={f} c={C.ecourts} /></Sec>
         <Sec id="shape"><ShapeCard p={p} /></Sec>
@@ -87,6 +87,9 @@ function SurveyReportPage({ parcel: p, facts, now, ai = null, onPrint }) {
         <Sec id="burial"><BurialCard p={p} c={C.burial} /></Sec>
         <Sec id="power"><PowerCard p={p} c={C.ht_line} /></Sec>
         <Sec id="location"><LocationCard p={p} C={C} /></Sec>
+        <Sec id="zones">
+          <LocationCard p={p} C={C} ids={ZONE_IDS} title="Protected and regulated areas" sub={ZONE_SUB} />
+        </Sec>
         <Sec id="nuisance"><NuisanceCard p={p} c={C.nuisance} /></Sec>
         <Sec id="tasmac"><TasmacCard p={p} c={C.tasmac} /></Sec>
         <Sec id="groundwater"><GwCard p={p} c={C.groundwater} /></Sec>

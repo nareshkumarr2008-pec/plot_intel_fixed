@@ -159,6 +159,8 @@ exports[`legacy vs current: data parity on fixtures > EC closed loans only > rul
   "ruleText": {
     "headline": "Not conclusive",
     "next_steps": [
+      "Collect from the seller the original title deeds the EC lists: 1/1 (gift).",
+      "Just before registration, get a fresh EC up to the month of registration, to catch anything registered after 1 Jan 2010.",
       "Read the patta and confirm the seller is the patta holder for this survey.",
       "Check the A-Register to confirm the land is not temple, water-body or poramboke land.",
       "Check the Tamil Nadu Waqf Board lands list for this survey.",
@@ -185,6 +187,7 @@ exports[`legacy vs current: data parity on fixtures > EC with only unmatched clo
   "ruleText": {
     "headline": "Not conclusive",
     "next_steps": [
+      "Just before registration, get a fresh EC up to the month of registration, to catch anything registered after 30 Jun 2024.",
       "Read the patta and confirm the seller is the patta holder for this survey.",
       "Check the A-Register to confirm the land is not temple, water-body or poramboke land.",
       "Check the Tamil Nadu Waqf Board lands list for this survey.",
@@ -212,6 +215,8 @@ exports[`legacy vs current: data parity on fixtures > EC with open loans, patta 
     "headline": "Resolve before paying an advance",
     "next_steps": [
       "Ask the seller for the loan closure letter and the registered receipt or release for each open loan.",
+      "Collect from the seller the original title deeds the EC lists: 100/1999 (sale).",
+      "Just before registration, get a fresh EC up to the month of registration, to catch anything registered after 30 Jun 2024.",
       "Check the A-Register to confirm the land is not temple, water-body or poramboke land.",
       "Check the Tamil Nadu Waqf Board lands list for this survey.",
       "Search eCourts for court cases naming the owners in the patta and the EC.",
@@ -248,6 +253,8 @@ exports[`legacy vs current: data parity on fixtures > EC with open loans, patta 
     "headline": "Resolve before paying an advance",
     "next_steps": [
       "Ask the seller for the loan closure letter and the registered receipt or release for each open loan.",
+      "Collect from the seller the original title deeds the EC lists: 100/1999 (sale).",
+      "Just before registration, get a fresh EC up to the month of registration, to catch anything registered after 30 Jun 2024.",
       "Ask the seller for the patta transfer order, or apply for mutation before registration.",
       "Check the A-Register to confirm the land is not temple, water-body or poramboke land.",
       "Check the Tamil Nadu Waqf Board lands list for this survey.",
@@ -290,6 +297,7 @@ exports[`legacy vs current: data parity on fixtures > EC without loan check > ru
   "ruleText": {
     "headline": "Not conclusive",
     "next_steps": [
+      "Just before registration, get a fresh EC up to the month of registration, to catch anything registered after 30 Jun 2024.",
       "Read the patta and confirm the seller is the patta holder for this survey.",
       "Check the A-Register to confirm the land is not temple, water-body or poramboke land.",
       "Check the Tamil Nadu Waqf Board lands list for this survey.",
@@ -661,6 +669,7 @@ exports[`legacy vs current: data parity on fixtures > document-only plot with EC
   "ruleText": {
     "headline": "Not conclusive",
     "next_steps": [
+      "Just before registration, get a fresh EC up to the month of registration, to catch anything registered after 30 Jun 2024.",
       "Check road widening and the boundary on the TNGIS GI Viewer, or add this district to PlotChoice.",
       "Check the A-Register to confirm the land is not temple, water-body or poramboke land.",
       "Check the Tamil Nadu Waqf Board lands list for this survey.",
@@ -722,6 +731,8 @@ exports[`legacy vs current: data parity on fixtures > everything bad > rule word
     "headline": "Do not proceed",
     "next_steps": [
       "Ask the seller for the loan closure letter and the registered receipt or release for each open loan.",
+      "Collect from the seller the original title deeds the EC lists: 100/1999 (sale).",
+      "Just before registration, get a fresh EC up to the month of registration, to catch anything registered after 30 Jun 2024.",
       "Ask the seller for the patta transfer order, or apply for mutation before registration.",
       "Get the A-Register extract certified by the Village Administrative Officer or the Tahsildar.",
       "Compare the FMB sketch with the water body edge on the ground, and check the A-Register classification.",
@@ -801,6 +812,8 @@ exports[`legacy vs current: data parity on fixtures > everything good > rule wor
   "ruleText": {
     "headline": "No blocking issue found in the records checked",
     "next_steps": [
+      "Collect from the seller the original title deeds the EC lists: 1/1 (gift).",
+      "Just before registration, get a fresh EC up to the month of registration, to catch anything registered after 30 Jun 2024.",
       "Search eCourts for court cases naming the owners in the patta and the EC.",
       "Confirm the land use and the layout or building approvals before paying an advance.",
     ],
@@ -937,6 +950,7 @@ exports[`legacy vs current: data parity on fixtures > nil EC > rule wording and 
   "ruleText": {
     "headline": "Not conclusive",
     "next_steps": [
+      "Just before registration, get a fresh EC up to the month of registration, to catch anything registered after 30 Jun 2024.",
       "Check the A-Register to confirm the land is not temple, water-body or poramboke land.",
       "Check the Tamil Nadu Waqf Board lands list for this survey.",
       "Get the FMB sketch and compare its measurements with the plot on the ground.",
@@ -995,6 +1009,7 @@ exports[`legacy vs current: data parity on fixtures > owners: Tamil names > rule
   "ruleText": {
     "headline": "Not conclusive",
     "next_steps": [
+      "Just before registration, get a fresh EC up to the month of registration, to catch anything registered after 30 Jun 2024.",
       "Check the A-Register to confirm the land is not temple, water-body or poramboke land.",
       "Check the Tamil Nadu Waqf Board lands list for this survey.",
       "Get the FMB sketch and compare its measurements with the plot on the ground.",
@@ -1026,6 +1041,8 @@ exports[`legacy vs current: data parity on fixtures > owners: thiru/s-o prefixes
   "ruleText": {
     "headline": "No blocking issue found in the records checked",
     "next_steps": [
+      "Collect from the seller the original title deeds the EC lists: 1 (sale).",
+      "Just before registration, get a fresh EC up to the month of registration, to catch anything registered after 30 Jun 2024.",
       "Check the A-Register to confirm the land is not temple, water-body or poramboke land.",
       "Check the Tamil Nadu Waqf Board lands list for this survey.",
       "Get the FMB sketch and compare its measurements with the plot on the ground.",
@@ -1051,6 +1068,8 @@ exports[`legacy vs current: data parity on fixtures > owners: transfers but no n
   "ruleText": {
     "headline": "Not conclusive",
     "next_steps": [
+      "Collect from the seller the original title deeds the EC lists: 1 (sale).",
+      "Just before registration, get a fresh EC up to the month of registration, to catch anything registered after 30 Jun 2024.",
       "Check the A-Register to confirm the land is not temple, water-body or poramboke land.",
       "Check the Tamil Nadu Waqf Board lands list for this survey.",
       "Get the FMB sketch and compare its measurements with the plot on the ground.",
@@ -1216,6 +1235,7 @@ exports[`legacy vs current: data parity on fixtures > road notified > rule wordi
   "ruleText": {
     "headline": "Do not proceed",
     "next_steps": [
+      "Just before registration, get a fresh EC up to the month of registration, to catch anything registered after 30 Jun 2024.",
       "Read the patta and confirm the seller is the patta holder for this survey.",
       "Check the A-Register to confirm the land is not temple, water-body or poramboke land.",
       "Check the Tamil Nadu Waqf Board lands list for this survey.",

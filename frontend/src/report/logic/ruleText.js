@@ -8,6 +8,10 @@ import { ownership } from "./ownership.js";
 import { restrictedLabels } from "./restrictedLabels.js";
 import { noticesLoaded } from "./checkDefs.js";
 import { NOT_CHECKED } from "./checkStatus.js";
+import { localBodyName } from "./offices.js";
+import { titleDocs } from "./ecMarks.js";
+
+const TOC_CHECKS = ["stamp_47a", "parent_only", "wet_land"];
 
 export const CORRIDOR_ONLY = "Acquisition notices are not loaded, so this is a corridor model only.";
 
@@ -58,6 +62,18 @@ export function ruleText(p, f, sc) {
         detail: `A nil EC can also mean the land is registered under another village or SRO name than “${ec.reg_village}” at ${ec.sro}.`,
         source: "Encumbrance certificate",
       });
+    const deeds = titleDocs(L?.entries);
+    if (deeds.length)
+      steps.push(
+        `Collect from the seller the original title deeds the EC lists: ${deeds
+          .slice(0, 8)
+          .map((e) => `${e.doc_no} (${e.kind})`)
+          .join(", ")}${deeds.length > 8 ? `, and ${deeds.length - 8} more` : ""}.`,
+      );
+    if (ec.to)
+      steps.push(
+        `Just before registration, get a fresh EC up to the month of registration, to catch anything registered after ${dmy(ec.to)}.`,
+      );
   } else {
     s.push("The encumbrance certificate has not been fetched, so loans and past sales are not checked.");
     steps.push("Fetch the EC for at least 30 years and check it for loans.");
@@ -202,7 +218,12 @@ export function ruleText(p, f, sc) {
   if (!f.fmb) steps.push("Get the FMB sketch and compare its measurements with the plot on the ground.");
   if (sc.checks.find((c) => c.id === "ecourts")?.status === NOT_CHECKED)
     steps.push("Search eCourts for court cases naming the owners in the patta and the EC.");
-  steps.push("Confirm the land use and the layout or building approvals before paying an advance.");
+  // checks whose finding is itself the point to confirm (EC remarks and entries, patta land type)
+  for (const c of sc?.checks || []) if (TOC_CHECKS.includes(c.id) && c.severity) toc.push({ title: c.finding, detail: c.action, source: c.source });
+  const body = localBodyName(p);
+  steps.push(
+    `Confirm the land use and the layout or building approvals${body ? ` (local body: ${body})` : ""} before paying an advance.`,
+  );
   return {
     headline: sc.verdict.label,
     summary: s.join(" "),

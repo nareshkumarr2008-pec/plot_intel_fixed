@@ -2,7 +2,7 @@
 //   id, label, record (a RECORDS key in checks.js: where the "checked on" time comes from),
 //   key (the verdict cannot be "no blocking issue" without it), deny (summary wording that would call this check
 //   clear; the drafted summary is rejected for it while the check is adverse),
-//   resolve(p, f) -> { status, severity, finding, factFinding?, badge, source?, action?, floor?, data? }
+//   resolve(p, f) -> { status, severity, finding, factFinding?, badge, source?, action?, rule?, floor?, data? }
 //   (factFinding: the finding without personal names, sent to the summary service instead of `finding`).
 import { CLEAR, ADVERSE, CONFIRM, NOT_CHECKED, CRITICAL, MODERATE, MINOR } from "./checkStatus.js";
 import { years } from "./years.js";
@@ -16,7 +16,18 @@ import { pattaSurveyMismatch } from "./surveyMismatch.js";
 import { landClasses } from "./landClass.js";
 import { sroOffice, tahsildarOffice, vaoOffice } from "./offices.js";
 import { ecourts } from "./ecourtsCheck.js";
-import { LOCATION_CHECKS } from "./locationChecks.js";
+import { LOCATION_CHECKS, TNGIS_ZONE_CHECKS } from "./locationChecks.js";
+import { parentOnlyEntries } from "./ecMarks.js";
+
+/** The rules printed next to a finding (checked against the published texts; see the PR that added them). */
+export const RULES = {
+  water15:
+    "Tamil Nadu Combined Development and Building Rules, 2019, rule 27(1): building on a site within 15 m of a tank, reservoir, watercourse, river or fresh-water channel must carry out the measures the authority requires.",
+  htLine:
+    "CEA (Measures relating to Safety and Electric Supply) Regulations, 2010, regulation 61: no building may be put up under an existing overhead line, and buildings must keep the clearances set for the line's voltage.",
+  wetLand:
+    "Tamil Nadu change of land use rules, 2017 (non-planning areas; amended since): wet land needs permission to change its use before building. In a planning area the master plan or DTCP decides.",
+};
 
 const notChecked = (finding, action = "", badge = "Not checked") => ({ status: NOT_CHECKED, finding, action, badge });
 
@@ -232,6 +243,97 @@ const classification = {
   },
 };
 
+/** "Nanjai" (wet, irrigated) in the patta's land type; "Punjai" and "Manavari" are dry. */
+export const WET_RE = /nanjai|nansai|nanchai|நன்செய்|நஞ்சை|\bwet\b/i;
+
+const wetLand = {
+  id: "wet_land",
+  label: "Wet (nanjai) land",
+  record: "patta",
+  source: "Patta land type",
+  resolve(p, f) {
+    const type = f.patta?.fields?.["Land type"];
+    if (!f.patta)
+      return notChecked("Patta not read, so the land type is not known", "Read the patta to see whether the land is wet (nanjai) or dry (punjai).");
+    if (!type) return notChecked("The patta does not show the land type", `Ask ${vaoOffice(p)} whether the land is wet (nanjai) or dry (punjai).`);
+    if (WET_RE.test(type))
+      return {
+        status: CONFIRM,
+        severity: MODERATE,
+        finding: `Patta land type reads “${type}”: wet (nanjai) land`,
+        badge: "Wet land",
+        action:
+          "Before paying, ask the DTCP office or the local planning authority whether this land can be converted and what the conversion needs. Budget the time and fees, or buy only if you will keep it as farm land.",
+        rule: RULES.wetLand,
+      };
+    return { status: CLEAR, finding: `Patta land type reads “${type}”, not wet land`, badge: "Not wet" };
+  },
+};
+
+const stamp47a = {
+  id: "stamp_47a",
+  label: "Section 47-A remark in the EC",
+  record: "ec",
+  source: (p, f) => ecSource(f),
+  resolve(p, f) {
+    const L = f.loans;
+    if (!f.ec) return notChecked("Encumbrance certificate not fetched", ecAction(p, f));
+    if (f.ec.nil) return { status: CLEAR, finding: "Nil EC: no document, so no Section 47-A remark", badge: "None" };
+    if (!Array.isArray(L?.stamp_47a))
+      return notChecked(
+        "The EC text was not read for Section 47-A remarks",
+        "Fetch the EC again so its text is read, or read the remarks column yourself.",
+      );
+    const hits = L.stamp_47a;
+    if (!hits.length) return { status: CLEAR, finding: "No Section 47-A remark in the EC text", badge: "None" };
+    const docs = hits.map((x) => x.doc_no).filter(Boolean);
+    return {
+      status: CONFIRM,
+      severity: MODERATE,
+      finding: `The EC notes Section 47-A (stamp duty undervaluation)${docs.length ? ` against document ${docs.join(", ")}` : ""}`,
+      badge: "47-A",
+      action:
+        "Ask the seller for the order of the Special Deputy Collector (Stamps) and the receipt for the deficit stamp duty paid, and have an advocate confirm that nothing is still due on the document.",
+      data: { docs },
+    };
+  },
+};
+
+const parentOnly = {
+  id: "parent_only",
+  label: "EC entries naming only the parent survey",
+  record: "ec",
+  source: (p, f) => ecSource(f),
+  resolve(p, f) {
+    const sub = String(f.ec?.subdiv || p.subdiv || "").trim();
+    if (!f.ec) return notChecked("Encumbrance certificate not fetched", ecAction(p, f));
+    if (!sub || sub === "-") return { status: CLEAR, finding: "Not a sub-divided survey", badge: "No sub-division" };
+    if (f.ec.nil) return { status: CLEAR, finding: "Nil EC: no document to compare", badge: "None" };
+    const hits = parentOnlyEntries(f.loans?.entries, p.survey_no || f.ec.survey, sub);
+    if (hits == null)
+      return notChecked(
+        "Survey numbers were not read from the EC entries",
+        "Read the property description of each EC entry and check that it names this sub-division.",
+      );
+    if (!hits.length)
+      return {
+        status: CLEAR,
+        finding: `Every EC entry with a survey number names ${p.survey_no || f.ec.survey}/${sub}`,
+        badge: "Clear",
+      };
+    const docs = hits.map((e) => e.doc_no);
+    return {
+      status: CONFIRM,
+      severity: MODERATE,
+      finding: `${nOf(hits.length, "EC entry", "EC entries")} name${hits.length > 1 ? "" : "s"} only the undivided survey (${docs.slice(0, 4).join(", ")}${docs.length > 4 ? ", …" : ""})`,
+      badge: "Parent only",
+      action:
+        "Read these deeds and check, from their extent and boundaries against the FMB sketch, that they cover this sub-division. A deed for another part of the old survey is not part of this title.",
+      data: { docs },
+    };
+  },
+};
+
 const waqf = {
   id: "waqf",
   label: "Waqf Board lands list",
@@ -354,6 +456,7 @@ const htLine = {
         finding: `HT power line${x?.kv ? ` (${x.kv} kV)` : ""} crosses the plot${P.towers_on_plot ? ", with a tower on it" : ""}`,
         badge: "Over plot",
         action,
+        rule: RULES.htLine,
         data,
       };
     }
@@ -365,18 +468,27 @@ const htLine = {
         finding: `Inside the safety corridor of a ${x?.kv ? x.kv + " kV " : ""}HT line${x?.distance_m != null ? ` (${distanceText(x.distance_m)} away)` : ""}`,
         badge: "Corridor",
         action,
+        rule: RULES.htLine,
         data,
       };
     }
     if (st === "near")
-      return { status: CONFIRM, severity: MINOR, finding: "HT power line near the plot", badge: "Nearby", action: "Measure the distance to the line on site.", data };
+      return {
+        status: CONFIRM,
+        severity: MINOR,
+        finding: "HT power line near the plot",
+        badge: "Nearby",
+        action: "Measure the distance to the line on site.",
+        rule: RULES.htLine,
+        data,
+      };
     if (st === "clear") return { status: CLEAR, finding: "No HT power line mapped over or near the plot", badge: "None mapped", data };
     return { ...notChecked("HT power lines not checked"), data };
   },
 };
 
 /** Water body and burial ground map overlaps share one rule; the A-Register (a government record) outranks the map. */
-const overlapCheck = ({ id, label, layer, what, deny, source, action }) => ({
+const overlapCheck = ({ id, label, layer, what, deny, source, action, rule = null }) => ({
   id,
   label,
   record: "map",
@@ -392,25 +504,29 @@ const overlapCheck = ({ id, label, layer, what, deny, source, action }) => ({
     if (st === "inside") {
       const x = X.inside[0];
       const overlap = `Plot overlaps a mapped ${x.kind || what} (${x.pct}% of the plot)`;
+      const r = rule ? rule(0) : "";
       if (big && !isPrivate)
-        return { status: ADVERSE, severity: MODERATE, floor: "MEDIUM", finding: overlap, badge: "Overlap", action: act, data };
+        return { status: ADVERSE, severity: MODERATE, floor: "MEDIUM", finding: overlap, badge: "Overlap", action: act, rule: r, data };
       return {
         status: CONFIRM,
         severity: MODERATE,
         finding: isPrivate ? `${overlap}; the A-Register shows private land` : overlap,
         badge: "Overlap",
         action: act,
+        rule: r,
         data,
       };
     }
     if (st === "near") {
       const n = X.near[0];
+      const m = n?.distance_m ?? X.near_m;
       return {
         status: CONFIRM,
         severity: MINOR,
-        finding: `A ${n?.kind || what} is ${distanceText(n?.distance_m ?? X.near_m)} from the plot`,
+        finding: `A ${n?.kind || what} is ${distanceText(m)} from the plot`,
         badge: "Nearby",
         action: act,
+        rule: rule ? rule(m) : "",
         data,
       };
     }
@@ -427,6 +543,7 @@ const water = overlapCheck({
   source: "Water bodies map",
   deny: /\bno water ?bod(y|ies)\b/i,
   action: (p) => `Compare the FMB sketch with the water's edge on site, and confirm the classification with ${tahsildarOffice(p)}.`,
+  rule: (m) => (m != null && m <= 15 ? RULES.water15 : ""),
 });
 
 const burial = overlapCheck({
@@ -558,9 +675,12 @@ const facilities = {
 export const BUILTIN_CHECKS = [
   encumbrance,
   ecCoverage,
+  stamp47a,
+  parentOnly,
   patta,
   ownerMatch,
   classification,
+  wetLand,
   waqf,
   ecourts,
   boundary,
@@ -570,6 +690,7 @@ export const BUILTIN_CHECKS = [
   burial,
   htLine,
   ...LOCATION_CHECKS,
+  ...TNGIS_ZONE_CHECKS,
   guideline,
   nuisance,
   tasmac,

@@ -59,7 +59,8 @@ def test_analyse_end_to_end_uses_rules(ec_pdf, monkeypatch):
     assert out["method"] == "rules" and out["note"] == ""
     assert out["open_loans"] == 1 and len(out["loans"]) == 2
     assert out["text_chars"] > 50
-    assert set(out) == {"verdict", "open_loans", "loans", "unmatched_closers", "entries", "method", "note", "text_chars"}
+    assert set(out) == {"verdict", "open_loans", "loans", "unmatched_closers", "entries", "method", "note", "text_chars",
+                        "stamp_47a"}
 
 
 def _never_post(*args, **kwargs):
@@ -139,4 +140,64 @@ def test_json_from_ai_reply():
     reply = '{"entries":[{"doc_no":"12/2001","nature":"Mortgage","refers_to":"see 5/1999"},{"nature":"x"}]}'
     out = loans._json_from(reply)
     assert out == [{"doc_no": "12/2001", "date": "", "nature": "Mortgage", "executant": "", "claimant": "",
-                    "amount": "", "refers_to": ["5/1999"]}]
+                    "amount": "", "refers_to": ["5/1999"], "surveys": []}]
+
+
+MARK_LINES = [
+    "ENCUMBRANCE CERTIFICATE  Village Padappai",
+    "1 120/1990 12-03-1990 Sale Deed Rs. 50000 RAMU KUMAR Survey No./ : 148",
+    "2 1234/2015 12-03-2015 Sale Deed Rs. 500000 KUMAR RAJESH Survey No./ : 148/1, 148/2",
+    "Document Remarks: Referred u/s 47-A of the Indian Stamp Act",
+    "3 2345/2016 10-05-2016 Simple Mortgage Rs. 300000 RAJESH ABC BANK",
+    "4 3456/2018 11-06-2018 Settlement Deed RAJESH KAMALA S.No. 146/2",
+]
+
+
+def test_survey_numbers_are_read_per_entry(tmp_path):
+    path = tmp_path / "ec.pdf"
+    path.write_bytes(make_pdf(MARK_LINES))
+    by_doc = {e["doc_no"]: e["surveys"] for e in loans.read_with_rules(loans.pdf_text(str(path)))}
+    assert by_doc["120/1990"] == ["148"]
+    assert by_doc["1234/2015"] == ["148/1", "148/2"]
+    assert by_doc["2345/2016"] == []                      # no survey label: nothing read, never a guess
+
+
+@pytest.mark.parametrize("block,expected", [
+    ("Survey No./ : 148/1A, 148/2 and 149", ["148/1A", "148/2", "149"]),
+    ("S.No. 280A / 2b", ["280A/2B"]),
+    ("புல எண் : 146/2", ["146/2"]),
+    ("Survey No: 148 Doc 1234/2015", ["148"]),
+    ("Survey No: 1234/2015", []),                          # a document number after the label is dropped
+    ("Plot No 12, Door No 4/5", []),
+])
+def test_surveys_in(block, expected):
+    assert loans.surveys_in(block) == expected
+
+
+@pytest.mark.parametrize("text,hit", [
+    ("Referred u/s 47-A of the Indian Stamp Act", True),
+    ("Sec. 47 (A) proceedings", True),
+    ("Section 47A", True),
+    ("47-A of the Indian Stamp Act", True),
+    ("பிரிவு 47(அ) கீழ்", True),
+    ("Survey No 47A, 147-A Street", False),                # a survey or door number is not a remark
+    ("Section 47 of the Registration Act", False),
+])
+def test_section_47a_pattern(text, hit):
+    assert bool(loans.section_47a(text, [])) == hit
+
+
+def test_section_47a_names_the_entry_it_sits_under(tmp_path, monkeypatch):
+    monkeypatch.delenv("EC_USE_AI", raising=False)
+    path = tmp_path / "ec.pdf"
+    path.write_bytes(make_pdf(MARK_LINES))
+    out = loans.analyse(str(path))
+    assert [x["doc_no"] for x in out["stamp_47a"]] == ["1234/2015"]
+    assert "47-A" in out["stamp_47a"][0]["text"]
+    assert loans.analyse(str(path))["entries"][0]["surveys"] == ["148"]
+
+
+def test_ai_entries_keep_their_surveys():
+    from services.ec_loans.json_from import entries_from
+    got = entries_from([{"doc_no": "1/2020", "surveys": "148 / 1, 148/2"}, {"doc_no": "2/2020"}])
+    assert [e["surveys"] for e in got] == [["148/1", "148/2"], []]

@@ -41,7 +41,8 @@ import plot_shape
 import fetcher_bridge
 import railway_db
 import bus_db
-from environment import (BurialGrounds, FloodHazard, Groundwater, MappedZones, Nearby, PowerLines, SoilType, TasmacShops,
+from environment import (BurialGrounds, FloodHazard, Groundwater, LocalBodies, MappedZones, Nearby, PowerLines, SoilType,
+                         TasmacShops, TngisZones, merge_water,
                          WaterBodies)
 from parcel_store import Registry, Store
 from roads import RoadWidening
@@ -64,6 +65,7 @@ WORKERS = max(4, int(os.environ.get("HTTP_WORKERS", "32")))          # request t
 # Work that is wasted if the browser has already moved on (the map cancels a view's request when it pans again).
 SKIP_IF_GONE = {"/api/parcels", "/api/villagegeo", "/api/parcel", "/api/find", "/api/tasmac"}
 ZONE_CHECKS = ("railway", "aerodrome", "quarry", "defence")
+TNGIS_ZONE_CHECKS = tuple(TngisZones.CHECKS)
 DOCS_PATH = re.compile(rf"^/api/docs/({'|'.join(map(re.escape, fetcher_bridge.PREFIX))})/(.+)$")
 
 
@@ -118,18 +120,22 @@ ROADS = RoadWidening(DATA, [], [], shapely.STRtree([]))
 REG.shared_roads = ROADS
 print(f"Road widening: {len(ROADS.lines_m)} national highways")
 WATER = WaterBodies(DATA)
+TNGIS_WATER = WaterBodies(DATA, "tngis_water.geojson", "TNGIS water bodies", "tools/build_tngis_layers.py")
 GW = Groundwater(DATA)
 BURIAL = BurialGrounds(DATA)
 POWER = PowerLines(DATA)
 NEARBY = Nearby(DATA)
 TASMAC = TasmacShops(DATA)
 ZONES = MappedZones(DATA)
+TNGIS_ZONES = TngisZones(DATA)
+LOCAL_BODIES = LocalBodies(DATA)
 FLOOD = FloodHazard(DATA)
 SOIL = SoilType(DATA)
 print(f"Nearby places: {NEARBY.stats()}")
 print(f"Water bodies: {WATER.stats()} · Groundwater: {GW.stats()} · Burial grounds: {BURIAL.stats()} · Power: {POWER.stats()}")
 print(f"TASMAC shops: {TASMAC.stats()}")
 print(f"OSM zones: {ZONES.stats()} · Flood hazard: {FLOOD.stats()} · Soil: {SOIL.stats()}")
+print(f"TNGIS zones: {TNGIS_ZONES.stats()} · TNGIS water: {TNGIS_WATER.stats()} · Local bodies: {LOCAL_BODIES.stats()}")
 
 
 def area_m2(g) -> float:
@@ -200,7 +206,7 @@ def info(st: Store, i: int) -> dict:
         "boundaries": adjoining.by_side(g, [x for x in named if x[0] in kept]),
         "shape": plot_shape.shape_of(g, around),
         "road_widening": st.rw.check(i, g),
-        "water": WATER.check(g),
+        "water": merge_water(TNGIS_WATER.check(g), WATER.check(g)),
         "groundwater": GW.check(c.y, c.x),
         "burial": BURIAL.check(g),
         "power": POWER.check(g),
@@ -209,6 +215,8 @@ def info(st: Store, i: int) -> dict:
         "flood": FLOOD.check(g),
         "soil": SOIL.check(c.y, c.x),
         **{name: ZONES.check(g, name) for name in ZONE_CHECKS},
+        **{name: TNGIS_ZONES.check(g, name) for name in TNGIS_ZONE_CHECKS},
+        "local_body": LOCAL_BODIES.check(g),
         "geometry": round_geom(g),
     }
 

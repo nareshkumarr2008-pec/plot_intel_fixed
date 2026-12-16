@@ -30,6 +30,11 @@ export const SITE_CHECKS = [
   "aerodrome",
   "quarry",
   "defence",
+  "reserve_forest",
+  "sanctuary",
+  "eco_zone",
+  "haca",
+  "sipcot",
   "nuisance",
   "tasmac",
   "groundwater",
@@ -148,7 +153,7 @@ const forSurvey = (c, m, i) => ({
 });
 
 /** checks read from the EC: one check for the surveys a joint EC covers (the same loans would count once per survey) */
-export const EC_CHECKS = ["encumbrance", "ec_coverage"];
+export const EC_CHECKS = ["encumbrance", "ec_coverage", "stamp_47a"];
 const EC_SOURCE = "Encumbrance certificate";
 
 /**
