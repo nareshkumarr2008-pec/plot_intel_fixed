@@ -1,4 +1,5 @@
 import { dmy } from "./dates.js";
+import { authorityText, planningAuthority } from "./approvals.js";
 import { areaUnits } from "./plot.js";
 import { years } from "./years.js";
 import { gvFacts } from "./gvFacts.js";
@@ -170,6 +171,16 @@ export function factsForAI(p, f, sc) {
           }
         : { status: "not measured" },
     guideline_value: gv ? { text: gv.text, classification: gv.cls || "", from: gv.from } : { checked: false },
+    approvals: (() => {
+      const a = planningAuthority(p),
+        A = p.approvals;
+      return {
+        planning_authority: a ? authorityText(a) : "not known",
+        authority_basis: a?.basis || "",
+        rera_registrations_naming_this_survey: A?.status === "ok" ? (A.projects || []).map((x) => x.number) : "not checked",
+        approvals_verified: false,
+      };
+    })(),
     waqf: f.waqf
       ? {
           status: f.waqf.status,

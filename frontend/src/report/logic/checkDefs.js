@@ -18,6 +18,7 @@ import { sroOffice, tahsildarOffice, vaoOffice } from "./offices.js";
 import { ecourts } from "./ecourtsCheck.js";
 import { LOCATION_CHECKS, TNGIS_ZONE_CHECKS } from "./locationChecks.js";
 import { parentOnlyEntries } from "./ecMarks.js";
+import { authorityText, planningAuthority } from "./approvals.js";
 
 /** The rules printed next to a finding (checked against the published texts; see the PR that added them). */
 export const RULES = {
@@ -330,6 +331,40 @@ const parentOnly = {
       action:
         "Read these deeds and check, from their extent and boundaries against the FMB sketch, that they cover this sub-division. A deed for another part of the old survey is not part of this title.",
       data: { docs },
+    };
+  },
+};
+
+/** TNRERA registrations that name this survey in its village, and the planning authority to ask about approvals. */
+const approvals = {
+  id: "approvals",
+  label: "Layout and building approvals",
+  record: "rera",
+  source: (p) => p.approvals?.source || "TNRERA registers",
+  resolve(p) {
+    const A = p.approvals;
+    const sv = [p.survey_no, p.subdiv].filter(Boolean).join("/");
+    const who = authorityText(planningAuthority(p));
+    const ask = `Ask the seller for the layout or building approval${who ? ` from ${who}` : ""} and the local body's approval, and confirm them with that office.`;
+    if (A?.status !== "ok") return notChecked("TNRERA registers not checked", ask);
+    const P = A.projects || [];
+    if (P.length) {
+      const x = P[0];
+      const more = P.length - 1 + (A.more_projects || 0);
+      return {
+        status: CONFIRM,
+        severity: MINOR,
+        finding: `S.No. ${sv} is named in TNRERA registration ${x.number} (${x.title}, ${String(x.kind).toLowerCase()})${more ? ` and ${nOf(more, "more registration")}` : ""}`,
+        badge: "In a RERA project",
+        action:
+          "If you are buying a plot in this project, find your plot number on its approved layout plan and check the approval numbers in the registration. If you are buying the land itself, ask why a registered project names it: part of it may already be sold as plots.",
+      };
+    }
+    return {
+      status: CONFIRM,
+      finding: `No TNRERA registration names S.No. ${sv} in ${p.village}`,
+      badge: "No RERA match",
+      action: `${ask} Larger layouts and buildings (over 500 sq m, or more than 8 plots or flats) must also be registered with TNRERA.`,
     };
   },
 };
@@ -681,6 +716,7 @@ export const BUILTIN_CHECKS = [
   ownerMatch,
   classification,
   wetLand,
+  approvals,
   waqf,
   ecourts,
   boundary,
