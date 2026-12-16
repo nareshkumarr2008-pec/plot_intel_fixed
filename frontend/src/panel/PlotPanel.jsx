@@ -3,6 +3,7 @@ import { useMemo, useRef } from "react";
 import { useStore, useFacts } from "../store/useStore.js";
 import Ico from "./parts/Ico.jsx";
 import PlotDetails from "./PlotDetails.jsx";
+import GroupBox from "./GroupBox.jsx";
 import DocTiles from "./DocTiles.jsx";
 import RecordDownloads from "./RecordDownloads.jsx";
 import {
@@ -86,6 +87,7 @@ export default function PlotPanel() {
         </button>
       </div>
       <div className="bd">
+        <GroupBox />
         <PlotDetails p={p} />
         {BOXES.map((k) =>
           checks[k] ? (

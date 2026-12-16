@@ -1,7 +1,8 @@
 // The shared app state (zustand). Components subscribe with narrow selectors; async flows call
 // useStore.getState().action(...) from outside React.
 import { create } from "zustand";
-import { plotKey } from "../lib/format.js";
+import { plotKey, legacyPlotKey } from "../lib/format.js";
+import { sameSub } from "../lib/subdivMatch.js";
 
 export const HINT = {
   zoomIn: "Zoom in to see survey plots.",
@@ -64,8 +65,22 @@ function writeCache(c) {
   }
 }
 
+/** the sub-division a saved entry's records were fetched for, if they name one */
+const savedSub = (facts) => facts?.subdiv_used || facts?.ec?.subdiv || facts?.tngis?.info?.subdiv || "";
+
+/**
+ * The cache entry of this plot. An entry saved under the old key (no sub-division) is used for a sub-divided plot only
+ * when its records name the same sub-division, so 148/2 never picks up the records of 148/1.
+ */
+function savedEntry(c, p) {
+  if (c[plotKey(p)]) return { key: plotKey(p), hit: c[plotKey(p)] };
+  const old = legacyPlotKey(p);
+  if (old === plotKey(p) || !c[old]) return null;
+  return sameSub(savedSub(c[old].facts), p.subdiv) ? { key: old, hit: c[old] } : null;
+}
+
 function loadSaved(p) {
-  const hit = readCache()[plotKey(p)];
+  const hit = savedEntry(readCache(), p)?.hit;
   if (!hit || !fresh(hit, Date.now())) return null;
   return { ...hit.facts, _saved: hit.saved };
 }
@@ -86,19 +101,59 @@ function persist(p, facts) {
 
 const NO_FACTS = Object.freeze({});
 
+/** the most surveys one report can cover */
+export const GROUP_MAX = 8;
+/** the map pin for a plot: its centroid ([lat, lng]) */
+const pinOf = (p) => (p?.centroid ? { lat: p.centroid[0], lng: p.centroid[1] } : null);
+/** the facts patch that loads a plot's saved records, unless they are already in memory */
+const withSaved = (s, p) => {
+  if (s.facts[p.id]) return {};
+  const saved = loadSaved(p);
+  return saved ? { facts: { ...s.facts, [p.id]: saved } } : {};
+};
+
 export const useStore = create((set, get) => ({
   /** ParcelInfo from /api/parcel or /api/find, or null */
   parcel: null,
   /** where the plot was clicked, or its centroid: {lng, lat} */
   pin: null,
+  /** select a plot; a plot outside the current group ends the group */
   selectParcel: (parcel, lng, lat) => {
     set((s) => {
-      if (s.facts[parcel.id]) return { parcel, pin: { lng, lat } };
-      const saved = loadSaved(parcel);
-      return { parcel, pin: { lng, lat }, ...(saved && { facts: { ...s.facts, [parcel.id]: saved } }) };
+      const inGroup = s.group.some((q) => q.id === parcel.id);
+      return { parcel, pin: { lng, lat }, ...(!inGroup && { group: [], adding: false }), ...withSaved(s, parcel) };
     });
   },
-  clearParcel: () => set({ parcel: null, pin: null }),
+  clearParcel: () => set({ parcel: null, pin: null, group: [], adding: false }),
+
+  /** the surveys of a multi-survey report, `parcel` (the one shown in the panel) among them; [] for one survey */
+  group: [],
+  /** true while clicks on the map add or remove surveys of the group */
+  adding: false,
+  startAdding: () => {
+    const { parcel, group } = get();
+    if (parcel) set({ adding: true, group: group.length ? group : [parcel] });
+  },
+  /** stop adding; a group of one is a one-survey report again */
+  stopAdding: () => set((s) => ({ adding: false, group: s.group.length > 1 ? s.group : [] })),
+  leaveGroup: () => set({ group: [], adding: false }),
+  /** add a clicked plot to the group, or take it out when it is already in (the last one stays) */
+  toggleInGroup: (p, lng, lat) => {
+    set((s) => {
+      if (s.group.some((q) => q.id === p.id)) {
+        const group = s.group.filter((q) => q.id !== p.id);
+        if (!group.length) return {};
+        return s.parcel?.id === p.id ? { group, parcel: group[0], pin: pinOf(group[0]) } : { group };
+      }
+      if (s.group.length >= GROUP_MAX) return { status: `One report can cover up to ${GROUP_MAX} surveys.` };
+      return { group: [...s.group, p], parcel: p, pin: { lng, lat }, ...withSaved(s, p) };
+    });
+  },
+  /** show one survey of the group in the panel (the land-report run does this for each of its steps) */
+  focusSurvey: (id) => {
+    const p = get().group.find((q) => q.id === id);
+    if (p) set({ parcel: p, pin: pinOf(p) });
+  },
 
   /** Facts (EC, loans, Patta, FMB, TNGIS, guideline value, ...) keyed by parcel.id. Replaced, never mutated. */
   facts: {},
@@ -115,7 +170,8 @@ export const useStore = create((set, get) => ({
   /** drop the saved records of this plot so the next run fetches them fresh */
   forgetFacts: (p) => {
     const c = readCache();
-    delete c[plotKey(p)];
+    let e;
+    while ((e = savedEntry(c, p))) delete c[e.key];
     writeCache(c);
     set((s) => {
       const facts = { ...s.facts };

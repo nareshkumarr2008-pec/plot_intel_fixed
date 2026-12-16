@@ -63,3 +63,21 @@ def test_no_sub_division_adds_nothing(page):
 def test_missing_add_button_keeps_the_main_search(page):
     page.set_content('<input id="txt_SurveyNo"><input id="txt_SubDivisionNo">')
     assert ec._add_parent_surveys(page, "148", "1A") == []
+
+
+def test_other_surveys_of_a_joint_ec_share_one_search_and_their_parents(page):
+    page.set_content(EC_FORM)
+    rows_in = {"148/1"}
+    assert ec._add_parent_surveys(page, "148", "1", rows_in) == ["148"]
+    added, parents = ec._add_other_surveys(
+        page, [{"survey_no": "148", "sub_division": "2"}, {"survey_no": "146", "sub_division": "2"},
+               {"survey_no": "148", "sub_division": "1"}, {"survey_no": "", "sub_division": "9"}], True, rows_in)
+    assert added == ["148/2", "146/2"]            # 148/1 is already searched; a row without a survey is skipped
+    assert parents == ["146"]                     # 148 was added once, for 148/1
+    assert rows(page) == [["148", "--"], ["148", "2"], ["146", "2"], ["146", "--"]]
+
+
+def test_other_surveys_without_parents(page):
+    page.set_content(EC_FORM)
+    assert ec._add_other_surveys(page, [{"survey_no": "148", "sub_division": "2A"}], False, set()) == (["148/2A"], [])
+    assert rows(page) == [["148", "2A"]]

@@ -75,14 +75,19 @@ const PARTS = [
   },
 ];
 
+/** The level of a point total, and the level after the hard stops raise it. */
+export function levelFor(total, stops) {
+  const baseLevel = total >= THRESHOLDS.high ? "HIGH" : total >= THRESHOLDS.medium ? "MEDIUM" : "LOW";
+  return { baseLevel, level: stops.reduce((lv, s) => (LEVEL_RANK[s.floor] > LEVEL_RANK[lv] ? s.floor : lv), baseLevel) };
+}
+
 /** Risk score, level, hard stops and verdict. */
 export function score(p, f, checks = resolveChecks(p, f)) {
   const C = byId(checks);
   const cats = PARTS.map(({ name, max, src, part, done }) => ({ name, max, ...part(C), src, done: !!done(C) }));
   const total = cats.reduce((a, c) => a + c.pts, 0);
-  const baseLevel = total >= THRESHOLDS.high ? "HIGH" : total >= THRESHOLDS.medium ? "MEDIUM" : "LOW";
   const stops = hardStops(checks);
-  const level = stops.reduce((lv, s) => (LEVEL_RANK[s.floor] > LEVEL_RANK[lv] ? s.floor : lv), baseLevel);
+  const { baseLevel, level } = levelFor(total, stops);
   const checksDone = cats.filter((c) => c.done).length;
   return {
     cats,

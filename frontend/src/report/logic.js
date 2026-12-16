@@ -20,6 +20,7 @@ export { resolveChecks, byId, redFlags, freshness, notCovered, registerCheck } f
 export { verdict, VERDICTS, VERDICT_RULES } from "./logic/verdict.js";
 export { reportId } from "./logic/reportId.js";
 export { reportModel } from "./logic/reportModel.js";
+export { blockModel, blockTitle, blockSummaryRequest, andList } from "./logic/blockModel.js";
 export { ecSurveyMismatch, pattaSurveyMismatch } from "./logic/surveyMismatch.js";
 export { surveyLabel, reportTitle, areaUnits } from "./logic/plot.js";
 export { barFill } from "./logic/barFill.js";

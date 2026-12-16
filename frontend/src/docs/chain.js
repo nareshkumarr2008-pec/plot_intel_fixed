@@ -1,5 +1,6 @@
 // The land-report run: EC and loans (captcha), TNGIS, guideline value, Waqf, then Patta, A-Register or TSLR (OTP),
-// one dialog after another, then the report. The map checks come with the plot, so they need no step.
+// one dialog after another, then the report. The map checks come with the plot, so they need no step. For a report on
+// several surveys the run goes through each step for every survey that still needs it.
 //
 // A dialog opened by the chain gets the prop `forReport: true`. When it has finished (or the user chose to
 // continue) it calls advance(), which opens the next step or, at the end, the report.
@@ -30,11 +31,59 @@ export const STEP_INFO = {
 };
 export const RUN_KEY = "pc_report_steps";
 
+/** the online steps offered for a plot, in run order */
+export const offeredSteps = (p) =>
+  isUrban(p) ? ["ec", "tngis", "gv", "tslr", "waqf"] : ["ec", "tngis", "gv", "patta", "areg", "waqf"];
+
+/** whether step k already has its record in the facts F of plot p */
+export function stepDone(k, F, p) {
+  if (k === "ec") return ecDone(F, p);
+  if (k === "tslr") return !!(F.tslr || (isUrban(p) && F.patta));
+  if (k === "tngis") return !!F.tngis;
+  if (k === "gv") return !!(F.guideline?.status === "success" || F.tngis?.guideline);
+  return !!F[k];
+}
+
+const villageKey = (p) => [p.district, p.taluk, p.village].map((x) => String(x || "").trim().toLowerCase()).join("|");
+
+/**
+ * The run for several surveys: each ticked step for every survey that still needs it, one step kind after another
+ * (all ECs, then all TNGIS lookups, ...), as {k, id}. The EC is one search per village (a joint EC, one captcha):
+ * {k: "ec", id, with: [ids of the other surveys searched with it]}. `factsOf(p)` gives a survey's facts.
+ */
+export function groupSteps(group, picked, factsOf) {
+  const order = [...new Set(group.flatMap(offeredSteps))];
+  return order.flatMap((k) => {
+    if (!picked[k]) return [];
+    const need = group.filter((p) => offeredSteps(p).includes(k) && !stepDone(k, factsOf(p), p));
+    if (k !== "ec") return need.map((p) => ({ k, id: p.id }));
+    const byVillage = new Map();
+    for (const p of need) byVillage.set(villageKey(p), [...(byVillage.get(villageKey(p)) || []), p]);
+    return [...byVillage.values()].map(([p, ...rest]) => (rest.length ? { k, id: p.id, with: rest.map((q) => q.id) } : { k, id: p.id }));
+  });
+}
+
+/**
+ * A joint EC that TNREGINET will not show (over 200 entries): replace the running step by one EC per survey and
+ * open the first of them.
+ */
+export function splitJointEc() {
+  const { chain, setChain } = useStore.getState();
+  const cur = chain?.steps[chain.i];
+  if (!cur?.with?.length) return;
+  const each = [cur.id, ...cur.with].map((id) => ({ k: "ec", id }));
+  setChain({ steps: [...chain.steps.slice(0, chain.i), ...each, ...chain.steps.slice(chain.i + 1)], i: chain.i - 1 });
+  advance();
+}
+
 /** "Land report · step 2 of 4" for the title of a dialog opened by the chain */
 export const stepLabel = (chain) =>
   chain ? `Land report · step ${chain.i + 1} of ${chain.steps.length}` : "Land report";
 
-/** begin a run over these steps (["ec", "tngis", "gv", "waqf", "patta", "areg", "tslr"]) */
+/**
+ * begin a run over these steps: names (["ec", "tngis", "gv", "waqf", "patta", "areg", "tslr"]) for the selected plot,
+ * or {k, id} for a survey of the group, which is shown in the panel before its step opens
+ */
 export function startChain(steps) {
   useStore.getState().setChain({ steps, i: -1 });
   advance();
@@ -44,17 +93,21 @@ export function startChain(steps) {
 export function advance() {
   const s = useStore.getState();
   const chain = s.chain;
-  const step = chain?.steps[chain.i + 1];
-  if (!chain || !step) {
+  const next = chain?.steps[chain.i + 1];
+  if (!chain || !next) {
     s.setChain(null);
     s.closeDialog();
     openReport({ force: true });
     return;
   }
   s.setChain({ ...chain, i: chain.i + 1 });
-  if (step === "gv" && s.getFacts(s.parcel).tngis?.guideline) return advance(); // TNGIS already gave the value
+  const step = typeof next === "string" ? next : next.k;
+  if (typeof next !== "string") s.focusSurvey(next.id);
+  const p = useStore.getState().parcel;
+  if (step === "gv" && s.getFacts(p).tngis?.guideline) return advance(); // TNGIS already gave the value
   const props = { forReport: true };
   if (step === "gv") s.openDialog("guideline", props);
   else if (step === "patta" || step === "areg") s.openDialog("eservices", { ...props, kind: step });
+  else if (step === "ec" && next.with?.length) s.openDialog("ec", { ...props, joint: next.with });
   else s.openDialog(step, props);
 }

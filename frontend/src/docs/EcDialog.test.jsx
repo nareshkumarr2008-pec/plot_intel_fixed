@@ -147,6 +147,69 @@ describe("EcDialog", () => {
     expect(useStore.getState().dialog).toBeNull();
   }, 10000);
 
+  it("joint EC: the other surveys go into the same search, and each gets the EC and the loan check", async () => {
+    const p2 = { ...parcel, id: 8, survey_no: "12", subdiv: "2" };
+    const p3 = { ...parcel, id: 9, survey_no: "14", subdiv: "" };
+    responses = {
+      ...base(),
+      "/api/docs/ec/start-search": { session_id: "J1", captcha_image_base64: "AAA", joint_surveys: ["12/2", "14"] },
+      "/api/docs/ec/submit-captcha": { status: "success", pdf: true, download_url: "/api/docs/ec/download/j" },
+      "/api/docs/ec/loans/j": { verdict: "No loans", open_loans: 0, method: "rules", loans: [], entries: [] },
+    };
+    useStore.setState({ group: [parcel, p2, p3], facts: { 7: {}, 8: {}, 9: {} }, chain: { steps: [{ k: "ec", id: 7, with: [8, 9] }], i: 0 } });
+    render(<EcDialog forReport joint={[8, 9]} />);
+    expect(document.querySelector("#eJoint").textContent).toContain("One EC for 3 surveys: S.No. 12 and S.No. 12/2, S.No. 14");
+    await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
+    const start = calls.find(([u]) => u === "/api/docs/ec/start-search")[1];
+    expect(start.extra_surveys).toEqual([
+      { survey_no: "12", sub_division: "2" },
+      { survey_no: "14", sub_division: "" },
+    ]);
+    fireEvent.change(screen.getByLabelText("Captcha"), { target: { value: "abc" } });
+    fireEvent.click(screen.getByText("Submit"));
+    await waitFor(() => expect(screen.getByText("One EC for S.No. 12, 12/2, 14")).toBeTruthy());
+    await waitFor(() => expect(useStore.getState().getFacts(p3).loans?.verdict).toBe("No loans"));
+    const S = useStore.getState();
+    expect(S.getFacts(parcel).ec).toMatchObject({ survey: "12", subdiv: "", joint: ["12", "12/2", "14"], joint_id: "J1" });
+    expect(S.getFacts(p2).ec).toMatchObject({ survey: "12", subdiv: "2", joint_id: "J1", download_url: "/api/docs/ec/download/j" });
+    expect(S.getFacts(p3).ec).toMatchObject({ survey: "14", joint_id: "J1" });
+    expect(S.getFacts(parcel).loans.verdict).toBe("No loans");
+    await waitFor(() => expect(advance).toHaveBeenCalledTimes(1), { timeout: 3000 });
+  }, 10000);
+
+  it("joint EC: a survey the portal did not add keeps no EC", async () => {
+    const p2 = { ...parcel, id: 8, survey_no: "12", subdiv: "2" };
+    responses = {
+      ...base(),
+      "/api/docs/ec/start-search": { session_id: "J2", captcha_image_base64: "AAA", joint_surveys: [] },
+      "/api/docs/ec/submit-captcha": { status: "success", nil: true, message: "No docs" },
+    };
+    useStore.setState({ group: [parcel, p2], facts: { 7: {}, 8: {} } });
+    render(<EcDialog forReport joint={[8]} />);
+    await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Captcha"), { target: { value: "abc" } });
+    fireEvent.click(screen.getByText("Submit"));
+    await waitFor(() => expect(screen.getByText("Nil EC")).toBeTruthy());
+    expect(useStore.getState().getFacts(p2).ec).toBeUndefined();
+    expect(useStore.getState().getFacts(parcel).ec.joint).toBeUndefined();
+  }, 10000);
+
+  it("joint EC over 200 entries: offers one EC per survey", async () => {
+    const p2 = { ...parcel, id: 8, survey_no: "12", subdiv: "2" };
+    responses = {
+      ...base(),
+      "/api/docs/ec/start-search": { session_id: "J3", captcha_image_base64: "AAA", joint_surveys: ["12/2"] },
+      "/api/docs/ec/submit-captcha": { status: "too_many", message: "over 200" },
+    };
+    useStore.setState({ group: [parcel, p2], facts: { 7: {}, 8: {} } });
+    render(<EcDialog forReport joint={[8]} />);
+    await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Captcha"), { target: { value: "abc" } });
+    fireEvent.click(screen.getByText("Submit"));
+    await waitFor(() => expect(document.querySelector("#eSplit")).toBeTruthy());
+    expect(document.querySelector("#eResult").textContent).toContain("Surveys 12, 12/2 together have more than 200");
+  }, 10000);
+
   it("off-map plot: facts stay out of the store and go to onFacts / the report", async () => {
     responses = {
       ...base(),

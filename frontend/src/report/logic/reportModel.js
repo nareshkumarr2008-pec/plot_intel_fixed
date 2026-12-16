@@ -15,6 +15,14 @@ let last = null;
 export function reportModel(p, facts, now) {
   const f = facts || NO_FACTS;
   if (last && last.p === p && last.f === f && last.now === now) return last.model;
+  const model = buildModel(p, f, now);
+  last = { p, f, now, model };
+  return model;
+}
+
+/** reportModel() without keeping the result (the multi-survey report builds one per survey) */
+export function buildModel(p, facts, now) {
+  const f = facts || NO_FACTS;
   const checks = resolveChecks(p, f, now);
   const sc = score(p, f, checks);
   const model = {
@@ -27,6 +35,5 @@ export function reportModel(p, facts, now) {
     fresh: freshness(checks),
     rid: reportId(p, now),
   };
-  last = { p, f, now, model };
   return model;
 }
