@@ -75,10 +75,10 @@ function SurveyReportPage({ parcel: p, facts, now, ai = null, onPrint }) {
         {/* each <Sec id> must match an entry of SECTIONS (sections.js), for "Download separately" */}
         <Sec id="property"><PropertyCard p={p} f={f} onMap={onMap} c={C.boundary} /></Sec>
         <Sec id="owner"><OwnershipCard f={f} c={C.owner_match} /></Sec>
-        <Sec id="patta"><PattaCard p={p} f={f} c={C.patta} /></Sec>
+        <Sec id="patta"><PattaCard p={p} f={f} c={C.patta} more={[C.wet_land]} /></Sec>
         <Sec id="areg"><AregCard f={f} C={C} /></Sec>
         <Sec id="fmb"><FmbCard f={f} c={C.fmb} /></Sec>
-        <Sec id="ec"><EcCard p={p} f={f} c={C.encumbrance} /></Sec>
+        <Sec id="ec"><EcCard p={p} f={f} c={C.encumbrance} more={[C.stamp_47a, C.parent_only]} /></Sec>
         <Sec id="waqf"><WaqfCard f={f} c={C.waqf} /></Sec>
         <Sec id="ecourts"><EcourtsCard f={f} c={C.ecourts} /></Sec>
         <Sec id="shape"><ShapeCard p={p} /></Sec>

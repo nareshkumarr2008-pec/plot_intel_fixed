@@ -1,9 +1,20 @@
 import { Icon } from "../bodies/ui/Icon.jsx";
 import { Tag } from "../bodies/ui/Tag.jsx";
-import { CRITICAL, MINOR, MODERATE, SEVERITIES, STATUS_CLASS, STATUS_TEXT } from "../logic/checkStatus.js";
+import {
+  CRITICAL,
+  MINOR,
+  MODERATE,
+  SEVERITIES,
+  STATUS_CLASS,
+  STATUS_TEXT,
+} from "../logic/checkStatus.js";
 import { dateTime } from "../logic/dates.js";
 
-const HEADING = { [CRITICAL]: "Critical", [MODERATE]: "Moderate", [MINOR]: "Minor" };
+const HEADING = {
+  [CRITICAL]: "Critical",
+  [MODERATE]: "Moderate",
+  [MINOR]: "Minor",
+};
 
 function Flag({ c }) {
   return (
@@ -15,6 +26,11 @@ function Flag({ c }) {
       {c.action ? (
         <p>
           <span className="lbl">What to do</span> {c.action}
+        </p>
+      ) : null}
+      {c.rule ? (
+        <p className="rule">
+          <span className="lbl">Rule</span> {c.rule}
         </p>
       ) : null}
       <div className="src">
@@ -55,7 +71,10 @@ export function RedFlags({ flags }) {
             ) : null;
           })
         ) : (
-          <div className="m">No issue or open point was found in the records checked. Checks that were not done are listed under Coverage.</div>
+          <div className="m">
+            No issue or open point was found in the records checked. Checks that
+            were not done are listed under Coverage.
+          </div>
         )}
       </div>
     </section>
