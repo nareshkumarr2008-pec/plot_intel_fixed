@@ -274,22 +274,22 @@ describe("lookups", () => {
   });
 });
 
-describe("the automatic TNGIS login prompt", () => {
-  it("does not replace the Tools dialog the person opened", async () => {
+describe("the TNGIS login check on load", () => {
+  it("only sets the badge and never opens the captcha dialog", async () => {
     vi.useFakeTimers();
     const apiMod = await import("../lib/api.js");
     const spy = vi.spyOn(apiMod, "api").mockResolvedValue({ configured: true, logged_in: false });
-    window.sessionStorage.clear();
     const { default: TngisBadge } = await import("./TngisBadge.jsx");
-    useStore.getState().openDialog("tools", {});
+    useStore.getState().closeDialog();
     render(<TngisBadge />);
     await act(async () => {
       vi.advanceTimersByTime(1000);
     });
     vi.useRealTimers();
     await waitFor(() => expect(useStore.getState().tngis.configured).toBe(true));
-    expect(useStore.getState().dialog.kind).toBe("tools");
-    expect(window.sessionStorage.getItem("pc_tngis_asked")).toBeNull();
+    expect(useStore.getState().tngis.loggedIn).toBe(false);
+    expect(useStore.getState().dialog).toBeFalsy();
+    expect(document.querySelector("#tngisBadge").dataset.on).toBe("0");
     spy.mockRestore();
   });
 });

@@ -70,49 +70,27 @@ describe("tngisFacts", () => {
 });
 
 describe("tngisOnLoad", () => {
-  const mk = (st, asked) => {
-    const store = { pc_tngis_asked: asked };
-    return {
-      api: vi.fn(async () => {
-        if (st instanceof Error) throw st;
-        return st;
-      }),
-      setTngis: vi.fn(),
-      openLogin: vi.fn(),
-      storage: {
-        getItem: (k) => store[k] ?? null,
-        setItem: (k, v) => (store[k] = v),
-        removeItem: (k) => delete store[k],
-      },
-      store,
-    };
-  };
+  const mk = (st) => ({
+    api: vi.fn(async () => {
+      if (st instanceof Error) throw st;
+      return st;
+    }),
+    setTngis: vi.fn(),
+  });
   it("stays quiet when not configured or the fetcher is down", async () => {
     const c = mk({ configured: false });
     expect(await tngisOnLoad(c)).toBe("off");
     expect(c.setTngis).not.toHaveBeenCalled();
     expect(await tngisOnLoad(mk(new Error("down")))).toBe("off");
   });
-  it("logged in: badge only", async () => {
+  it("logged in: badge on", async () => {
     const c = mk({ configured: true, logged_in: true });
     expect(await tngisOnLoad(c)).toBe("in");
     expect(c.setTngis).toHaveBeenCalledWith({ configured: true, loggedIn: true });
-    expect(c.openLogin).not.toHaveBeenCalled();
   });
-  it("not logged in: asks once per session", async () => {
+  it("not logged in: badge off, no login asked", async () => {
     const c = mk({ configured: true, logged_in: false });
-    expect(await tngisOnLoad(c)).toBe("asked");
-    expect(c.openLogin).toHaveBeenCalledTimes(1);
-    expect(c.store.pc_tngis_asked).toBe("1");
     expect(await tngisOnLoad(c)).toBe("out");
-    expect(c.openLogin).toHaveBeenCalledTimes(1);
-  });
-  it("does not replace a dialog the person already opened, and asks again next time", async () => {
-    const c = mk({ configured: true, logged_in: false });
-    c.openLogin.mockReturnValueOnce(false);
-    expect(await tngisOnLoad(c)).toBe("busy");
-    expect(c.store.pc_tngis_asked).toBeUndefined();
-    expect(await tngisOnLoad(c)).toBe("asked");
-    expect(c.store.pc_tngis_asked).toBe("1");
+    expect(c.setTngis).toHaveBeenCalledWith({ configured: true, loggedIn: false });
   });
 });
