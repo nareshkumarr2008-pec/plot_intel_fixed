@@ -9,8 +9,14 @@ from .to_metres import _to_metres
 
 
 class MappedZones:
-    """Distance from the plot boundary to railways, aerodromes, quarries and defence land in data/osm_zones.geojson."""
+    """Distance from the plot boundary to railways, aerodromes, quarries and defence land in data/osm_zones.geojson.
+
+    A subclass reads another file with its own FILE, CHECKS, BUILD (the tool that makes the file), WHAT (its name in
+    messages) and APPROXIMATE."""
     FILE = "osm_zones.geojson"
+    BUILD = "tools/build_osm_from_pbf.py"
+    WHAT = "OpenStreetMap zone data"
+    APPROXIMATE = True
     # check: (feature kinds it reads, "near" distance in m, farthest distance reported in m)
     CHECKS = {
         "railway": (("rail", "railway_land"), 30, 500),       # Railways: building within 30 m of railway land needs an NOC
@@ -34,16 +40,15 @@ class MappedZones:
 
     def stats(self):
         if not self.trees:
-            return "not loaded (run tools/build_osm_from_pbf.py)"
+            return f"not loaded (run {self.BUILD})"
         return ", ".join(f"{name} {len(self.groups[name][1]):,}" for name in self.CHECKS if name in self.groups)
 
     def check(self, g, name):
         kinds, near_m, look_m = self.CHECKS[name]
         if not self.trees:
-            return {"status": "not_loaded", "note": "OpenStreetMap zone data is not loaded on this server "
-                                                    "(tools/build_osm_from_pbf.py)."}
+            return {"status": "not_loaded", "note": f"{self.WHAT} is not loaded on this server ({self.BUILD})."}
         base = {"near_m": near_m, "look_m": look_m, "source": self.source, "dataset_date": self.date,
-                "approximate": True}
+                "approximate": self.APPROXIMATE}
         tree = self.trees.get(name)
         idx = tree.query(_search_box(g, look_m)) if tree is not None else np.array([], dtype=int)
         if not idx.size:

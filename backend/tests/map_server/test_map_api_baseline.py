@@ -22,12 +22,15 @@ LAYERS = _targets.TESTS / "fixtures" / "layers"     # OSM layers and wells clipp
 
 def fixture_layers() -> dict:
     """The location-check layers built from small fixture files, so a data rebuild does not move the baseline."""
-    from environment import (BurialGrounds, FloodHazard, Groundwater, MappedZones, Nearby, PowerLines, SoilType,
-                             TasmacShops, WaterBodies)
+    from environment import (BurialGrounds, FloodHazard, Groundwater, LocalBodies, MappedZones, Nearby, PowerLines,
+                             SoilType, TasmacShops, TngisZones, WaterBodies)
     d = str(LAYERS)
     return {"WATER": WaterBodies(d), "GW": Groundwater(d), "BURIAL": BurialGrounds(d), "POWER": PowerLines(d),
             "NEARBY": Nearby(d), "ZONES": MappedZones(d), "FLOOD": FloodHazard(d), "TASMAC": TasmacShops(d),
-            "SOIL": SoilType(d)}
+            "SOIL": SoilType(d),
+            # no TNGIS fixtures: these stay "not loaded", and the water check is OpenStreetMap's alone
+            "TNGIS_WATER": WaterBodies(d, "tngis_water.geojson", "TNGIS water bodies", "tools/build_tngis_layers.py"),
+            "TNGIS_ZONES": TngisZones(d), "LOCAL_BODIES": LocalBodies(d)}
 
 
 @pytest.fixture(scope="module")

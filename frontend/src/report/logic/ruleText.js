@@ -8,6 +8,7 @@ import { ownership } from "./ownership.js";
 import { restrictedLabels } from "./restrictedLabels.js";
 import { noticesLoaded } from "./checkDefs.js";
 import { NOT_CHECKED } from "./checkStatus.js";
+import { localBodyName } from "./offices.js";
 
 export const CORRIDOR_ONLY = "Acquisition notices are not loaded, so this is a corridor model only.";
 
@@ -202,7 +203,10 @@ export function ruleText(p, f, sc) {
   if (!f.fmb) steps.push("Get the FMB sketch and compare its measurements with the plot on the ground.");
   if (sc.checks.find((c) => c.id === "ecourts")?.status === NOT_CHECKED)
     steps.push("Search eCourts for court cases naming the owners in the patta and the EC.");
-  steps.push("Confirm the land use and the layout or building approvals before paying an advance.");
+  const body = localBodyName(p);
+  steps.push(
+    `Confirm the land use and the layout or building approvals${body ? ` (local body: ${body})` : ""} before paying an advance.`,
+  );
   return {
     headline: sc.verdict.label,
     summary: s.join(" "),

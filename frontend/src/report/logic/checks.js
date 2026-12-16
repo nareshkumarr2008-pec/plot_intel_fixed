@@ -18,6 +18,10 @@ const RECORDS = {
   ecourts: { name: "eCourts searches", at: (p, f) => f.ecourts?.fetchedAt },
   map: { name: "Map layers (TNGIS Dec 2024 snapshot)", at: (p, f, now) => now.toISOString() },
   flood: { name: "Flood hazard map", at: (p) => p.flood?.fetched_at || p.flood?.dataset_date },
+  tngis_maps: {
+    name: "TNGIS map layers",
+    at: (p, f, now) => ["reserve_forest", "sanctuary", "eco_zone", "haca", "sipcot"].map((k) => p[k]?.dataset_date).find(Boolean) || now.toISOString(),
+  },
   osm: {
     name: "OpenStreetMap zones",
     at: (p, f, now) => ["railway", "aerodrome", "quarry", "defence"].map((k) => p[k]?.dataset_date).find(Boolean) || now.toISOString(),

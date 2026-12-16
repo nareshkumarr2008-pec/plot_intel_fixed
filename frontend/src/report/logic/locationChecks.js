@@ -1,7 +1,8 @@
-// Flood hazard zones and OpenStreetMap railway, aerodrome, quarry and defence land, from the plot info.
+// Flood hazard zones, OpenStreetMap railway, aerodrome, quarry and defence land, and the TNGIS reserve forests,
+// sanctuaries, eco-sensitive zones, HACA area and SIPCOT estates, from the plot info.
 // "not_loaded" and "not_mapped" mean there is no data, so the check is not checked. OpenStreetMap outlines and
 // distances are approximate, and every finding says so.
-import { CLEAR, ADVERSE, CONFIRM, NOT_CHECKED, MODERATE, MINOR } from "./checkStatus.js";
+import { CLEAR, ADVERSE, CONFIRM, NOT_CHECKED, CRITICAL, MODERATE, MINOR } from "./checkStatus.js";
 import { distanceText } from "./distanceText.js";
 
 const FLOOD_RANK = { high: "High", moderate: "Moderate", low: "Low" };
@@ -41,23 +42,24 @@ export const zoneWhere = (x) =>
 
 const itemName = (x) => x?.name || x?.kind || "mapped feature";
 
-const zoneCheck = ({ id, label, what, insideStatus, insideSeverity, floor, office, nearWhy }) => ({
+const zoneCheck = ({ id, label, what, insideStatus, insideSeverity, floor, office, nearWhy, insideWhy = "", record = "osm" }) => ({
   id,
   label,
-  record: "osm",
-  source: (p) => p[id]?.source || "OpenStreetMap",
+  record,
+  source: (p) => p[id]?.source || (record === "osm" ? "OpenStreetMap" : "TNGIS map layers"),
   resolve(p) {
     const Z = p[id];
     if (!Z || !["inside", "near", "clear"].includes(Z.status)) return { status: NOT_CHECKED, finding: `${label} not checked`, badge: "Not checked" };
+    const approx = Z.approximate === false ? "" : " (approximate)";
     if (Z.status === "inside") {
       const x = Z.inside[0];
       return {
         status: insideStatus,
         severity: insideSeverity,
         floor: insideStatus === ADVERSE ? floor : null,
-        finding: `Mapped ${what} on the plot: ${itemName(x)}, ${zoneWhere(x)} (approximate)`,
+        finding: `Mapped ${what} on the plot: ${itemName(x)}, ${zoneWhere(x)}${approx}`,
         badge: "On the plot",
-        action: `Confirm the boundary on site and with ${office}.`,
+        action: `${insideWhy ? insideWhy + " " : ""}Confirm the boundary on site and with ${office}.`,
       };
     }
     if (Z.status === "near") {
@@ -65,12 +67,13 @@ const zoneCheck = ({ id, label, what, insideStatus, insideSeverity, floor, offic
       return {
         status: CONFIRM,
         severity: MINOR,
-        finding: `Mapped ${what} within ${distanceText(Z.near_m)}: ${itemName(x)}, ${zoneWhere(x)} (approximate)`,
+        finding: `Mapped ${what} within ${distanceText(Z.near_m)}: ${itemName(x)}, ${zoneWhere(x)}${approx}`,
         badge: "Nearby",
-        action: `${nearWhy} Confirm with ${office}.`,
+        action: `${nearWhy ? nearWhy + " " : ""}Confirm with ${office}.`,
       };
     }
-    return { status: CLEAR, finding: `No mapped ${what} within ${distanceText(Z.near_m)} (approximate)`, badge: "None mapped" };
+    const clear = Z.near_m ? `No mapped ${what} within ${distanceText(Z.near_m)}` : `Not in a mapped ${what}`;
+    return { status: CLEAR, finding: `${clear}${approx}`, badge: Z.near_m ? "None mapped" : "Not in one" };
   },
 });
 
@@ -114,4 +117,60 @@ const defence = zoneCheck({
   nearWhy: "Building next to defence land can need a no-objection certificate from the local military authority.",
 });
 
+const tngis = (def) => zoneCheck({ ...def, record: "tngis_maps" });
+
+const reserveForest = tngis({
+  id: "reserve_forest",
+  label: "Reserve forest",
+  what: "reserve forest",
+  insideStatus: ADVERSE,
+  insideSeverity: CRITICAL,
+  floor: "HIGH",
+  office: "the District Forest Officer",
+  insideWhy: "Do not pay. Reserve forest is government forest land and cannot be bought.",
+  nearWhy: "Land next to a reserve forest: fix the forest boundary before fencing or building.",
+});
+const sanctuary = tngis({
+  id: "sanctuary",
+  label: "Wildlife sanctuary",
+  what: "wildlife sanctuary or protected area",
+  insideStatus: ADVERSE,
+  insideSeverity: CRITICAL,
+  floor: "HIGH",
+  office: "the District Forest Officer",
+  insideWhy: "Do not pay. Land inside a sanctuary or national park is under the Wildlife (Protection) Act.",
+  nearWhy: "The plot touches a protected area.",
+});
+const ecoZone = tngis({
+  id: "eco_zone",
+  label: "Eco-sensitive zone",
+  what: "eco-sensitive zone",
+  insideStatus: CONFIRM,
+  insideSeverity: MODERATE,
+  office: "the District Forest Officer",
+  insideWhy: "The zone's notification bans or regulates some activities around the sanctuary; read it for what may be built here.",
+  nearWhy: "",
+});
+const haca = tngis({
+  id: "haca",
+  label: "Hill Area Conservation Authority area",
+  what: "HACA area",
+  insideStatus: CONFIRM,
+  insideSeverity: MODERATE,
+  office: "the local planning authority",
+  insideWhy: "Building, layouts and land conversion here need Hill Area Conservation Authority (HACA) approval.",
+  nearWhy: "",
+});
+const sipcot = tngis({
+  id: "sipcot",
+  label: "SIPCOT industrial estate",
+  what: "SIPCOT industrial estate",
+  insideStatus: CONFIRM,
+  insideSeverity: MODERATE,
+  office: "the SIPCOT estate office",
+  insideWhy: "SIPCOT allots estate land on long lease; confirm this survey is private land outside its allotment.",
+  nearWhy: "An industrial estate nearby brings heavy traffic and can bring noise and pollution.",
+});
+
 export const LOCATION_CHECKS = [flood, railway, aerodrome, quarry, defence];
+export const TNGIS_ZONE_CHECKS = [reserveForest, sanctuary, ecoZone, haca, sipcot];

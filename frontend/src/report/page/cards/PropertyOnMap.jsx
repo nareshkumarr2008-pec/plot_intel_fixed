@@ -1,3 +1,4 @@
+import { localBodyName } from "../../logic/offices.js";
 import { fmtIN as fmt } from "../../../lib/format.js";
 import { Card } from "../../bodies/ui/Card.jsx";
 import { Kv } from "../../bodies/ui/Kv.jsx";
@@ -66,6 +67,18 @@ export function PropertyOnMap({ p, f, c }) {
             ],
             ["Taluk", p.taluk],
             ["District", p.district],
+            [
+              "Local body",
+              localBodyName(p) ? (
+                <>
+                  {localBodyName(p)}
+                  {p.local_body.ward ? `, ward ${p.local_body.ward}` : ""}
+                  {p.local_body.cumta ? <small> · inside the CUMTA (Chennai metropolitan) area</small> : null}
+                </>
+              ) : (
+                ""
+              ),
+            ],
             [
               "Revenue codes",
               p.rev_codes?.district ? `${p.rev_codes.district} / ${p.rev_codes.taluk} / ${p.rev_codes.village}` : "",

@@ -17,6 +17,7 @@ export const SECTIONS = [
   { id: "burial", label: "Burial grounds", group: "site" },
   { id: "power", label: "Power lines", group: "site" },
   { id: "location", label: "Location hazards", group: "site" },
+  { id: "zones", label: "Protected and regulated areas", group: "site" },
   { id: "nuisance", label: "Nuisances nearby", group: "site" },
   { id: "tasmac", label: "TASMAC shops", group: "site" },
   { id: "groundwater", label: "Groundwater", group: "site" },

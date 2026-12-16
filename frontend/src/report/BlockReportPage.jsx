@@ -37,10 +37,10 @@ import { SoilCard } from "./page/cards/SoilCard.jsx";
 import { ShapeCard } from "./page/cards/ShapeCard.jsx";
 import { FmbCard } from "./page/cards/FmbCard.jsx";
 import { EcourtsCard } from "./page/cards/EcourtsCard.jsx";
-import { LocationCard } from "./page/cards/LocationCard.jsx";
+import { LocationCard, LOCATION_IDS, ZONE_IDS, ZONE_SUB } from "./page/cards/LocationCard.jsx";
 import { Sec } from "./page/SecContext.jsx";
 
-const LOCATION = ["flood_zone", "railway", "aerodrome", "quarry", "defence"];
+const plotsFor = (ids, from) => Object.fromEntries(ids.map((id) => [id, from(id).p]));
 
 /** the EC card of a survey: its own EC, the joint EC at its lead survey, or a pointer to that survey */
 function SurveyEc({ m, i, share, checks }) {
@@ -142,7 +142,10 @@ export default function BlockReportPage({ group, now, ai = null, onPrint }) {
         <Site sec="burial" c={S.burial}><BurialCard p={from("burial").p} c={S.burial} /></Site>
         <Site sec="power" c={S.ht_line}><PowerCard p={from("ht_line").p} c={S.ht_line} /></Site>
         <Sec id="location">
-          <LocationCard p={p0} C={S} P={Object.fromEntries(LOCATION.map((id) => [id, from(id).p]))} />
+          <LocationCard p={p0} C={S} P={plotsFor(LOCATION_IDS, from)} />
+        </Sec>
+        <Sec id="zones">
+          <LocationCard p={p0} C={S} P={plotsFor(ZONE_IDS, from)} ids={ZONE_IDS} title="Protected and regulated areas" sub={ZONE_SUB} />
         </Sec>
         <Site sec="nuisance" c={S.nuisance}><NuisanceCard p={from("nuisance").p} c={S.nuisance} /></Site>
         <Site sec="tasmac" c={S.tasmac}><TasmacCard p={from("tasmac").p} c={S.tasmac} /></Site>
