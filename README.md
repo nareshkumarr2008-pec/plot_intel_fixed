@@ -140,7 +140,7 @@ GIS_MOBILE=your-10-digit-mobile
 GIS_PASSWORD=your-gi-viewer-password
 ```
 
-PlotChoice asks for the GI Viewer captcha once when it opens; after that Patta, FMB, ULPIN and the sub-division are read without an OTP. Without these lines, Patta / FMB use eservices (OTP).
+PlotChoice asks for the GI Viewer captcha the first time a Patta / FMB lookup or the land report needs it (or when you click the bottom-right TNGIS badge), not when the app opens; after that Patta, FMB, ULPIN and the sub-division are read without an OTP. Without these lines, Patta / FMB use eservices (OTP).
 
 **Registration cost in the report** (sale deed, % of the higher of sale price / guideline value; confirm the current fee on tnreginet):
 
