@@ -12,8 +12,7 @@ import { titleDocs } from "./ecMarks.js";
 
 const TOC_CHECKS = ["stamp_47a", "parent_only", "wet_land"];
 
-export const CORRIDOR_ONLY =
-  "Acquisition notices are not loaded, so this is a corridor model only.";
+export const CORRIDOR_ONLY = "Acquisition notices are not loaded, so this is a corridor model only.";
 
 /**
  * The standard wording of the summary, used until a drafted summary arrives (and whenever it is rejected):
@@ -53,11 +52,8 @@ export function ruleText(p, f, sc) {
             source: "Encumbrance certificate",
           }),
         );
-      steps.push(
-        "Ask the seller for the loan closure letter and the registered receipt or release for each open loan.",
-      );
-    } else if (L?.loans?.length)
-      s.push("Every loan in the EC has a matching receipt or release.");
+      steps.push("Ask the seller for the loan closure letter and the registered receipt or release for each open loan.");
+    } else if (L?.loans?.length) s.push("Every loan in the EC has a matching receipt or release.");
     else if (!ec.nil) s.push("No loan (mortgage) documents were found in it.");
     if (ec.nil)
       toc.push({
@@ -71,71 +67,49 @@ export function ruleText(p, f, sc) {
         `Collect from the seller the original title deeds the EC lists: ${deeds
           .slice(0, 8)
           .map((e) => `${e.doc_no} (${e.kind})`)
-          .join(
-            ", ",
-          )}${deeds.length > 8 ? `, and ${deeds.length - 8} more` : ""}.`,
+          .join(", ")}${deeds.length > 8 ? `, and ${deeds.length - 8} more` : ""}.`,
       );
     if (ec.to)
       steps.push(
         `Just before registration, get a fresh EC up to the month of registration, to catch anything registered after ${dmy(ec.to)}.`,
       );
   } else {
-    s.push(
-      "The encumbrance certificate has not been fetched, so loans and past sales are not checked.",
-    );
+    s.push("The encumbrance certificate has not been fetched, so loans and past sales are not checked.");
     steps.push("Fetch the EC for at least 30 years and check it for loans.");
   }
   if (rw?.status === "notified") {
     s.push("This survey is named in a road acquisition notice.");
     toc.push({
       title: "Road acquisition notice",
-      detail:
-        "The survey number appears in a gazette notice for road widening. Part or all of the land may be acquired.",
+      detail: "The survey number appears in a gazette notice for road widening. Part or all of the land may be acquired.",
       source: "Gazette notices",
     });
   } else if (rw?.status === "corridor") {
     const h = rw.corridor[0];
-    s.push(
-      `Part of the plot lies inside the modelled widening corridor of ${h.road} (${h.pct_60}% within a 60 m right of way).`,
-    );
+    s.push(`Part of the plot lies inside the modelled widening corridor of ${h.road} (${h.pct_60}% within a 60 m right of way).`);
     toc.push({
       title: `${h.road} widening corridor`,
       detail: `${fmt(h.area_60_m2)} m² of the plot is within 30 m of the highway centre line. This is a model, not a notice.`,
       source: "NH centre lines (modelled corridor)",
     });
-    steps.push(
-      "Ask NHAI or the Highways Department whether 3A, 3D or Section 15 notices cover this village.",
-    );
-  } else if (rw)
-    s.push(
-      `No national-highway widening corridor touches this survey.${noticesLoaded(rw) ? "" : ` ${CORRIDOR_ONLY}`}`,
-    );
-  if (!p.geometry)
-    steps.push(
-      "Check road widening and the boundary on the TNGIS GI Viewer, or add this district to PlotChoice.",
-    );
+    steps.push("Ask NHAI or the Highways Department whether 3A, 3D or Section 15 notices cover this village.");
+  } else if (rw) s.push(`No national-highway widening corridor touches this survey.${noticesLoaded(rw) ? "" : ` ${CORRIDOR_ONLY}`}`);
+  if (!p.geometry) steps.push("Check road widening and the boundary on the TNGIS GI Viewer, or add this district to PlotChoice.");
   if (!f.patta) {
     s.push("The patta (owner and land type) has not been read.");
-    steps.push(
-      "Read the patta and confirm the seller is the patta holder for this survey.",
-    );
+    steps.push("Read the patta and confirm the seller is the patta holder for this survey.");
   }
   const o = ownership(f);
   if (o.match === false) {
-    s.push(
-      "The patta owner is not the buyer in the latest transfer shown in the EC.",
-    );
+    s.push("The patta owner is not the buyer in the latest transfer shown in the EC.");
     toc.push({
       title: "Patta and EC owners differ",
       detail:
         "The patta is in a different name from the latest buyer in the EC. The patta transfer (mutation) may be pending, or a sale may be unregistered.",
       source: "Patta and encumbrance certificate",
     });
-    steps.push(
-      "Ask the seller for the patta transfer order, or apply for mutation before registration.",
-    );
-  } else if (o.match === true)
-    s.push("The patta owner matches the latest buyer in the EC.");
+    steps.push("Ask the seller for the patta transfer order, or apply for mutation before registration.");
+  } else if (o.match === true) s.push("The patta owner matches the latest buyer in the EC.");
   const A = f.areg?.land;
   if (A?.verdict === "restricted") {
     const l = restrictedLabels(A).join(", ");
@@ -146,54 +120,37 @@ export function ruleText(p, f, sc) {
         "Temple, water-body and poramboke land usually cannot be sold privately. Confirm on the A-Register extract and with the Tahsildar before paying anything.",
       source: "A-Register (eservices.tn.gov.in)",
     });
-    steps.push(
-      "Get the A-Register extract certified by the Village Administrative Officer or the Tahsildar.",
-    );
-  } else if (A?.verdict === "private")
-    s.push("The A-Register shows this survey as private (ryotwari) land.");
-  else if (!f.areg)
-    steps.push(
-      "Check the A-Register to confirm the land is not temple, water-body or poramboke land.",
-    );
+    steps.push("Get the A-Register extract certified by the Village Administrative Officer or the Tahsildar.");
+  } else if (A?.verdict === "private") s.push("The A-Register shows this survey as private (ryotwari) land.");
+  else if (!f.areg) steps.push("Check the A-Register to confirm the land is not temple, water-body or poramboke land.");
   const W = p.water;
   if (W?.status === "inside") {
     const x = W.inside[0];
-    s.push(
-      `On the map the plot overlaps ${x.name ? x.name + " (" + x.kind + ")" : "a " + x.kind} by about ${fmt(x.overlap_m2)} m² (${x.pct}%).`,
-    );
+    s.push(`On the map the plot overlaps ${x.name ? x.name + " (" + x.kind + ")" : "a " + x.kind} by about ${fmt(x.overlap_m2)} m² (${x.pct}%).`);
     toc.push({
       title: "Plot overlaps a water body",
       detail: `${x.pct}% of the plot lies inside a mapped ${x.kind}. Water bodies cannot be bought or built on; boundaries on the map can be off by a few metres, so confirm with the FMB sketch and the A-Register.`,
       source: W.source,
     });
-    steps.push(
-      "Compare the FMB sketch with the water body edge on the ground, and check the A-Register classification.",
-    );
+    steps.push("Compare the FMB sketch with the water body edge on the ground, and check the A-Register classification.");
   } else if (W?.status === "near")
     s.push(
       `A ${W.near[0].kind} is ${distanceText(W.near[0].distance_m)} from the plot; buffer rules around tanks and channels can limit building.`,
     );
-  else if (W?.status === "clear")
-    s.push("No mapped water body is on or next to the plot.");
+  else if (W?.status === "clear") s.push("No mapped water body is on or next to the plot.");
   const P = p.power;
   if (P?.status === "crosses") {
     const x = P.crosses[0];
-    s.push(
-      `An HT power line${x.kv ? " (" + x.kv + " kV)" : ""} passes over the plot.`,
-    );
+    s.push(`An HT power line${x.kv ? " (" + x.kv + " kV)" : ""} passes over the plot.`);
     toc.push({
       title: "HT power line over the plot",
       detail: `About ${x.length_m} m of ${x.kv ? x.kv + " kV " : ""}line crosses the plot${P.towers_on_plot ? " and a tower stands on it" : ""}. No construction is allowed under the line or inside its safety corridor.`,
       source: P.source,
     });
-    steps.push(
-      "Ask TANGEDCO or TANTRANSCO for the line's voltage and safety corridor before planning any building.",
-    );
+    steps.push("Ask TANGEDCO or TANTRANSCO for the line's voltage and safety corridor before planning any building.");
   } else if (P?.status === "corridor") {
     const x = P.corridor[0];
-    s.push(
-      `The plot is ${distanceText(x.distance_m)} from an HT power line, inside its usual safety corridor.`,
-    );
+    s.push(`The plot is ${distanceText(x.distance_m)} from an HT power line, inside its usual safety corridor.`);
     toc.push({
       title: "Inside an HT line safety corridor",
       detail: `${x.kv ? `The ${x.kv} kV line` : "The line"} is ${distanceText(x.distance_m)} away; its usual corridor is about ${x.corridor_m} m each side. Building near it is restricted.`,
@@ -205,34 +162,24 @@ export function ruleText(p, f, sc) {
     s.push("On the map the plot overlaps a burial ground.");
     toc.push({
       title: "Plot overlaps a burial ground",
-      detail:
-        "A mapped burial ground or crematorium overlaps the plot. Confirm with the A-Register classification and on site.",
+      detail: "A mapped burial ground or crematorium overlaps the plot. Confirm with the A-Register classification and on site.",
       source: B.source,
     });
-  } else if (B?.status === "near")
-    s.push(`A burial ground is within ${distanceText(B.near_m)} of the plot.`);
+  } else if (B?.status === "near") s.push(`A burial ground is within ${distanceText(B.near_m)} of the plot.`);
   for (const w of p.nearby?.warnings || []) {
-    s.push(
-      `${w.label} ${w.inside ? "touches the plot" : "about " + distanceText(w.m) + " away"}.`,
-    );
+    s.push(`${w.label} ${w.inside ? "touches the plot" : "about " + distanceText(w.m) + " away"}.`);
     if (w.cat === "landfill")
       toc.push({
         title: `Landfill or dump yard ${w.inside ? "next to the plot" : distanceText(w.m) + " away"}`,
-        detail:
-          "Landfills bring smell, flies, groundwater risk and lower resale value. Visit at different times of day.",
+        detail: "Landfills bring smell, flies, groundwater risk and lower resale value. Visit at different times of day.",
         source: p.nearby.source,
       });
   }
   const G = p.groundwater;
-  if (G?.status === "ok")
-    s.push(
-      `Groundwater at the nearest observation wells is about ${G.avg_depth_m} m below ground (${G.band}).`,
-    );
+  if (G?.status === "ok") s.push(`Groundwater at the nearest observation wells is about ${G.avg_depth_m} m below ground (${G.band}).`);
   const S = p.soil;
   if (S?.status === "ok") {
-    s.push(
-      `The soil is estimated as ${S.common.toLowerCase()} (${S.group}), ${S.texture.toLowerCase()} at ${S.depth || "30–60 cm"}.`,
-    );
+    s.push(`The soil is estimated as ${S.common.toLowerCase()} (${S.group}), ${S.texture.toLowerCase()} at ${S.depth || "30–60 cm"}.`);
     if (S.risk === "high")
       toc.push({
         title: `${S.common}: get a soil test before building`,
@@ -248,10 +195,7 @@ export function ruleText(p, f, sc) {
         ? "A TASMAC shop is mapped on the plot."
         : `The nearest operating TASMAC shop is ${distanceText(n.distance_m)} ${n.direction} of the plot boundary in a straight line${n.conf !== "ok" ? " (the position of that shop is in doubt)" : ""}.`,
     );
-  } else if (T?.status === "none_near")
-    s.push(
-      `No operating TASMAC shop is mapped within ${distanceText(T.look_m)} of the plot.`,
-    );
+  } else if (T?.status === "none_near") s.push(`No operating TASMAC shop is mapped within ${distanceText(T.look_m)} of the plot.`);
   const Q = f.waqf;
   if (Q?.status === "waqf") {
     s.push("The survey is listed in the Tamil Nadu Waqf Board's lands list.");
@@ -260,9 +204,7 @@ export function ruleText(p, f, sc) {
       detail: `${(Q.matches || []).map((m) => (m.waqf_name_en || m.waqf_name) + " (ID " + m.waqf_id + ")").join(", ")} lists survey ${Q.searched?.survey_no} in ${Q.searched?.village}. Waqf property cannot be sold; get a written clearance from the Waqf Board.`,
       source: Q.source,
     });
-    steps.push(
-      "Ask the Tamil Nadu Waqf Board in writing for a clearance on this survey.",
-    );
+    steps.push("Ask the Tamil Nadu Waqf Board in writing for a clearance on this survey.");
   } else if (Q?.status === "check")
     toc.push({
       title: "Possible Waqf land entry",
@@ -270,25 +212,14 @@ export function ruleText(p, f, sc) {
         "A Waqf institution lists the same survey number here with a different sub-division, or the village could not be compared. Check the entry on tnwb.tn.gov.in.",
       source: Q.source,
     });
-  else if (Q?.status === "clear")
-    s.push("The survey is not in the Waqf Board's lands list.");
-  else if (!Q)
-    steps.push("Check the Tamil Nadu Waqf Board lands list for this survey.");
-  if (!f.fmb)
-    steps.push(
-      "Get the FMB sketch and compare its measurements with the plot on the ground.",
-    );
+  else if (Q?.status === "clear") s.push("The survey is not in the Waqf Board's lands list.");
+  else if (!Q) steps.push("Check the Tamil Nadu Waqf Board lands list for this survey.");
+  if (!f.fmb) steps.push("Get the FMB sketch and compare its measurements with the plot on the ground.");
   if (sc.checks.find((c) => c.id === "ecourts")?.status === NOT_CHECKED)
-    steps.push(
-      "Search eCourts for court cases naming the owners in the patta and the EC.",
-    );
+    steps.push("Search eCourts for court cases naming the owners in the patta and the EC.");
   // checks whose finding is itself the point to confirm (EC remarks and entries, patta land type)
-  for (const c of sc?.checks || [])
-    if (TOC_CHECKS.includes(c.id) && c.severity)
-      toc.push({ title: c.finding, detail: c.action, source: c.source });
-  steps.push(
-    "Confirm the land use and the layout or building approvals before paying an advance.",
-  );
+  for (const c of sc?.checks || []) if (TOC_CHECKS.includes(c.id) && c.severity) toc.push({ title: c.finding, detail: c.action, source: c.source });
+  steps.push("Confirm the land use and the layout or building approvals before paying an advance.");
   return {
     headline: sc.verdict.label,
     summary: s.join(" "),

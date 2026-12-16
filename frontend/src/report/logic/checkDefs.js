@@ -4,15 +4,7 @@
 //   clear; the drafted summary is rejected for it while the check is adverse),
 //   resolve(p, f) -> { status, severity, finding, factFinding?, badge, source?, action?, rule?, floor?, data? }
 //   (factFinding: the finding without personal names, sent to the summary service instead of `finding`).
-import {
-  CLEAR,
-  ADVERSE,
-  CONFIRM,
-  NOT_CHECKED,
-  CRITICAL,
-  MODERATE,
-  MINOR,
-} from "./checkStatus.js";
+import { CLEAR, ADVERSE, CONFIRM, NOT_CHECKED, CRITICAL, MODERATE, MINOR } from "./checkStatus.js";
 import { years } from "./years.js";
 import { dmy } from "./dates.js";
 import { distanceText } from "./distanceText.js";
@@ -37,20 +29,14 @@ export const RULES = {
     "Tamil Nadu change of land use rules, 2017 (non-planning areas; amended since): wet land needs permission to change its use before building. In a planning area the master plan or DTCP decides.",
 };
 
-const notChecked = (finding, action = "", badge = "Not checked") => ({
-  status: NOT_CHECKED,
-  finding,
-  action,
-  badge,
-});
+const notChecked = (finding, action = "", badge = "Not checked") => ({ status: NOT_CHECKED, finding, action, badge });
 
 const ecSource = (f) =>
   f.ec
     ? `Encumbrance certificate${f.ec.source === "upload" ? " (uploaded)" : ""}${f.ec.sro ? `, ${f.ec.sro} SRO` : ""}`
     : "Encumbrance certificate (tnreginet.gov.in)";
 
-const ecAction = (p, f) =>
-  `Apply for an EC covering at least 30 years at ${sroOffice(p, f)} or on tnreginet.gov.in.`;
+const ecAction = (p, f) => `Apply for an EC covering at least 30 years at ${sroOffice(p, f)} or on tnreginet.gov.in.`;
 
 const encumbrance = {
   id: "encumbrance",
@@ -69,18 +55,10 @@ const encumbrance = {
       unmatched: L?.unmatched_closers?.length || 0,
       nil: !!ec?.nil,
     };
-    if (!ec)
-      return {
-        ...notChecked("Encumbrance certificate not fetched", ecAction(p, f)),
-        data,
-      };
+    if (!ec) return { ...notChecked("Encumbrance certificate not fetched", ecAction(p, f)), data };
     if (!L)
       return {
-        ...notChecked(
-          "EC fetched, but its loans and releases were not read",
-          "Read the EC for loans and releases, or have an advocate review it.",
-          "Loans not read",
-        ),
+        ...notChecked("EC fetched, but its loans and releases were not read", "Read the EC for loans and releases, or have an advocate review it.", "Loans not read"),
         data,
       };
     if (data.open)
@@ -108,16 +86,10 @@ const encumbrance = {
         severity: MINOR,
         finding: `${nOf(data.unmatched, "release")} in the EC ${data.unmatched > 1 ? "name" : "names"} no loan in this period`,
         badge: "Confirm",
-        action:
-          "Ask the seller for the earlier loan documents these releases close.",
+        action: "Ask the seller for the earlier loan documents these releases close.",
         data,
       };
-    return {
-      status: CLEAR,
-      finding: "No open loan in the EC",
-      badge: "Clear",
-      data,
-    };
+    return { status: CLEAR, finding: "No open loan in the EC", badge: "Clear", data };
   },
 };
 
@@ -129,19 +101,9 @@ const ecCoverage = {
   source: (p, f) => ecSource(f),
   resolve(p, f) {
     const ec = f.ec;
-    if (!ec)
-      return {
-        ...notChecked("EC period not known: no EC fetched", ecAction(p, f)),
-        data: { years: 0 },
-      };
+    if (!ec) return { ...notChecked("EC period not known: no EC fetched", ecAction(p, f)), data: { years: 0 } };
     const yrs = years(ec.from, ec.to);
-    if (yrs >= 30)
-      return {
-        status: CLEAR,
-        finding: `EC covers ${yrs} years`,
-        badge: `${yrs} years`,
-        data: { years: yrs },
-      };
+    if (yrs >= 30) return { status: CLEAR, finding: `EC covers ${yrs} years`, badge: `${yrs} years`, data: { years: yrs } };
     return {
       status: CONFIRM,
       severity: MODERATE,
@@ -164,12 +126,7 @@ const ownerMatch = {
     const o = ownership(f);
     const data = { match: o.match };
     if (o.match === true)
-      return {
-        status: CLEAR,
-        finding: "Patta owner is the buyer in the latest EC transfer",
-        badge: "Agrees",
-        data,
-      };
+      return { status: CLEAR, finding: "Patta owner is the buyer in the latest EC transfer", badge: "Agrees", data };
     if (o.match === false)
       return {
         status: ADVERSE,
@@ -181,13 +138,7 @@ const ownerMatch = {
         data,
       };
     if (!f.patta && !f.ec)
-      return {
-        ...notChecked(
-          "Owner not compared: neither the patta nor the EC was read",
-          "Get the patta and the EC, and confirm the seller holds the patta.",
-        ),
-        data,
-      };
+      return { ...notChecked("Owner not compared: neither the patta nor the EC was read", "Get the patta and the EC, and confirm the seller holds the patta."), data };
     return {
       status: CONFIRM,
       severity: MODERATE,
@@ -201,8 +152,7 @@ const ownerMatch = {
               ? "Owner not compared: names in the EC transfers were not read"
               : "Owner not compared: no sale, gift or settlement in this EC",
       badge: "Partial",
-      action:
-        "Compare the patta owner with the buyer named in the latest registered sale deed.",
+      action: "Compare the patta owner with the buyer named in the latest registered sale deed.",
       data,
     };
   },
@@ -219,14 +169,10 @@ const patta = {
   label: "Patta / chitta",
   record: "patta",
   key: true,
-  source: (p, f) =>
-    PATTA_SOURCE[f.patta?.source] || "Patta (eservices.tn.gov.in)",
+  source: (p, f) => PATTA_SOURCE[f.patta?.source] || "Patta (eservices.tn.gov.in)",
   resolve(p, f) {
     if (!f.patta)
-      return notChecked(
-        "Patta not read",
-        `Read the patta on eservices.tn.gov.in, or get a copy from the seller and confirm it with ${vaoOffice(p)}.`,
-      );
+      return notChecked("Patta not read", `Read the patta on eservices.tn.gov.in, or get a copy from the seller and confirm it with ${vaoOffice(p)}.`);
     if (pattaSurveyMismatch(f.patta, p))
       return {
         status: CONFIRM,
@@ -235,11 +181,7 @@ const patta = {
         badge: "Other survey",
         action: `Get the patta for survey ${p.survey_no} from eservices.tn.gov.in or ${vaoOffice(p)}.`,
       };
-    return {
-      status: CLEAR,
-      finding: "Patta read for this survey",
-      badge: "Read",
-    };
+    return { status: CLEAR, finding: "Patta read for this survey", badge: "Read" };
   },
 };
 
@@ -247,12 +189,7 @@ const classification = {
   id: "classification",
   label: "Land classification (A-Register)",
   record: "areg",
-  source: (p, f) =>
-    f.areg?.source === "tslr"
-      ? "TSLR extract (eservices.tn.gov.in)"
-      : f.areg
-        ? "A-Register (eservices.tn.gov.in)"
-        : "A-Register",
+  source: (p, f) => (f.areg?.source === "tslr" ? "TSLR extract (eservices.tn.gov.in)" : f.areg ? "A-Register (eservices.tn.gov.in)" : "A-Register"),
   deny: /\b(private|ryotwari) land\b|\bnot (a )?(government|poramboke|temple) land\b/i,
   resolve(p, f) {
     const A = f.areg?.land;
@@ -269,10 +206,7 @@ const classification = {
     const severe = hits.filter((c) => !c.confirmOnly);
     if (A?.verdict === "restricted" || severe.length) {
       const fromAreg = A?.verdict === "restricted";
-      const what = fromAreg
-        ? restrictedLabels(A).join(", ") ||
-          severe.map((c) => c.label).join(", ")
-        : severe.map((c) => c.label).join(", ");
+      const what = fromAreg ? restrictedLabels(A).join(", ") || severe.map((c) => c.label).join(", ") : severe.map((c) => c.label).join(", ");
       data.scoreNote = fromAreg
         ? "A-Register: " + restrictedLabels(A).join(", ").toLowerCase()
         : "patta land type: " + what.toLowerCase();
@@ -280,9 +214,7 @@ const classification = {
         status: ADVERSE,
         severity: CRITICAL,
         floor: "HIGH",
-        finding: fromAreg
-          ? `A-Register classifies the land as ${what}`
-          : `Patta land type reads “${f.patta.fields["Land type"]}” (${what})`,
+        finding: fromAreg ? `A-Register classifies the land as ${what}` : `Patta land type reads “${f.patta.fields["Land type"]}” (${what})`,
         badge: "Restricted",
         action: `Do not pay. Get the A-Register extract certified by ${tahsildarOffice(p)} and ask whether this land can be registered.`,
         data,
@@ -297,13 +229,7 @@ const classification = {
         action: `Ask ${tahsildarOffice(p)} for the patta's origin (natham or ryotwari patta) before paying.`,
         data,
       };
-    if (isPrivate)
-      return {
-        status: CLEAR,
-        finding: "A-Register shows private (ryotwari) land",
-        badge: "Private",
-        data,
-      };
+    if (isPrivate) return { status: CLEAR, finding: "A-Register shows private (ryotwari) land", badge: "Private", data };
     if (f.areg)
       return {
         status: CONFIRM,
@@ -313,13 +239,7 @@ const classification = {
         action: `Ask ${vaoOffice(p)} for the A-Register entry and confirm the land classification.`,
         data,
       };
-    return {
-      ...notChecked(
-        "Land classification not read",
-        "Fetch the A-Register on eservices.tn.gov.in, or ask the VAO for the extract.",
-      ),
-      data,
-    };
+    return { ...notChecked("Land classification not read", "Fetch the A-Register on eservices.tn.gov.in, or ask the VAO for the extract."), data };
   },
 };
 
@@ -334,15 +254,8 @@ const wetLand = {
   resolve(p, f) {
     const type = f.patta?.fields?.["Land type"];
     if (!f.patta)
-      return notChecked(
-        "Patta not read, so the land type is not known",
-        "Read the patta to see whether the land is wet (nanjai) or dry (punjai).",
-      );
-    if (!type)
-      return notChecked(
-        "The patta does not show the land type",
-        `Ask ${vaoOffice(p)} whether the land is wet (nanjai) or dry (punjai).`,
-      );
+      return notChecked("Patta not read, so the land type is not known", "Read the patta to see whether the land is wet (nanjai) or dry (punjai).");
+    if (!type) return notChecked("The patta does not show the land type", `Ask ${vaoOffice(p)} whether the land is wet (nanjai) or dry (punjai).`);
     if (WET_RE.test(type))
       return {
         status: CONFIRM,
@@ -353,11 +266,7 @@ const wetLand = {
           "Before paying, ask the DTCP office or the local planning authority whether this land can be converted and what the conversion needs. Budget the time and fees, or buy only if you will keep it as farm land.",
         rule: RULES.wetLand,
       };
-    return {
-      status: CLEAR,
-      finding: `Patta land type reads “${type}”, not wet land`,
-      badge: "Not wet",
-    };
+    return { status: CLEAR, finding: `Patta land type reads “${type}”, not wet land`, badge: "Not wet" };
   },
 };
 
@@ -368,26 +277,15 @@ const stamp47a = {
   source: (p, f) => ecSource(f),
   resolve(p, f) {
     const L = f.loans;
-    if (!f.ec)
-      return notChecked("Encumbrance certificate not fetched", ecAction(p, f));
-    if (f.ec.nil)
-      return {
-        status: CLEAR,
-        finding: "Nil EC: no document, so no Section 47-A remark",
-        badge: "None",
-      };
+    if (!f.ec) return notChecked("Encumbrance certificate not fetched", ecAction(p, f));
+    if (f.ec.nil) return { status: CLEAR, finding: "Nil EC: no document, so no Section 47-A remark", badge: "None" };
     if (!Array.isArray(L?.stamp_47a))
       return notChecked(
         "The EC text was not read for Section 47-A remarks",
         "Fetch the EC again so its text is read, or read the remarks column yourself.",
       );
     const hits = L.stamp_47a;
-    if (!hits.length)
-      return {
-        status: CLEAR,
-        finding: "No Section 47-A remark in the EC text",
-        badge: "None",
-      };
+    if (!hits.length) return { status: CLEAR, finding: "No Section 47-A remark in the EC text", badge: "None" };
     const docs = hits.map((x) => x.doc_no).filter(Boolean);
     return {
       status: CONFIRM,
@@ -408,25 +306,10 @@ const parentOnly = {
   source: (p, f) => ecSource(f),
   resolve(p, f) {
     const sub = String(f.ec?.subdiv || p.subdiv || "").trim();
-    if (!f.ec)
-      return notChecked("Encumbrance certificate not fetched", ecAction(p, f));
-    if (!sub || sub === "-")
-      return {
-        status: CLEAR,
-        finding: "Not a sub-divided survey",
-        badge: "No sub-division",
-      };
-    if (f.ec.nil)
-      return {
-        status: CLEAR,
-        finding: "Nil EC: no document to compare",
-        badge: "None",
-      };
-    const hits = parentOnlyEntries(
-      f.loans?.entries,
-      p.survey_no || f.ec.survey,
-      sub,
-    );
+    if (!f.ec) return notChecked("Encumbrance certificate not fetched", ecAction(p, f));
+    if (!sub || sub === "-") return { status: CLEAR, finding: "Not a sub-divided survey", badge: "No sub-division" };
+    if (f.ec.nil) return { status: CLEAR, finding: "Nil EC: no document to compare", badge: "None" };
+    const hits = parentOnlyEntries(f.loans?.entries, p.survey_no || f.ec.survey, sub);
     if (hits == null)
       return notChecked(
         "Survey numbers were not read from the EC entries",
@@ -466,29 +349,18 @@ const waqf = {
         floor: "HIGH",
         finding: "Listed in the Tamil Nadu Waqf Board lands list",
         badge: "Waqf land",
-        action:
-          "Do not pay. Ask the Tamil Nadu Waqf Board in writing for a clearance on this survey.",
+        action: "Do not pay. Ask the Tamil Nadu Waqf Board in writing for a clearance on this survey.",
       };
     if (st === "check")
       return {
         status: CONFIRM,
         severity: MODERATE,
-        finding:
-          "Possible Waqf entry: same survey number, different sub-division or village not compared",
+        finding: "Possible Waqf entry: same survey number, different sub-division or village not compared",
         badge: "Check",
-        action:
-          "Check the entry on tnwb.tn.gov.in and ask the Waqf Board in writing.",
+        action: "Check the entry on tnwb.tn.gov.in and ask the Waqf Board in writing.",
       };
-    if (st === "clear")
-      return {
-        status: CLEAR,
-        finding: "Survey not in the Waqf Board lands list",
-        badge: "Not listed",
-      };
-    return notChecked(
-      "Waqf Board lands list not searched",
-      "Search the Tamil Nadu Waqf Board lands list for this survey.",
-    );
+    if (st === "clear") return { status: CLEAR, finding: "Survey not in the Waqf Board lands list", badge: "Not listed" };
+    return notChecked("Waqf Board lands list not searched", "Search the Tamil Nadu Waqf Board lands list for this survey.");
   },
 };
 
@@ -499,11 +371,7 @@ const boundary = {
   source: "TNGIS cadastral map (Dec 2024 snapshot)",
   resolve(p) {
     return p.geometry
-      ? {
-          status: CLEAR,
-          finding: "Boundary found on the TNGIS cadastral map",
-          badge: "TNGIS",
-        }
+      ? { status: CLEAR, finding: "Boundary found on the TNGIS cadastral map", badge: "TNGIS" }
       : notChecked(
           "Plot not on the map: boundary, area and road widening not checked",
           "Check the boundary on the TNGIS GI Viewer and against the FMB sketch.",
@@ -520,17 +388,13 @@ const fmb = {
   resolve(p, f) {
     return f.fmb
       ? { status: CLEAR, finding: "FMB sketch obtained", badge: "Fetched" }
-      : notChecked(
-          "FMB sketch not fetched",
-          "Get the FMB sketch from eservices.tn.gov.in and compare its measurements on site.",
-        );
+      : notChecked("FMB sketch not fetched", "Get the FMB sketch from eservices.tn.gov.in and compare its measurements on site.");
   },
 };
 
 /** Notices are loaded only when the backend says so; an unknown count is treated as not loaded. */
 export const noticesLoaded = (rw) =>
-  rw?.status === "notified" ||
-  (rw?.sources_checked || []).some((s) => /notices loaded: [1-9]/i.test(s));
+  rw?.status === "notified" || (rw?.sources_checked || []).some((s) => /notices loaded: [1-9]/i.test(s));
 
 const road = {
   id: "road",
@@ -545,9 +409,7 @@ const road = {
     const rw = p.road_widening;
     if (!rw)
       return notChecked(
-        p.geometry
-          ? "Road widening not checked"
-          : "Road widening not checked: plot not on the map",
+        p.geometry ? "Road widening not checked" : "Road widening not checked: plot not on the map",
         "Check the plot on the TNGIS GI Viewer for highway alignments.",
       );
     const pct = Math.max(...(rw.corridor || []).map((h) => h.pct_60 || 0), 0);
@@ -558,8 +420,7 @@ const road = {
         floor: "HIGH",
         finding: "Survey named in a road acquisition notice",
         badge: "Notified",
-        action:
-          "Do not pay. Get the notification from the NHAI project office or the Highways Department (Land Acquisition) and check the area to be taken.",
+        action: "Do not pay. Get the notification from the NHAI project office or the Highways Department (Land Acquisition) and check the area to be taken.",
         data: { pct },
       };
     if (rw.status === "corridor")
@@ -571,12 +432,7 @@ const road = {
         action: `Ask the NHAI project office or the Highways Department whether 3A, 3D or Section 15 notices cover ${p.village || "this village"}.`,
         data: { pct },
       };
-    return {
-      status: CLEAR,
-      finding: "No national-highway widening corridor on this survey",
-      badge: noticesLoaded(rw) ? "Clear" : "Corridor model only",
-      data: { pct },
-    };
+    return { status: CLEAR, finding: "No national-highway widening corridor on this survey", badge: noticesLoaded(rw) ? "Clear" : "Corridor model only", data: { pct } };
   },
 };
 
@@ -590,8 +446,7 @@ const htLine = {
     const P = p.power,
       st = P?.status;
     const data = { crosses: st === "crosses", corridor: st === "corridor" };
-    const action =
-      "Ask TANGEDCO / TANTRANSCO for the line voltage and the clearance required before planning any building.";
+    const action = "Ask TANGEDCO / TANTRANSCO for the line voltage and the clearance required before planning any building.";
     if (st === "crosses") {
       const x = P.crosses[0];
       return {
@@ -627,28 +482,13 @@ const htLine = {
         rule: RULES.htLine,
         data,
       };
-    if (st === "clear")
-      return {
-        status: CLEAR,
-        finding: "No HT power line mapped over or near the plot",
-        badge: "None mapped",
-        data,
-      };
+    if (st === "clear") return { status: CLEAR, finding: "No HT power line mapped over or near the plot", badge: "None mapped", data };
     return { ...notChecked("HT power lines not checked"), data };
   },
 };
 
 /** Water body and burial ground map overlaps share one rule; the A-Register (a government record) outranks the map. */
-const overlapCheck = ({
-  id,
-  label,
-  layer,
-  what,
-  deny,
-  source,
-  action,
-  rule = null,
-}) => ({
+const overlapCheck = ({ id, label, layer, what, deny, source, action, rule = null }) => ({
   id,
   label,
   record: "map",
@@ -659,35 +499,18 @@ const overlapCheck = ({
       st = X?.status;
     const isPrivate = f.areg?.land?.verdict === "private";
     const big = st === "inside" && X.inside.some((x) => x.pct >= 10);
-    const data = {
-      inside: st === "inside",
-      big,
-      near: st === "near",
-      nearM: X?.near_m,
-      isPrivate,
-    };
+    const data = { inside: st === "inside", big, near: st === "near", nearM: X?.near_m, isPrivate };
     const act = action(p);
     if (st === "inside") {
       const x = X.inside[0];
       const overlap = `Plot overlaps a mapped ${x.kind || what} (${x.pct}% of the plot)`;
       const r = rule ? rule(0) : "";
       if (big && !isPrivate)
-        return {
-          status: ADVERSE,
-          severity: MODERATE,
-          floor: "MEDIUM",
-          finding: overlap,
-          badge: "Overlap",
-          action: act,
-          rule: r,
-          data,
-        };
+        return { status: ADVERSE, severity: MODERATE, floor: "MEDIUM", finding: overlap, badge: "Overlap", action: act, rule: r, data };
       return {
         status: CONFIRM,
         severity: MODERATE,
-        finding: isPrivate
-          ? `${overlap}; the A-Register shows private land`
-          : overlap,
+        finding: isPrivate ? `${overlap}; the A-Register shows private land` : overlap,
         badge: "Overlap",
         action: act,
         rule: r,
@@ -707,13 +530,7 @@ const overlapCheck = ({
         data,
       };
     }
-    if (st === "clear")
-      return {
-        status: CLEAR,
-        finding: `No mapped ${what} on or next to the plot`,
-        badge: "None mapped",
-        data,
-      };
+    if (st === "clear") return { status: CLEAR, finding: `No mapped ${what} on or next to the plot`, badge: "None mapped", data };
     return { ...notChecked(`${label} not checked`), data };
   },
 });
@@ -725,8 +542,7 @@ const water = overlapCheck({
   what: "water body",
   source: "Water bodies map",
   deny: /\bno water ?bod(y|ies)\b/i,
-  action: (p) =>
-    `Compare the FMB sketch with the water's edge on site, and confirm the classification with ${tahsildarOffice(p)}.`,
+  action: (p) => `Compare the FMB sketch with the water's edge on site, and confirm the classification with ${tahsildarOffice(p)}.`,
   rule: (m) => (m != null && m <= 15 ? RULES.water15 : ""),
 });
 
@@ -737,30 +553,19 @@ const burial = overlapCheck({
   what: "burial ground",
   source: "Burial grounds map",
   deny: /\bno (burial|cemetery|crematori)/i,
-  action: (p) =>
-    `Confirm with ${tahsildarOffice(p)} and the local body whether any part is a burial ground.`,
+  action: (p) => `Confirm with ${tahsildarOffice(p)} and the local body whether any part is a burial ground.`,
 });
 
 const guideline = {
   id: "guideline",
   label: "Guideline value",
   record: "guideline",
-  source: (p, f) =>
-    gvFacts(f)?.from === "tngis"
-      ? "TNGIS GI Viewer (G-Value)"
-      : "Guideline value, tnreginet.gov.in",
+  source: (p, f) => (gvFacts(f)?.from === "tngis" ? "TNGIS GI Viewer (G-Value)" : "Guideline value, tnreginet.gov.in"),
   resolve(p, f) {
     const g = gvFacts(f);
     return g
-      ? {
-          status: CLEAR,
-          finding: `Guideline value read: ${String(g.text).replace(/\s+/g, " ").slice(0, 80)}`,
-          badge: "Read",
-        }
-      : notChecked(
-          "Guideline value not read",
-          "Look up the guideline value on tnreginet.gov.in before agreeing the stamp duty.",
-        );
+      ? { status: CLEAR, finding: `Guideline value read: ${String(g.text).replace(/\s+/g, " ").slice(0, 80)}`, badge: "Read" }
+      : notChecked("Guideline value not read", "Look up the guideline value on tnreginet.gov.in before agreeing the stamp duty.");
   },
 };
 
@@ -779,14 +584,9 @@ const groundwater = {
           severity: MINOR,
           finding: `Groundwater is ${G.band}: about ${G.avg_depth_m} m below ground at the nearest wells`,
           badge: G.band,
-          action:
-            "Ask neighbours about borewell depth and yield, and plan for a deep borewell or a water connection.",
+          action: "Ask neighbours about borewell depth and yield, and plan for a deep borewell or a water connection.",
         }
-      : {
-          status: CLEAR,
-          finding: `Groundwater about ${G.avg_depth_m} m below ground (${G.band})`,
-          badge: G.band || "Read",
-        };
+      : { status: CLEAR, finding: `Groundwater about ${G.avg_depth_m} m below ground (${G.band})`, badge: G.band || "Read" };
   },
 };
 
@@ -799,19 +599,13 @@ const soil = {
     const S = p.soil;
     if (S?.status !== "ok") return notChecked("Soil type not checked");
     const name = `${S.common} (${S.group})`;
-    if (S.risk === "low")
-      return {
-        status: CLEAR,
-        finding: `${name}, ${S.texture.toLowerCase()} subsoil`,
-        badge: S.common,
-      };
+    if (S.risk === "low") return { status: CLEAR, finding: `${name}, ${S.texture.toLowerCase()} subsoil`, badge: S.common };
     return {
       status: CONFIRM,
       severity: S.risk === "high" ? MODERATE : MINOR,
       finding: `${name}: ${S.note}`,
       badge: S.risk === "high" ? "Soil test" : "Check",
-      action:
-        "Get a soil test (bearing capacity, and swelling for clay soils) before designing the foundation, and budget for it.",
+      action: "Get a soil test (bearing capacity, and swelling for clay soils) before designing the foundation, and budget for it.",
     };
   },
 };
@@ -823,11 +617,7 @@ const nearby = {
   source: (p) => p.nearby?.source || "OpenStreetMap",
   resolve(p) {
     return p.nearby?.status === "ok"
-      ? {
-          status: CLEAR,
-          finding: "Schools, hospitals and transport mapped",
-          badge: "Mapped",
-        }
+      ? { status: CLEAR, finding: "Schools, hospitals and transport mapped", badge: "Mapped" }
       : notChecked("Nearby places not checked");
   },
 };
@@ -838,27 +628,15 @@ const nuisance = {
   record: "map",
   source: (p) => p.nearby?.source || "OpenStreetMap",
   resolve(p) {
-    if (p.nearby?.status !== "ok")
-      return notChecked("Landfills and industrial areas not checked");
+    if (p.nearby?.status !== "ok") return notChecked("Landfills and industrial areas not checked");
     const w = p.nearby.warnings || [];
-    if (!w.length)
-      return {
-        status: CLEAR,
-        finding: "No landfill or industrial area mapped close by",
-        badge: "None close",
-      };
+    if (!w.length) return { status: CLEAR, finding: "No landfill or industrial area mapped close by", badge: "None close" };
     return {
       status: CONFIRM,
       severity: MINOR,
-      finding: w
-        .map(
-          (x) =>
-            `${x.label} ${x.inside ? "touches the plot" : "about " + distanceText(x.m) + " away"}`,
-        )
-        .join("; "),
+      finding: w.map((x) => `${x.label} ${x.inside ? "touches the plot" : "about " + distanceText(x.m) + " away"}`).join("; "),
       badge: "Nearby",
-      action:
-        "Visit at different times of day to judge smell, noise and traffic.",
+      action: "Visit at different times of day to judge smell, noise and traffic.",
     };
   },
 };
@@ -871,26 +649,13 @@ const tasmac = {
   resolve(p) {
     const T = p.tasmac;
     if (T?.status === "none_near")
-      return {
-        status: CLEAR,
-        finding: `No operating TASMAC shop mapped within ${distanceText(T.look_m)}`,
-        badge: "None mapped near",
-      };
-    if (T?.status !== "ok" || !T.nearest)
-      return notChecked("TASMAC shops not checked");
+      return { status: CLEAR, finding: `No operating TASMAC shop mapped within ${distanceText(T.look_m)}`, badge: "None mapped near" };
+    if (T?.status !== "ok" || !T.nearest) return notChecked("TASMAC shops not checked");
     const n = T.nearest;
-    const where = n.on_plot
-      ? "A TASMAC shop is mapped on the plot"
-      : `Nearest TASMAC shop about ${distanceText(n.distance_m)} away`;
+    const where = n.on_plot ? "A TASMAC shop is mapped on the plot" : `Nearest TASMAC shop about ${distanceText(n.distance_m)} away`;
     const badge = n.on_plot ? "On the plot" : distanceText(n.distance_m);
     return n.distance_m <= 500
-      ? {
-          status: CONFIRM,
-          severity: MINOR,
-          finding: where,
-          badge,
-          action: "Visit the area in the evening.",
-        }
+      ? { status: CONFIRM, severity: MINOR, finding: where, badge, action: "Visit the area in the evening." }
       : { status: CLEAR, finding: where, badge };
   },
 };
@@ -902,11 +667,7 @@ const facilities = {
   source: "TNGIS GI Viewer (N-Facility)",
   resolve(p, f) {
     return f.tngis?.facilities
-      ? {
-          status: CLEAR,
-          finding: "Nearby government facilities listed by TNGIS",
-          badge: "Official",
-        }
+      ? { status: CLEAR, finding: "Nearby government facilities listed by TNGIS", badge: "Official" }
       : notChecked("Government facilities not checked");
   },
 };
