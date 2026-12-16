@@ -57,6 +57,29 @@ describe("createPicker", () => {
   });
 });
 
+describe("createPicker while adding surveys to a report", () => {
+  beforeEach(() => useStore.setState({ parcel: { id: 1 }, group: [{ id: 1 }], adding: true, facts: {}, status: "" }));
+
+  it("a click adds the plot to the group and an empty spot keeps the selection", async () => {
+    await createPicker(async () => ({ id: 2, survey_no: "2" }))(3, 4);
+    expect(useStore.getState().group.map((q) => q.id)).toEqual([1, 2]);
+    await createPicker(async () => null)(0, 0);
+    expect(useStore.getState().parcel.id).toBe(2);
+    expect(useStore.getState().group).toHaveLength(2);
+  });
+});
+
+describe("selectionData", () => {
+  it("draws every survey of the group, the shown one thicker", async () => {
+    const { selectionData } = await import("./layers.js");
+    const g = { type: "Polygon", coordinates: [] };
+    const fc = selectionData({ id: 2, geometry: g }, [{ id: 1, geometry: g }, { id: 2, geometry: g }]);
+    expect(fc.features.map((f) => f.properties.focus)).toEqual([false, true]);
+    expect(selectionData({ id: 5, geometry: g }).features).toHaveLength(1);
+    expect(selectionData(null).features).toEqual([]);
+  });
+});
+
 describe("view loaders", () => {
   const fakeMap = (zoom = 16) => {
     const data = {};

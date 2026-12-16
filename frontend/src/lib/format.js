@@ -20,8 +20,17 @@ export function fmtDay(d) {
   return d == null || isNaN(t) ? "" : t.toLocaleDateString("en-IN", { dateStyle: "medium" });
 }
 
-/** Key of a plot in the saved-records cache: district|taluk|village|survey, lower-cased. */
-export const plotKey = (p) =>
+/** Key of a plot in the saved-records cache before sub-divisions were part of it: district|taluk|village|survey. */
+export const legacyPlotKey = (p) =>
   [p.district, p.taluk, p.village, p.survey_no]
     .map((x) => String(x || "").trim().toLowerCase())
     .join("|");
+
+/**
+ * Key of a plot in the saved-records cache: district|taluk|village|survey|sub-division, lower-cased. 148/1 and 148/2
+ * are separate plots on the map, so each keeps its own records; a plot without a sub-division keeps the old key.
+ */
+export const plotKey = (p) => {
+  const sub = String(p.subdiv || "").toLowerCase().replace(/[^0-9a-z]/g, "");
+  return legacyPlotKey(p) + (sub ? "|" + sub : "");
+};

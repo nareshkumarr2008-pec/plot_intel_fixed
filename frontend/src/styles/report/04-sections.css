@@ -577,3 +577,79 @@
 #landReport .shape-notes li[data-tone="good"] {
   color: var(--ok);
 }
+
+/* Report on several surveys: the opening table, the block checks, a heading per survey and the "By survey" line */
+#landReport .bhead {
+  padding: 48px 0 6px;
+  border-bottom: 2px solid var(--ink);
+}
+#landReport .bhead h2 {
+  margin: 4px 0 0;
+}
+#landReport .bhead h2 em {
+  color: var(--blue-text);
+}
+#landReport .bhead p {
+  margin: 8px 0 10px;
+  color: var(--muted);
+}
+#landReport .tbw {
+  overflow-x: auto;
+}
+#landReport .tb.blk a {
+  color: var(--blue-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+#landReport .tb.blk tr.tot td {
+  font-weight: 600;
+  border-top: 2px solid var(--ink);
+}
+#landReport .tb.blk tr.tot small {
+  font-weight: 400;
+  color: var(--muted);
+}
+#landReport .blkchk {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+}
+#landReport .blkc {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 14px 16px;
+}
+#landReport .blkc .ft {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 6px;
+}
+#landReport .blkc p {
+  margin: 8px 0 0;
+}
+#landReport .blkc .lbl {
+  margin-right: 6px;
+}
+#landReport .bysv {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+#landReport .bysv .lbl {
+  margin-right: 2px;
+}
+#landReport .bysv-i {
+  white-space: nowrap;
+}
+@media print {
+  #landReport .bhead {
+    break-after: avoid;
+  }
+}

@@ -35,12 +35,18 @@ import { FmbCard } from "./page/cards/FmbCard.jsx";
 import { EcourtsCard } from "./page/cards/EcourtsCard.jsx";
 import { LocationCard } from "./page/cards/LocationCard.jsx";
 import { Sec } from "./page/SecContext.jsx";
+import BlockReportPage from "./BlockReportPage.jsx";
 
 /**
  * props: parcel, facts, now (Date, fixed per open), ai (null while the summary is being drafted,
- *        {j} when it arrived, {error} when it failed), onPrint (print button; hidden in the modal)
+ *        {j} when it arrived, {error} when it failed), onPrint (print button; hidden in the modal),
+ *        group ([{parcel, facts}] for a report on several surveys; then parcel and facts are not used)
  */
-export default function ReportPage({ parcel: p, facts, now, ai = null, onPrint }) {
+export default function ReportPage({ group, ...props }) {
+  return group ? <BlockReportPage group={group} now={props.now} ai={props.ai} onPrint={props.onPrint} /> : <SurveyReportPage {...props} />;
+}
+
+function SurveyReportPage({ parcel: p, facts, now, ai = null, onPrint }) {
   const { f, checks, C, sc, lists, rules, fresh, rid } = useMemo(() => reportModel(p, facts, now), [p, facts, now]);
   const txt = useMemo(() => reportText(rules, ai, { verdict: sc.verdict, checks }), [rules, ai, sc, checks]);
   const onMap = !!p.geometry;

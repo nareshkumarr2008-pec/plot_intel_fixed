@@ -21,13 +21,14 @@ function Items({ z }) {
   );
 }
 
-export function LocationCard({ p, C }) {
+/** `P`: for each check id, the plot its result came from (the multi-survey report); else `p` for all */
+export function LocationCard({ p, C, P }) {
   return (
     <Card ic="plot" title="Location hazards" sub="Flood hazard zones and mapped railway, aerodrome, quarry and defence land">
       <div className="locs">
         {IDS.map((id) => {
           const c = C[id],
-            z = p[LAYER[id] || id];
+            z = (P?.[id] || p)[LAYER[id] || id];
           return (
             <div className="loc" key={id}>
               <div className="lt">

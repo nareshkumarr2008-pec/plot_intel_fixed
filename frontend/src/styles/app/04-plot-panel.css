@@ -438,3 +438,89 @@
   box-shadow: var(--shadow) !important;
   border: 1px solid var(--line);
 }
+/* "Surveys in this report": several adjoining surveys in one land report */
+.grp {
+  margin: 0 0 14px;
+}
+.grp.on {
+  padding: 12px 14px;
+  border: 1px solid var(--blue-text);
+  background: var(--tint);
+}
+.grp-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 8px;
+}
+.grp-h b {
+  font-weight: 600;
+}
+.grp-h small {
+  color: var(--muted);
+  flex-basis: 100%;
+}
+.grp-l {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.grp-l li {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 30px;
+  background: var(--surface);
+}
+.grp-l li.cur {
+  border-color: var(--blue-text);
+  box-shadow: inset 0 0 0 1px var(--blue-text);
+}
+.grp-l button {
+  font: inherit;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  min-height: 32px;
+}
+.grp-s {
+  padding: 0 4px 0 12px;
+}
+.grp-s small {
+  color: var(--muted);
+  margin-left: 6px;
+}
+.grp-x {
+  padding: 0 10px;
+  font-size: 16px;
+  color: var(--muted);
+}
+.grp-x:hover {
+  color: var(--err);
+}
+.grp-l li:only-child .grp-s {
+  padding-right: 12px;
+}
+.grp-w {
+  margin-top: 8px;
+  color: var(--st-confirm);
+}
+.grp-b {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.grp-h .cnt {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--blue-text);
+  color: #fff;
+  font-size: 11px;
+  text-align: center;
+}

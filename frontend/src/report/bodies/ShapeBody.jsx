@@ -22,15 +22,17 @@ export function ShapeBody({ p }) {
         ]}
       />
       <div className="shape-front">
-        <label htmlFor="shapeFront">Road / entrance side</label>{" "}
-        <select id="shapeFront" value={side.faces} onChange={(e) => setFront(e.target.value)}>
-          {S.sides.map((x) => (
-            <option key={x.faces} value={x.faces}>
-              {DIR_NAME[x.faces]}
-              {x.faces === S.likely_front ? " (likely: no survey adjoins it)" : ""}
-            </option>
-          ))}
-        </select>
+        <label>
+          Road / entrance side{" "}
+          <select id="shapeFront" value={side.faces} onChange={(e) => setFront(e.target.value)}>
+            {S.sides.map((x) => (
+              <option key={x.faces} value={x.faces}>
+                {DIR_NAME[x.faces]}
+                {x.faces === S.likely_front ? " (likely: no survey adjoins it)" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
       <ul className="shape-notes">
         <li data-tone={FACING[side.faces].tone}>{FACING[side.faces].text}</li>

@@ -8,6 +8,9 @@ import { Icon } from "./bodies.jsx";
 import {
   reportModel,
   reportTitle,
+  blockModel,
+  blockTitle,
+  blockSummaryRequest,
   summaryRequest,
   summaryErrorMessage,
   SUMMARY_OFF_TEXT,
@@ -16,6 +19,7 @@ import {
 } from "./logic.js";
 import ReportPage from "./ReportPage.jsx";
 import { SECTIONS, soloCss, originalDocs } from "./sections.js";
+import { surveyLabel } from "./logic/plot.js";
 import { docLabel, fileName } from "../lib/download.js";
 import css from "../styles/reportCssText.js";
 
@@ -53,9 +57,9 @@ const idOf = (o) => {
 };
 
 function ReportModal({ report }) {
-  const { parcel: p, facts } = report;
+  const { parcel: p, facts, group } = report;
   const [now] = useState(() => new Date()); // date and LV-<date>-<id> are fixed for this open
-  const title = reportTitle(p, facts);
+  const title = group ? blockTitle(blockModel(group, now)) : reportTitle(p, facts);
   const docTitle = `PlotChoice land report, ${title}`;
   const frameRef = useRef(null);
   const [body, setBody] = useState(null); // iframe <body>, once loaded
@@ -104,13 +108,14 @@ function ReportModal({ report }) {
   // Cancelled when the report is closed or replaced (a new report is a new mount).
   useEffect(() => {
     const ac = new AbortController();
-    const model = reportModel(p, facts, now);
+    const model = group ? null : reportModel(p, facts, now);
+    const request = group ? blockSummaryRequest(blockModel(group, now)) : summaryRequest(p, model.f, model.sc);
     (async () => {
       try {
         const r = await fetch("/api/docs/report/summary", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(summaryRequest(p, model.f, model.sc)),
+          body: JSON.stringify(request),
           signal: ac.signal,
         });
         const j = await r.json().catch(() => ({}));
@@ -180,7 +185,11 @@ function ReportModal({ report }) {
 
   // "Download separately": the portal PDFs, and each report section that is on the page
   const [menu, setMenu] = useState(false);
-  const docs = originalDocs(facts || {});
+  const docs = group
+    ? group.flatMap(({ parcel: q, facts: fq }) =>
+        originalDocs(fq || {}).map((d) => ({ ...d, id: `${d.id}@${q.id}`, label: `S.No. ${surveyLabel(q)}: ${d.label}`, plot: q })),
+      )
+    : originalDocs(facts || {});
   const present = menu
     ? SECTIONS.filter((s) => frameRef.current?.contentDocument?.querySelector(`[data-sec="${s.id}"]`))
     : [];
@@ -249,7 +258,7 @@ function ReportModal({ report }) {
                         role="menuitem"
                         className="rm-pi"
                         href={d.url}
-                        download={fileName(docLabel(d.label.replace(/\s*\(PDF\)$/, ""), p))}
+                        download={fileName(docLabel(d.label.replace(/^S\.No\. [^:]+: /, "").replace(/\s*\(PDF\)$/, ""), d.plot || p))}
                         target="_blank"
                         rel="noreferrer"
                         onClick={() => setMenu(false)}
@@ -289,7 +298,7 @@ function ReportModal({ report }) {
         </div>
         <iframe id="rmFrame" title="Land report preview" ref={frameRef} onLoad={prepare} />
       </div>
-      {body ? createPortal(<ReportPage parcel={p} facts={facts} now={now} ai={ai} />, body) : null}
+      {body ? createPortal(<ReportPage parcel={p} facts={facts} group={group} now={now} ai={ai} />, body) : null}
     </div>
   );
 }
