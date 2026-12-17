@@ -33,9 +33,10 @@ from .MappedZones import MappedZones
 from .FloodHazard import FloodHazard
 from .SoilType import SoilType
 from .TngisZones import LocalBodies, TngisZones
+from .HeritageZones import HeritageZones
 
 __all__ = [
     "NEAR_M", "LOOK_M", "WELL_KM", "COMPASS", "TASMAC_WHY",
     "_m_per_deg", "_deg", "_deg_box", "_load_fc", "_read_fc", "_corridor_m", "_m_per_deg_geodetic", "_to_metres", "_search_box",
-    "WaterBodies", "merge_water", "Groundwater", "BurialGrounds", "PowerLines", "Nearby", "TasmacShops", "MappedZones", "FloodHazard", "SoilType", "TngisZones", "LocalBodies",
+    "WaterBodies", "merge_water", "Groundwater", "BurialGrounds", "PowerLines", "Nearby", "TasmacShops", "MappedZones", "FloodHazard", "SoilType", "TngisZones", "LocalBodies", "HeritageZones",
 ]

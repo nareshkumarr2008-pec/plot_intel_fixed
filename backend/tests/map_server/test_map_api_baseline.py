@@ -23,7 +23,7 @@ LAYERS = _targets.TESTS / "fixtures" / "layers"     # OSM layers and wells clipp
 def fixture_layers() -> dict:
     """The location-check layers built from small fixture files, so a data rebuild does not move the baseline."""
     from environment import (BurialGrounds, FloodHazard, Groundwater, LocalBodies, MappedZones, Nearby, PowerLines,
-                             SoilType, TasmacShops, TngisZones, WaterBodies)
+                             SoilType, TasmacShops, TngisZones, WaterBodies, HeritageZones)
     from approvals import Approvals
     d = str(LAYERS)
     return {"WATER": WaterBodies(d), "GW": Groundwater(d), "BURIAL": BurialGrounds(d), "POWER": PowerLines(d),
@@ -32,7 +32,8 @@ def fixture_layers() -> dict:
             # no TNGIS fixtures: these stay "not loaded", and the water check is OpenStreetMap's alone
             "TNGIS_WATER": WaterBodies(d, "tngis_water.geojson", "TNGIS water bodies", "tools/build_tngis_layers.py"),
             "TNGIS_ZONES": TngisZones(d), "LOCAL_BODIES": LocalBodies(d),
-            "APPROVALS": Approvals([d])}           # no RERA records among the fixtures: "not loaded"
+            "APPROVALS": Approvals([d]),           # no RERA records among the fixtures: "not loaded"
+            "HERITAGE": HeritageZones(d)}          # no heritage fixture: "not loaded"
 
 
 @pytest.fixture(scope="module")

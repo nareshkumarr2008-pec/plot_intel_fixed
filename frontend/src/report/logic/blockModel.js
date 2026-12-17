@@ -35,6 +35,8 @@ export const SITE_CHECKS = [
   "eco_zone",
   "haca",
   "sipcot",
+  "asi_monument",
+  "ramsar",
   "nuisance",
   "tasmac",
   "groundwater",
