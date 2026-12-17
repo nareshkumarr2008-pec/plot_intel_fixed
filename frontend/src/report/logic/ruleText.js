@@ -11,6 +11,7 @@ import { NOT_CHECKED } from "./checkStatus.js";
 import { localBodyName } from "./offices.js";
 import { authorityText, planningAuthority } from "./approvals.js";
 import { titleDocs } from "./ecMarks.js";
+import { NO_ACCESS_STEP, NO_ACCESS_TEXT, noRecordedAccess } from "./access.js";
 
 const TOC_CHECKS = ["stamp_47a", "parent_only", "wet_land"];
 
@@ -96,6 +97,10 @@ export function ruleText(p, f, sc) {
     });
     steps.push("Ask NHAI or the Highways Department whether 3A, 3D or Section 15 notices cover this village.");
   } else if (rw) s.push(`No national-highway widening corridor touches this survey.${noticesLoaded(rw) ? "" : ` ${CORRIDOR_ONLY}`}`);
+  if (noRecordedAccess(p)) {
+    toc.push({ title: "No recorded access to the plot", detail: NO_ACCESS_TEXT, source: "TNGIS cadastral map" });
+    steps.push(NO_ACCESS_STEP);
+  }
   if (!p.geometry) steps.push("Check road widening and the boundary on the TNGIS GI Viewer, or add this district to PlotChoice.");
   if (!f.patta) {
     s.push("The patta (owner and land type) has not been read.");

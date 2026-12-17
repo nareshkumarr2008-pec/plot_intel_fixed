@@ -3,6 +3,15 @@ import { NotChecked } from "../../bodies/ui/NotChecked.jsx";
 import { Tag } from "../../bodies/ui/Tag.jsx";
 import { dmy, years, ecSurveyMismatch } from "../../logic.js";
 
+/** the documents that close a loan, each with its date from the EC entries: [{ doc, date }] */
+export function releases(l, L) {
+  const by = new Map((L?.entries || []).map((e) => [e.doc_no, e.date]));
+  return (l.closed_by || []).map((c) => {
+    const doc = String(c).replace(/\s*\(matched by date\)$/, "");
+    return { doc: doc + (doc !== c ? " (matched by date)" : ""), date: by.get(doc) || "" };
+  });
+}
+
 export function EcBody({ p, ec, L }) {
   if (!ec) return <NotChecked what="the encumbrance certificate was not fetched for this plot" />;
   const yrs = years(ec.from, ec.to),
@@ -61,25 +70,35 @@ export function EcBody({ p, ec, L }) {
           <table className="tb">
             <tbody>
               <tr>
-                <th>Doc no</th>
-                <th>Date</th>
-                <th>Type</th>
                 <th>Lender</th>
                 <th>Amount</th>
-                <th>Status</th>
+                <th>Type</th>
+                <th>Created</th>
+                <th>Released</th>
               </tr>
               {loans.map((l, i) => (
                 <tr key={i}>
-                  <td>{l.doc_no}</td>
-                  <td>{l.date}</td>
-                  <td>{l.nature}</td>
                   <td>{l.claimant || "–"}</td>
                   <td>{l.amount ? "₹" + l.amount : "–"}</td>
-                  <td>{l.status === "open" ? (
-                      <Tag cls="bad">Open</Tag>
+                  <td>{l.nature}</td>
+                  <td>
+                    Doc {l.doc_no}
+                    {l.date ? <small className="dt">{l.date}</small> : null}
+                  </td>
+                  <td>
+                    {l.status === "open" ? (
+                      <Tag cls="bad">Open: no release found</Tag>
+                    ) : releases(l, L).length ? (
+                      releases(l, L).map((r, j) => (
+                        <div key={j}>
+                          <Tag cls="ok">Released · Doc {r.doc}</Tag>
+                          {r.date ? <small className="dt">{r.date}</small> : null}
+                        </div>
+                      ))
                     ) : (
-                      <Tag cls="ok">{["Released", (l.closed_by || []).join(", ")].filter(Boolean).join(" · ")}</Tag>
-                    )}</td>
+                      <Tag cls="ok">Released</Tag>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

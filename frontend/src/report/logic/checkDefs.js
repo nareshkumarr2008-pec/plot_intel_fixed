@@ -19,13 +19,14 @@ import { ecourts } from "./ecourtsCheck.js";
 import { LOCATION_CHECKS, TNGIS_ZONE_CHECKS } from "./locationChecks.js";
 import { parentOnlyEntries } from "./ecMarks.js";
 import { authorityText, planningAuthority } from "./approvals.js";
+import { clearanceText } from "./htClearance.js";
 
 /** The rules printed next to a finding (checked against the published texts; see the PR that added them). */
 export const RULES = {
   water15:
     "Tamil Nadu Combined Development and Building Rules, 2019, rule 27(1): building on a site within 15 m of a tank, reservoir, watercourse, river or fresh-water channel must carry out the measures the authority requires.",
   htLine:
-    "CEA (Measures relating to Safety and Electric Supply) Regulations, 2010, regulation 61: no building may be put up under an existing overhead line, and buildings must keep the clearances set for the line's voltage.",
+    "CEA (Measures relating to Safety and Electric Supply) Regulations, 2023, regulation 63: no building may be put up under an existing overhead line; a building must keep, from the nearest wire at its widest swing, 1.2 m up to 11 kV, 2.0 m up to 33 kV, and 0.3 m more for every further 33 kV or part of it (2.9 m for a 110 kV line).",
   wetLand:
     "Tamil Nadu change of land use rules, 2017 (non-planning areas; amended since): wet land needs permission to change its use before building. In a planning area the master plan or DTCP decides.",
 };
@@ -481,9 +482,14 @@ const htLine = {
     const P = p.power,
       st = P?.status;
     const data = { crosses: st === "crosses", corridor: st === "corridor" };
-    const action = "Ask TANGEDCO / TANTRANSCO for the line voltage and the clearance required before planning any building.";
+    const ask = "Ask TANGEDCO / TANTRANSCO for the line voltage and the clearance required before planning any building.";
+    const keep = (x) => {
+      const t = clearanceText(x?.kv);
+      return t ? `Any building must stay ${t}. ` : "";
+    };
     if (st === "crosses") {
       const x = P.crosses[0];
+      const action = `No building may go under the line. ${keep(x)}${ask}`;
       return {
         status: ADVERSE,
         severity: MODERATE,
@@ -497,6 +503,7 @@ const htLine = {
     }
     if (st === "corridor") {
       const x = P.corridor[0];
+      const action = `${keep(x)}${ask}`;
       return {
         status: ADVERSE,
         severity: MODERATE,
@@ -513,7 +520,7 @@ const htLine = {
         severity: MINOR,
         finding: "HT power line near the plot",
         badge: "Nearby",
-        action: "Measure the distance to the line on site.",
+        action: `${keep((P.near || [])[0])}Measure the distance to the line on site.`,
         rule: RULES.htLine,
         data,
       };
