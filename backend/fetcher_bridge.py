@@ -10,7 +10,7 @@ import re
 import urllib.error
 import urllib.request
 
-FETCHER_URL = os.environ.get("FETCHER_URL", "http://localhost:8001").rstrip("/")
+FETCHER_URL = os.environ.get("FETCHER_URL", "http://127.0.0.1:8001").rstrip("/")
 PREFIX = {"ec": "/api/ec", "patta": "/api/view-patta", "fmb": "/api/fmb", "report": "/api/report", "upload": "/api/upload",
           "areg": "/api/a-register", "tslr": "/api/tslr", "waqf": "/api/waqf", "tngis": "/api/tngis",
           "guideline": "/api/guideline", "ecourts": "/api/ecourts", "rera-cmda": "/api/rera-cmda"}
@@ -36,7 +36,7 @@ SID_RE = re.compile(r"^[0-9a-fA-F-]{8,64}$")
 FILE_RE = re.compile(r"^[\w.()\-]{1,200}\.pdf$")
 TNGIS_FILE_RE = re.compile(r"[\w.\-]{1,80}")
 NETWORK_ERRORS = (OSError, ValueError, http.client.HTTPException)
-TIMEOUT_S = int(os.environ.get("FETCHER_TIMEOUT", "150"))  # a portal search can take over a minute
+TIMEOUT_S = int(os.environ.get("FETCHER_TIMEOUT", "210"))  # 3x60s portal load/retries + form fill
 STATUS_TIMEOUT_S = 4
 
 
@@ -104,8 +104,16 @@ def handle(handler, method: str, kind: str, rest: str, query: str, body: bytes |
     try:
         data, ctype, code, disp = _fetch(method, url, body)
     except NETWORK_ERRORS as e:
+        reason = getattr(e, "reason", e)
+        timed_out = isinstance(e, TimeoutError) or isinstance(reason, TimeoutError) or "timed out" in str(reason).lower()
+        if timed_out and status().get("reachable"):
+            handler.send_json(
+                {"detail": "The government portal took too long to respond (request timed out). Click Refresh or try again."},
+                504,
+            )
+            return True
         handler.send_json({"detail": f"The document fetcher at {FETCHER_URL} is not reachable "
-                                     f"({getattr(e, 'reason', e)}). Start it, or set FETCHER_URL."}, 503)
+                                     f"({reason}). Start it, or set FETCHER_URL."}, 503)
         return True
 
     if "json" in ctype:

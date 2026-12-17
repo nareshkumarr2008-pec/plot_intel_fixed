@@ -63,6 +63,11 @@ def lookup(payload: dict) -> dict:
         info["survey_mismatch"] = True
 
     out = {"status": "success", "info": info, "source": "TNGIS Tamil Nilam – GI Viewer", "when": time.time()}
+    if info.get("survey_mismatch"):
+        msg = f"The GI Viewer opened survey {info.get('survey')!r} instead of {want!r}; skipped extracting the wrong plot's documents."
+        out["patta_error"] = msg
+        out["guideline_error"] = msg
+        return out
 
     lap = _laps(t0)
     lap("parcel")

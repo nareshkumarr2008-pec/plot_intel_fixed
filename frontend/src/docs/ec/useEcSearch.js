@@ -12,8 +12,8 @@ export function useEcSearch({ p, st, mounted, later, target, putFacts, finishFor
   const period = useRef(defaultPeriod()).current;
   const [from, setFromRaw] = useState(period.from);
   const [to, setToRaw] = useState(period.to);
-  const [sv, setSvRaw] = useState(String(p.survey_no ?? ""));
-  const [sd, setSdRaw] = useState(() => subFor(p));
+  const [sv, setSvRaw] = useState(String(p?.survey_no ?? ""));
+  const [sd, setSdRaw] = useState(() => (p?.village ? subFor(p) : ""));
   const [includeParents, setIncludeParentsRaw] = useState(true);
   const [goDisabled, setGoDisabled] = useState(false);
   const [goLabel, setGoLabel] = useState("Get captcha");
@@ -123,6 +123,9 @@ export function useEcSearch({ p, st, mounted, later, target, putFacts, finishFor
       if (r.status === "retry") {
         showCaptcha(r.captcha_image_base64);
         setGoDisabled(true);
+        if (r.ec_start_date || r.ec_end_date || /dates are now/i.test(r.message || "")) {
+          return st.info(r.message);
+        }
         return st.err(r.message || "Captcha incorrect. Try again.");
       }
       if (r.status === "too_many") {
@@ -141,7 +144,7 @@ export function useEcSearch({ p, st, mounted, later, target, putFacts, finishFor
           joint: searched.current,
         });
         if (subMissing) setSdFocus((n) => n + 1);
-        return st.err("TNREGINET does not show more than 200 entries on screen. See the options below.");
+        return st.info("TNREGINET does not show more than 200 entries on screen. See the options below.");
       }
       if (r.status !== "success") {
         setGoDisabled(false);
@@ -151,7 +154,7 @@ export function useEcSearch({ p, st, mounted, later, target, putFacts, finishFor
       }
       setGoDisabled(false);
       setGoLabel("Search again");
-      if (!target) rememberSub(p, sd);
+      if (!target && p?.id != null) rememberSub(p, sd);
       const { z: pz, d: pd, s: ps, v: pv } = chosen;
       const ec = { ...ecFact({ r, z: pz, d: pd, s: ps, v: pv, from: f, to: tt, survey: sv, subdiv: sd }), parent_surveys: parents.current };
       const J = jointEcFacts({ main: { ec }, others: target ? [] : otherRows(), searched: searched.current, sid: sid.current });

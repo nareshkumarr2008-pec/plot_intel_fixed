@@ -11,7 +11,7 @@ import { WaqfResult } from "./resultViews.jsx";
 import CaptchaForm from "./parts/CaptchaForm.jsx";
 import StatusBox from "./parts/StatusBox.jsx";
 
-const startBody = (p) => {
+const startBody = (p, sv, sd) => {
   const rc = p.rev_codes || {};
   return {
     district: p.district,
@@ -20,8 +20,8 @@ const startBody = (p) => {
     district_code: rc.district || "",
     taluk_code: rc.taluk || "",
     village_code: rc.village || "",
-    survey_no: p.survey_no,
-    sub_division: subFor(p),
+    survey_no: sv.trim() || p.survey_no,
+    sub_division: sd.trim(),
   };
 };
 
@@ -29,8 +29,10 @@ export default function WaqfDialog({ forReport = false }) {
   const [p] = useState(() => useStore.getState().parcel);
   const [label] = useState(() => stepLabel(useStore.getState().chain));
   const st = useDocStatus();
-  // captcha area: "opening" (spinner), then {img, n} (the form), then null
-  const [cap, setCap] = useState("opening");
+  const [sv, setSv] = useState(() => (p?.survey_no == null ? "" : String(p.survey_no)));
+  const [sd, setSd] = useState(() => (p ? subFor(p) : ""));
+  // captcha area: null (waiting to fetch), "opening" (spinner), then {img, n} (the form)
+  const [cap, setCap] = useState(forReport ? "opening" : null);
   const [result, setResult] = useState(null);
   const [nextMsg, setNextMsg] = useState(false);
   const sid = useRef(null);
@@ -39,6 +41,22 @@ export default function WaqfDialog({ forReport = false }) {
   const { mounted, later } = useLifetime();
 
   const showCap = (img) => setCap({ img, n: ++capN.current });
+
+  const startWaqf = async () => {
+    setCap("opening");
+    st.clear();
+    try {
+      await checkFetcher();
+      const r = await api("/api/docs/waqf/start", startBody(p, sv, sd));
+      if (!mounted.current) return;
+      sid.current = r.session_id;
+      showCap(r.captcha_image_base64);
+    } catch (e) {
+      if (!mounted.current) return;
+      setCap(null);
+      st.err(e.message);
+    }
+  };
 
   const onNew = async () => {
     try {
@@ -80,19 +98,17 @@ export default function WaqfDialog({ forReport = false }) {
       useStore.getState().closeDialog();
       return;
     }
-    (async () => {
-      try {
-        await checkFetcher();
-        const r = await api("/api/docs/waqf/start", startBody(p));
-        if (!mounted.current) return;
-        sid.current = r.session_id;
-        showCap(r.captcha_image_base64);
-      } catch (e) {
-        if (!mounted.current) return;
-        setCap(null);
-        st.err(e.message);
-      }
-    })();
+    if (forReport) {
+      startWaqf();
+    } else {
+      checkFetcher()
+        .then(() => {
+          if (mounted.current) st.ok("Plot details loaded. Review Survey number / Sub-division and click Get captcha.");
+        })
+        .catch((e) => {
+          if (mounted.current) st.err(e.message);
+        });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -108,6 +124,36 @@ export default function WaqfDialog({ forReport = false }) {
       )}
       <div className="dhint">
         Searches the Tamil Nadu Waqf Board's Waqf Lands List for this survey number in this village.
+      </div>
+      <div className="dgrid3">
+        <label>
+          Survey number
+          <input
+            id="wSv"
+            value={sv}
+            onChange={(e) => {
+              setSv(e.target.value);
+              setCap(null);
+            }}
+          />
+        </label>
+        <label>
+          Sub-division
+          <input
+            id="wSd"
+            placeholder="If any"
+            value={sd}
+            onChange={(e) => {
+              setSd(e.target.value);
+              setCap(null);
+            }}
+          />
+        </label>
+        <div style={{ display: "flex", alignItems: "flex-end" }}>
+          <button type="button" className="dbtn" id="wGo" style={{ marginTop: 0 }} onClick={startWaqf}>
+            Get captcha
+          </button>
+        </div>
       </div>
       <div id="wCap">
         {cap === "opening" && (

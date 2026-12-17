@@ -14,7 +14,7 @@ import { surveyLabel } from "../../report/logic/plot.js";
 
 export default function EcBody({ p, forReport, parcel: parcelProp, facts, onFacts, others = [] }) {
   const chain = useStore((s) => s.chain);
-  const { mode, chooseAuto, chooseManual, st, loc, search, skip, goUpload } = useEcFlow({
+  const { st, loc, search, skip, goUpload } = useEcFlow({
     p,
     forReport,
     parcel: parcelProp,
@@ -22,36 +22,16 @@ export default function EcBody({ p, forReport, parcel: parcelProp, facts, onFact
     onFacts,
     others,
   });
+  const hasParcel = !!p?.village;
   return (
     <Modal title="Encumbrance Certificate (EC)" busy={st.isBusy}>
-      <ParcelLine p={p} />
+      {hasParcel && <ParcelLine p={p} />}
       {others.length ? (
         <div className="dhint" id="eJoint">
           One EC for {others.length + 1} surveys: S.No. {surveyLabel(p)} and {others.map((q) => "S.No. " + surveyLabel(q)).join(", ")} are
           searched together with one captcha, and each gets the EC and its loan check.
         </div>
       ) : null}
-      <div className="ecmode" role="group" aria-label="Selection mode">
-        <span className="ecmode-lbl">
-          {mode === "ask" ? "Choose how to select office & village:" : "Selection mode:"}
-        </span>
-        <button
-          type="button"
-          id="eModeAuto"
-          className={`ecmode-btn${mode === "auto" ? " on" : ""}`}
-          onClick={chooseAuto}
-        >
-          Auto-detect (Automation)
-        </button>
-        <button
-          type="button"
-          id="eModeManual"
-          className={`ecmode-btn${mode === "manual" ? " on" : ""}`}
-          onClick={chooseManual}
-        >
-          Manual selection
-        </button>
-      </div>
       <EcLocationRow
         H={loc.H}
         dists={loc.dists}
@@ -65,7 +45,7 @@ export default function EcBody({ p, forReport, parcel: parcelProp, facts, onFact
         onVillage={loc.onVillage}
       />
       {forReport && <EcRunBanner chain={chain} parcelProp={parcelProp} onSkip={skip} joint={others.length > 0} />}
-      <EcHint hint={loc.hint} mode={mode} />
+      <EcHint hint={loc.hint} />
       <EcAlts
         alts={loc.alts}
         onPick={(m) => {

@@ -486,6 +486,27 @@ def test_lookup_logs_each_step_time(capsys):
     assert "[tngis] parcel:" in out and "[tngis] patta:" in out and "total" in out
 
 
+def test_lookup_skips_reading_wrong_parcel_on_survey_mismatch(monkeypatch):
+    page = FakePage()
+    S["logged_in"] = True
+    for name, fn in {
+        "_ensure_browser": lambda: page,
+        "_set_location": lambda p, lat, lon: None,
+        "_open_viewer": lambda p: None,
+        "_session_lost": lambda p: False,
+        "_close_popups": lambda p: None,
+        "_open_parcel": lambda p, lat, lon: "Land Parcel Information Survey 99",
+        "_parse_info": lambda text: {"survey": "99", "subdiv": "1"},
+        "_read_patta": lambda p, out: pytest.fail("must not read patta for mismatched survey"),
+        "_read_fmb": lambda p, out: pytest.fail("must not read fmb for mismatched survey"),
+        "_read_gvalue": lambda p, out: pytest.fail("must not read gvalue for mismatched survey"),
+    }.items():
+        monkeypatch.setattr(lookup_mod, name, fn)
+    r = lookup_mod.lookup({"survey_no": "12", "lat": 10.0, "lon": 80.0})
+    assert r["info"]["survey_mismatch"] is True
+    assert "instead of '12'" in r["patta_error"] and "instead of '12'" in r["guideline_error"]
+
+
 # ---------------------------------------------------------------- "New captcha"
 
 newcap = importlib.import_module("services.tngis_service.login.new_captcha")

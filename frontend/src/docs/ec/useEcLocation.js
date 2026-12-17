@@ -47,7 +47,7 @@ export function useEcLocation({ p, st, mounted, onManualPick }) {
         await api(`/api/docs/ec/villages?zone=${enc(z.value)}&district=${enc(d.value)}&sro=${enc(sr.value)}`),
       );
       if (!mounted.current) return null;
-      const hit = ecPick(list, wantCode, wantName ?? p.village);
+      const hit = ecPick(list, wantCode, wantName ?? p?.village ?? "");
       setVillages(list);
       setSel((x) => ({ ...x, v: idx(list, hit) }));
       setAuto((a) => ({ ...a, v: !!hit }));
@@ -80,7 +80,7 @@ export function useEcLocation({ p, st, mounted, onManualPick }) {
       const [, Hl, findRes] = await Promise.all([
         checkFetcher(),
         hierarchy("ec"),
-        api(`/api/docs/ec/find-village?name=${enc(p.village)}&district_hint=${enc(p.district)}`).catch(() => null),
+        api(`/api/docs/ec/find-village?name=${enc(p?.village || "")}&district_hint=${enc(p?.district || "")}`).catch(() => null),
       ]);
       if (!mounted.current) return { found, picks, altsCount };
       setH(Hl);
@@ -100,7 +100,7 @@ export function useEcLocation({ p, st, mounted, onManualPick }) {
           S = g.dist?.children || [];
         setSel((x) => ({ ...x, z: idx(Hl, g.zone), d: idx(D, g.dist), s: idx(S, g.sro) }));
         setAuto((a) => ({ ...a, z: !!g.zone, d: !!g.dist, s: !!g.sro }));
-        const v = await loadVillages(g.zone, g.dist, g.sro, null, p.village);
+        const v = await loadVillages(g.zone, g.dist, g.sro, null, p?.village || "");
         picks = g.zone && g.dist && g.sro && v ? { z: g.zone, d: g.dist, s: g.sro, v } : null;
         setHint({
           kind: "nomatch",
@@ -140,7 +140,7 @@ export function useEcLocation({ p, st, mounted, onManualPick }) {
     onManualPick?.();
     setSel((x) => ({ ...x, s: v }));
     setAuto((a) => ({ ...a, s: false, v: false }));
-    loadVillages(pz, pd, picked(sros, v), null, p.village);
+    loadVillages(pz, pd, picked(sros, v), null, p?.village || "");
   };
   const onVillage = (v) => {
     onManualPick?.();

@@ -107,3 +107,14 @@ export const wordsText = (L) =>
   Object.entries(L.words || {})
     .map(([k, v]) => `${k}: ${[].concat(v).join(", ")}`)
     .join(" · ");
+
+const CHENNAI_RURAL_TALUKS = /^(?:alandur|madhavaram|maduravoyal|sholinganallur|thiruvottiyur)$/i;
+const CHENNAI_RURAL_CODES = new Set(["11", "12", "13", "15", "16"]);
+/** Core Chennai taluks (e.g. Aminjikarai, Egmore, Mylapore) are Town Survey areas not listed on eservices' Rural/Natham Patta, FMB, or A-Register forms. */
+export function isCoreChennaiUrban(p) {
+  if (!/chennai/i.test(p?.district || "")) return false;
+  const taluk = String(p?.taluk || "").trim();
+  const tcode = String(p?.rev_codes?.taluk || "").replace(/^0+/, "");
+  if (tcode && CHENNAI_RURAL_CODES.has(tcode)) return false;
+  return !!taluk && !CHENNAI_RURAL_TALUKS.test(taluk);
+}
