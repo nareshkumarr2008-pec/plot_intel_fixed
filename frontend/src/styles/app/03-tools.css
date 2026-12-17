@@ -10,21 +10,19 @@
   z-index: 4;
   padding: 20px;
   font-size: 13px;
+  border-radius: var(--radius);
 }
 #tools h3 {
   margin: 0 0 14px;
   font-size: 23px;
-  font-weight: 400;
-  letter-spacing: -0.02em;
+  font-weight: 600;
   line-height: 1.09;
 }
 .sec {
   margin: 16px 0 10px;
   padding-bottom: 6px;
   border-bottom: 1px solid var(--line);
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: var(--fs-small);
   color: var(--muted);
 }
 .chips {
@@ -39,10 +37,10 @@
   padding: 0 13px;
   line-height: 1;
   border: 1px solid var(--line);
-  border-radius: 30px;
+  border-radius: var(--radius-chip);
   background: var(--surface);
   color: var(--ink);
-  font: 400 11px var(--sans);
+  font: 400 13px var(--sans);
   cursor: pointer;
 }
 .chip:hover {

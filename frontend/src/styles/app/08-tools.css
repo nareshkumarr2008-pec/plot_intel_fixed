@@ -10,10 +10,8 @@ header .hd-up.hd-tools {
 .tl-menu h4,
 .tl-gloss h4 {
   margin: 0 0 8px;
-  font-size: 11px;
+  font-size: var(--fs-small);
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--muted);
 }
 .tl-grid {
@@ -33,6 +31,7 @@ header .hd-up.hd-tools {
   text-align: left;
   font: 400 14px var(--sans);
   cursor: pointer;
+  border-radius: var(--radius);
 }
 .tl-grid button:hover,
 .tl-grid button:focus-visible {
@@ -42,7 +41,7 @@ header .hd-up.hd-tools {
 }
 .tl-grid button small {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-small);
 }
 .tl-back {
   margin: 0 0 14px;
@@ -71,7 +70,7 @@ header .hd-up.hd-tools {
 }
 .tl-sub {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--fs-small);
 }
 .tl-res {
   margin-top: 14px;
@@ -105,6 +104,7 @@ header .hd-up.hd-tools {
   padding: 12px 14px;
   border: 1px solid var(--line);
   background: var(--surface);
+  border-radius: var(--radius);
 }
 .tl-plot .dbtn {
   margin: 0;
@@ -117,6 +117,7 @@ header .hd-up.hd-tools {
   margin: -4px 0 8px;
   border: 1px solid var(--line);
   background: var(--surface);
+  border-radius: var(--radius);
 }
 .tl-list button {
   padding: 9px 12px;

@@ -34,11 +34,11 @@ describe("<PlotPanel>", () => {
     const rw = document.getElementById("actRW");
     expect(rw.tagName).toBe("BUTTON");
     expect(rw.className).toContain("bad");
-    expect(rw.textContent).toContain("Adverse");
+    expect(rw.textContent).toContain("Problem");
     expect(document.getElementById("actWater").textContent).toContain("Clear");
     const power = document.getElementById("actPower");
     expect(power.disabled).toBe(true);
-    expect(power.textContent).not.toMatch(/Clear|Adverse|Confirm|Not checked/);
+    expect(power.textContent).not.toMatch(/Clear|Problem|Check|Not checked/);
   });
 
   it("record tiles open their dialog and show what is known", () => {
