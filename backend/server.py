@@ -42,7 +42,7 @@ import fetcher_bridge
 import railway_db
 from approvals import Approvals
 import bus_db
-from environment import (BurialGrounds, FloodHazard, Groundwater, LocalBodies, MappedZones, Nearby, PowerLines, SoilType,
+from environment import (HeritageZones, BurialGrounds, FloodHazard, Groundwater, LocalBodies, MappedZones, Nearby, PowerLines, SoilType,
                          TasmacShops, TngisZones, merge_water,
                          WaterBodies)
 from parcel_store import Registry, Store
@@ -67,6 +67,7 @@ WORKERS = max(4, int(os.environ.get("HTTP_WORKERS", "32")))          # request t
 SKIP_IF_GONE = {"/api/parcels", "/api/villagegeo", "/api/parcel", "/api/find", "/api/tasmac"}
 ZONE_CHECKS = ("railway", "aerodrome", "quarry", "defence")
 TNGIS_ZONE_CHECKS = tuple(TngisZones.CHECKS)
+HERITAGE_CHECKS = tuple(HeritageZones.CHECKS)
 DOCS_PATH = re.compile(rf"^/api/docs/({'|'.join(map(re.escape, fetcher_bridge.PREFIX))})/(.+)$")
 
 
@@ -130,6 +131,7 @@ TASMAC = TasmacShops(DATA)
 ZONES = MappedZones(DATA)
 TNGIS_ZONES = TngisZones(DATA)
 LOCAL_BODIES = LocalBodies(DATA)
+HERITAGE = HeritageZones(DATA)
 APPROVALS = Approvals()
 FLOOD = FloodHazard(DATA)
 SOIL = SoilType(DATA)
@@ -138,7 +140,7 @@ print(f"Water bodies: {WATER.stats()} · Groundwater: {GW.stats()} · Burial gro
 print(f"TASMAC shops: {TASMAC.stats()}")
 print(f"OSM zones: {ZONES.stats()} · Flood hazard: {FLOOD.stats()} · Soil: {SOIL.stats()}")
 print(f"TNGIS zones: {TNGIS_ZONES.stats()} · TNGIS water: {TNGIS_WATER.stats()} · Local bodies: {LOCAL_BODIES.stats()}")
-print(f"Approvals: {APPROVALS.stats()}")
+print(f"Approvals: {APPROVALS.stats()} · ASI monuments and Ramsar wetlands: {HERITAGE.stats()}")
 
 
 def area_m2(g) -> float:
@@ -219,6 +221,7 @@ def info(st: Store, i: int) -> dict:
         "soil": SOIL.check(c.y, c.x),
         **{name: ZONES.check(g, name) for name in ZONE_CHECKS},
         **{name: TNGIS_ZONES.check(g, name) for name in TNGIS_ZONE_CHECKS},
+        **{name: HERITAGE.check(g, name) for name in HERITAGE_CHECKS},
         "local_body": LOCAL_BODIES.check(g),
         "approvals": APPROVALS.check(NAMES["village"].get(r["lgd_village_code"]) or "", district, r["survey_number"],
                                      r["sub_division"] or ""),

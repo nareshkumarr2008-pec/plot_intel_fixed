@@ -1,5 +1,5 @@
 // Flood hazard zones, OpenStreetMap railway, aerodrome, quarry and defence land, and the TNGIS reserve forests,
-// sanctuaries, eco-sensitive zones, HACA area and SIPCOT estates, from the plot info.
+// sanctuaries, eco-sensitive zones, HACA area and SIPCOT estates, and ASI monuments and Ramsar wetlands, from the plot info.
 // "not_loaded" and "not_mapped" mean there is no data, so the check is not checked. OpenStreetMap outlines and
 // distances are approximate, and every finding says so.
 import { CLEAR, ADVERSE, CONFIRM, NOT_CHECKED, CRITICAL, MODERATE, MINOR } from "./checkStatus.js";
@@ -172,5 +172,109 @@ const sipcot = tngis({
   nearWhy: "An industrial estate nearby brings heavy traffic and can bring noise and pollution.",
 });
 
+/** The laws the heritage checks print next to their findings. */
+export const HERITAGE_RULES = {
+  amasr:
+    "Ancient Monuments and Archaeological Sites and Remains Act, 1958 (as amended in 2010), sections 20A and 20B: no new construction within 100 m of a protected monument's limits (prohibited area); building in the next 200 m (regulated area) needs permission given on the National Monuments Authority's advice.",
+  wetlands:
+    "Wetlands (Conservation and Management) Rules, 2017, rule 4(2): a notified wetland such as a Ramsar site may not be converted to other uses or encroached, and no permanent construction other than boat jetties is allowed within 50 m of its mean high flood level of the past ten years.",
+};
+
+const covered = (Z, what) =>
+  Z.coverage?.listed ? ` (${Z.coverage.mapped} of ${Z.coverage.listed} ${what} in Tamil Nadu are on the map)` : "";
+const ref = (x) => (x?.kind && /\d/.test(x.kind) ? ` (${x.kind})` : "");
+
+const asiMonument = {
+  id: "asi_monument",
+  label: "ASI protected monument",
+  record: "heritage",
+  source: (p) => p.asi_monument?.source || "ASI monuments (Wikidata)",
+  resolve(p) {
+    const Z = p.asi_monument;
+    if (!Z || !["inside", "near", "clear"].includes(Z.status))
+      return { status: NOT_CHECKED, finding: "ASI protected monuments not checked", badge: "Not checked" };
+    const x = [...(Z.inside || []), ...(Z.near || [])][0];
+    const d = x?.distance_m ?? 0;
+    const at = x ? `${itemName(x)}${ref(x)}, ${distanceText(d)} from the plot` : "";
+    const point = "The distance is to the monument's mapped point; its protected limits can reach closer.";
+    const office = "Confirm the protected limits with the ASI circle office or the National Monuments Authority";
+    if (x && d <= 100)
+      return {
+        status: ADVERSE,
+        severity: MODERATE,
+        floor: "MEDIUM",
+        finding: `Within 100 m of an ASI protected monument: ${at}`,
+        badge: "Prohibited area",
+        action: `New construction is not allowed within 100 m of the monument's protected limits. ${office} before paying anything.`,
+        rule: HERITAGE_RULES.amasr,
+      };
+    if (x && d <= 300)
+      return {
+        status: CONFIRM,
+        severity: MODERATE,
+        finding: `Within 300 m of an ASI protected monument: ${at}`,
+        badge: "Regulated area",
+        action: `Building here needs permission (an NOC) on the National Monuments Authority's advice, and may be refused. ${point} ${office}.`,
+        rule: HERITAGE_RULES.amasr,
+      };
+    if (x)
+      return {
+        status: CONFIRM,
+        severity: MINOR,
+        finding: `ASI protected monument nearby: ${at}`,
+        badge: "Nearby",
+        action: `${point} ${office}.`,
+        rule: HERITAGE_RULES.amasr,
+      };
+    return {
+      status: CLEAR,
+      finding: `No mapped ASI monument within ${distanceText(Z.near_m)}${covered(Z, "national monuments")}`,
+      badge: "None mapped",
+    };
+  },
+};
+
+const ramsar = {
+  id: "ramsar",
+  label: "Ramsar wetland",
+  record: "heritage",
+  source: (p) => p.ramsar?.source || "Ramsar sites (Tamil Nadu State Wetland Authority)",
+  resolve(p) {
+    const Z = p.ramsar;
+    if (!Z || !["inside", "near", "clear"].includes(Z.status))
+      return { status: NOT_CHECKED, finding: "Ramsar wetlands not checked", badge: "Not checked" };
+    const office = "the Tamil Nadu State Wetland Authority and the District Forest Officer";
+    if (Z.status === "inside") {
+      const x = Z.inside[0];
+      return {
+        status: ADVERSE,
+        severity: CRITICAL,
+        floor: "HIGH",
+        finding: `Ramsar wetland on the plot: ${itemName(x)}, ${zoneWhere(x)} (approximate)`,
+        badge: "On the plot",
+        action: `Do not pay. A Ramsar wetland may not be converted or built on. Confirm the wetland boundary with ${office}.`,
+        rule: HERITAGE_RULES.wetlands,
+      };
+    }
+    if (Z.status === "near") {
+      const x = Z.near[0];
+      return {
+        status: CONFIRM,
+        severity: MODERATE,
+        finding: `Ramsar wetland within ${distanceText(Z.near_m)}: ${itemName(x)}, ${zoneWhere(x)} (approximate)`,
+        badge: "Nearby",
+        action: `No permanent building is allowed within 50 m of the wetland's high flood level. Ask ${office} where that line runs.`,
+        rule: HERITAGE_RULES.wetlands,
+      };
+    }
+    return {
+      status: CLEAR,
+      finding: `No mapped Ramsar wetland within ${distanceText(Z.near_m)}${covered(Z, "Ramsar sites")}`,
+      badge: "None mapped",
+    };
+  },
+};
+
 export const LOCATION_CHECKS = [flood, railway, aerodrome, quarry, defence];
+export const HERITAGE_CHECKS = [asiMonument, ramsar];
 export const TNGIS_ZONE_CHECKS = [reserveForest, sanctuary, ecoZone, haca, sipcot];

@@ -23,6 +23,10 @@ const RECORDS = {
     name: "TNGIS map layers",
     at: (p, f, now) => ["reserve_forest", "sanctuary", "eco_zone", "haca", "sipcot"].map((k) => p[k]?.dataset_date).find(Boolean) || now.toISOString(),
   },
+  heritage: {
+    name: "ASI monuments and Ramsar wetlands",
+    at: (p, f, now) => p.asi_monument?.dataset_date || p.ramsar?.dataset_date || now.toISOString(),
+  },
   rera: { name: "TNRERA registers", at: (p, f, now) => p.approvals?.dataset_date || now.toISOString() },
   osm: {
     name: "OpenStreetMap zones",
