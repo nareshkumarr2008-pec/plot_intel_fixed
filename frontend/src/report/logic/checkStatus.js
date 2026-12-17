@@ -14,4 +14,4 @@ export const SEVERITIES = [CRITICAL, MODERATE, MINOR];
 /** CSS modifier of a status (tags, flags, chips): green, red, amber, grey. */
 export const STATUS_CLASS = { [CLEAR]: "ok", [ADVERSE]: "bad", [CONFIRM]: "warn", [NOT_CHECKED]: "grey" };
 
-export const STATUS_TEXT = { [CLEAR]: "Clear", [ADVERSE]: "Issue found", [CONFIRM]: "Confirm", [NOT_CHECKED]: "Not checked" };
+export const STATUS_TEXT = { [CLEAR]: "Clear", [ADVERSE]: "Problem", [CONFIRM]: "Check", [NOT_CHECKED]: "Not checked" };

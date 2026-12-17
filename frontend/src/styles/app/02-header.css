@@ -17,7 +17,6 @@ header {
 header h1 {
   font-size: 26px;
   line-height: 1;
-  letter-spacing: -1.6px;
   font-weight: 600;
   margin: 0;
   white-space: nowrap;
@@ -34,22 +33,22 @@ header .tag {
   display: inline-flex;
   align-items: center;
   padding: 0 12px;
-  border-radius: 30px;
+  border-radius: var(--radius-chip);
   border: 1px solid var(--blue-text);
   background: var(--tint);
   color: var(--blue-text);
-  font-size: 11px;
+  font-size: var(--fs-small);
   white-space: nowrap;
 }
 header select,
 header input {
-  height: 42px;
+  height: var(--tap);
   padding: 0 12px;
   border: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: var(--radius);
   background: var(--surface);
   color: var(--ink);
-  font: 400 14px var(--sans);
+  font: 400 15px var(--sans);
 }
 header select {
   min-width: 170px;
@@ -62,13 +61,14 @@ header .search {
   position: relative;
 }
 header button {
-  height: 42px;
+  height: var(--tap);
   padding: 0 21px;
   border: 1px solid var(--blue);
-  border-radius: 0;
+  border-radius: var(--radius);
   background: var(--blue);
-  color: #fff;
-  font: 400 12px var(--sans);
+  color: var(--on-blue);
+  font: 500 14px var(--sans);
+  white-space: nowrap;
   cursor: pointer;
   transition: transform 0.2s;
 }
@@ -99,6 +99,7 @@ header .hd-up .ico {
   box-shadow: var(--shadow);
   font-size: 13px;
   z-index: 6;
+  border-radius: var(--radius);
 }
 #vList button,
 #vList .none {
@@ -136,10 +137,11 @@ header #vList button:focus-visible {
   border: 1px solid var(--line);
   border-left: 3px solid var(--blue-text);
   box-shadow: var(--shadow);
-  font-size: 12px;
+  font-size: var(--fs-small);
   line-height: 1.5;
   color: var(--ink);
   z-index: 6;
+  border-radius: var(--radius);
 }
 .survey-notice p {
   margin: 0;
@@ -151,7 +153,7 @@ header #vList button:focus-visible {
   display: block;
   margin-top: 4px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--fs-small);
 }
 header .survey-notice .close {
   position: absolute;
@@ -179,7 +181,7 @@ footer {
   align-items: center;
   gap: 22px;
   padding: 0 clamp(16px, 2.2vw, 32px);
-  font-size: 11px;
+  font-size: var(--fs-small);
   color: var(--muted);
   background: var(--paper);
   border-top: 1px solid var(--line);
@@ -200,8 +202,9 @@ footer #coords {
   background: var(--ink);
   color: var(--paper);
   padding: 9px 18px;
-  font-size: 12px;
+  font-size: var(--fs-small);
   z-index: 4;
-  box-shadow: 0 12px 50px #0005;
+  box-shadow: var(--shadow);
+  border-radius: var(--radius);
   white-space: nowrap;
 }
