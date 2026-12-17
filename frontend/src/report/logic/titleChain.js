@@ -1,4 +1,5 @@
 import { ownership } from "./ownership.js";
+import { parentOnlyEntries } from "./ecMarks.js";
 
 const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
 
@@ -45,3 +46,32 @@ export function heldFor(e, next) {
 
 /** "since 2015" for the latest owner of a chain, from the year of the transfer */
 export const ownerSince = (e) => (e.t == null ? "" : `owner since ${new Date(e.t).getUTCFullYear()}`);
+
+/** document numbers of the EC entries that name only a parent of the searched sub-division ("148" for 148/1) */
+export function parentDocs(f) {
+  const sub = String(f.ec?.subdiv || "").trim();
+  if (!f.ec || !sub || sub === "-") return new Set();
+  return new Set((parentOnlyEntries(f.loans?.entries, f.ec.survey, sub) || []).map((e) => e.doc_no));
+}
+
+/**
+ * Every transfer of a report on several surveys in one timeline, oldest first: [{ ...entry, labels: ["148/1", ...] }].
+ * A document in more than one survey's EC (a joint EC, or a deed for the whole block) appears once, with each survey.
+ */
+export function combinedChain(members) {
+  const byDoc = new Map(),
+    out = [];
+  for (const m of members)
+    for (const e of titleChain(m.f).flatMap((g) => g.events)) {
+      const key = e.doc_no ? `${e.doc_no}|${e.date || ""}` : null;
+      const seen = key && byDoc.get(key);
+      if (seen) {
+        if (!seen.labels.includes(m.label)) seen.labels.push(m.label);
+        continue;
+      }
+      const item = { ...e, compared: false, labels: [m.label] };
+      if (key) byDoc.set(key, item);
+      out.push(item);
+    }
+  return out.map((e, i) => ({ e, i })).sort((a, b) => (a.e.t ?? Infinity) - (b.e.t ?? Infinity) || a.i - b.i).map((x) => x.e);
+}
