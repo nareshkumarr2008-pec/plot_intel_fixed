@@ -184,7 +184,7 @@ describe("rules next to findings", () => {
     expect(C(P({ water: near(10) }), {}).water.rule).toBe(RULES.water15);
     expect(C(P({ water: near(40) }), {}).water.rule).toBe("");
   });
-  it("an HT line over or near the plot carries CEA regulation 61", () => {
+  it("an HT line over or near the plot carries CEA regulation 63", () => {
     expect(C(P({ power: powerCross }), {}).ht_line.rule).toBe(RULES.htLine);
     expect(C(P({ power: powerCorr }), {}).ht_line.rule).toBe(RULES.htLine);
     expect(C(P({ power: { status: "clear" } }), {}).ht_line.rule).toBe("");

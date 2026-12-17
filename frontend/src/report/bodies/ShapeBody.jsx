@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Kv } from "./ui/Kv.jsx";
 import { NotChecked } from "./ui/NotChecked.jsx";
 import { Src } from "./ui/Src.jsx";
+import { NO_ACCESS_TEXT, noRecordedAccess } from "../logic/access.js";
 import { DIR_NAME, FACING, VASTU_NOTE, defaultFront, shapeNotes, shapeSummary, sidesText } from "../logic/vastu.js";
 
 export function ShapeBody({ p }) {
@@ -11,6 +12,11 @@ export function ShapeBody({ p }) {
   const side = S.sides.find((x) => x.faces === front) || S.sides[0];
   return (
     <>
+      {noRecordedAccess(p) ? (
+        <div className="alert warn" id="noAccess">
+          <b>No recorded access.</b> {NO_ACCESS_TEXT} Confirm the way in on site and get the right of way in writing.
+        </div>
+      ) : null}
       <Kv
         rows={[
           ["Shape", shapeSummary(S)],

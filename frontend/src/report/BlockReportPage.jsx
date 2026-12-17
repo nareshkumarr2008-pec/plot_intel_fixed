@@ -39,6 +39,7 @@ import { ShapeCard } from "./page/cards/ShapeCard.jsx";
 import { FmbCard } from "./page/cards/FmbCard.jsx";
 import { EcourtsCard } from "./page/cards/EcourtsCard.jsx";
 import { ApprovalsCard } from "./page/cards/ApprovalsCard.jsx";
+import { DeedCard } from "./page/cards/DeedCard.jsx";
 import { LocationCard, LOCATION_IDS, ZONE_IDS, ZONE_SUB } from "./page/cards/LocationCard.jsx";
 import { Sec } from "./page/SecContext.jsx";
 
@@ -138,6 +139,7 @@ export default function BlockReportPage({ group, now, ai = null, onPrint }) {
         {members.map((m, i) => (
           <SurveyRecords key={m.p.id ?? i} m={m} i={i} n={members.length} share={model.shares[i]} checks={checks} />
         ))}
+        <Sec id="deed"><DeedCard plots={members.map((m) => ({ p: m.p, f: m.f }))} /></Sec>
         <div className="bhead" id="svSite">
           <div className="eyebrow">All {members.length} surveys</div>
           <h2>

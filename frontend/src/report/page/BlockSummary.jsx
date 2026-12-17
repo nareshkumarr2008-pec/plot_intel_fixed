@@ -3,6 +3,7 @@ import { Icon } from "../bodies/ui/Icon.jsx";
 import { StatusTag } from "./StatusTag.jsx";
 import { areaUnits } from "../logic/plot.js";
 import { pattaExtent } from "../logic/pattaExtent.js";
+import { CombinedTimeline } from "../bodies/TitleTimeline.jsx";
 
 const SQFT_PER_SQM = 10.7639;
 
@@ -87,6 +88,7 @@ export function BlockSummary({ model }) {
             </div>
           ))}
         </div>
+        <CombinedTimeline members={members} />
       </div>
     </section>
   );

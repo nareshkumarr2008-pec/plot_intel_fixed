@@ -12,6 +12,7 @@ export const SECTIONS = [
   { id: "ecourts", label: "Court cases", group: "records" },
   { id: "guideline", label: "Guideline value", group: "records" },
   { id: "approvals", label: "Approvals", group: "records" },
+  { id: "deed", label: "Draft deed schedule", group: "records" },
   { id: "shape", label: "Plot shape and facing", group: "site" },
   { id: "road", label: "Road access", group: "site" },
   { id: "water", label: "Water bodies", group: "site" },

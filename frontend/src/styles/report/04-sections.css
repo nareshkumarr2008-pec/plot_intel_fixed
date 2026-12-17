@@ -677,3 +677,47 @@
 #landReport .chkline .lbl {
   margin-right: 6px;
 }
+
+/* ownership timeline: a heading row for deeds naming only the parent survey, and the survey of each transfer */
+#landReport ol.tl li.tl-grp {
+  display: block;
+  padding: 12px 0 2px;
+  font-size: var(--fs-meta);
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+#landReport ol.tl li.tl-grp::before {
+  display: none;
+}
+#landReport .tl .tsv {
+  margin-left: 8px;
+  font-size: var(--fs-meta);
+  color: var(--blue-text);
+  font-weight: 600;
+}
+
+/* draft deed schedule */
+#landReport .deed + .deed {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+#landReport .deed-sch {
+  max-width: none;
+}
+#landReport .deed-rec {
+  margin: 0 0 12px;
+  padding-left: 20px;
+}
+#landReport .deed-rec li {
+  margin-bottom: 6px;
+}
+
+/* a date under a document number in a table cell */
+#landReport td small.dt {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
