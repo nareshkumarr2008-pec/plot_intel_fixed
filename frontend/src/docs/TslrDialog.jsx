@@ -93,6 +93,7 @@ export default function TslrDialog({ forReport = false }) {
       handle(await api("/api/docs/tslr/choose", { session_id: sid.current, field: r.field, value }));
     } catch (e) {
       S.unbusy();
+      if (/no .*TSLR records|did not populate/i.test(e.message)) setChoose(null);
       S.err(e.message);
     }
   };
@@ -148,8 +149,9 @@ export default function TslrDialog({ forReport = false }) {
 
   useEffect(() => {
     if (started.current || !p) return;
-    started.current = true; // start straight away (once, even under StrictMode); only choices and the OTP need the person
-    onFill();
+    started.current = true;
+    if (forReport) onFill();
+    else S.ok("Plot details loaded. Review Town, Ward, Block, Town survey number and Sub-division, then press Fill the TSLR form.");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

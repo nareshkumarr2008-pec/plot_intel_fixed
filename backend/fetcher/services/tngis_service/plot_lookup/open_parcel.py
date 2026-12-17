@@ -7,6 +7,11 @@ from ..viewer.my_location import _via_my_location
 
 _CENTRE_JS = """([lat, lon]) => {
   const m = window.__pcMap; if (!m) return null;
+  if (m.kind === 'maplibre') {
+    m.map.jumpTo({center: [lon, lat], zoom: 19});
+    const p = m.map.project([lon, lat]); const r = m.map.getContainer().getBoundingClientRect();
+    return {x: r.left + p.x, y: r.top + p.y};
+  }
   if (m.kind === 'leaflet') {
     m.map.setView([lat, lon], 19, {animate: false});
     const p = m.map.latLngToContainerPoint([lat, lon]); const r = m.map.getContainer().getBoundingClientRect();

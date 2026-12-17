@@ -1,16 +1,20 @@
+from urllib.parse import urlparse
+
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
-from core.browser import open_session_browser
+from core.browser import chromium_launch_args, open_session_browser
 from core.config import PLAYWRIGHT_HEADLESS
 from core.errors import FetchError
 
+from ..portal.config import TNREGINET_ORIGIN
 from ..portal.open_portal import _open_portal
 from ..portal_selectors import EC_LINK_TEXT
 
 
 def _open_ec_form(state: dict):
+    host = urlparse(TNREGINET_ORIGIN).hostname or "tnreginet.gov.in"
     page = open_session_browser(state, lambda pw: pw.chromium.launch(
-        headless=PLAYWRIGHT_HEADLESS, slow_mo=0 if PLAYWRIGHT_HEADLESS else 300))
+        headless=PLAYWRIGHT_HEADLESS, slow_mo=0 if PLAYWRIGHT_HEADLESS else 300, args=chromium_launch_args(host)))
     try:
         _open_portal(page, "start_search")
         try:

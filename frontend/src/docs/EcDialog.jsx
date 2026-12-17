@@ -11,11 +11,13 @@
 //   joint      ids of other surveys of the report's group in the same village: they are searched in the same EC
 //              (one captcha) and each gets the EC and its loan check.
 // The parts are in ./ec/ (EcBody is the layout, useEcFlow the state machine).
-import { useEffect, useMemo } from "react";
+import { useContext, useEffect, useMemo } from "react";
 import { useStore } from "../store/useStore.js";
+import { InlineModalContext } from "./Modal.jsx";
 import EcBody from "./ec/EcBody.jsx";
 
 export default function EcDialog(props) {
+  const inline = useContext(InlineModalContext);
   const current = useStore((s) => s.parcel);
   const group = useStore((s) => s.group);
   const p = props.parcel || current;
@@ -24,8 +26,8 @@ export default function EcDialog(props) {
     [props.parcel, props.joint, group],
   );
   useEffect(() => {
-    if (!p) useStore.getState().closeDialog();
-  }, [p]);
-  if (!p) return null;
-  return <EcBody {...props} p={p} others={others} />;
+    if (!p && !inline) useStore.getState().closeDialog();
+  }, [p, inline]);
+  if (!p && !inline) return null;
+  return <EcBody {...props} p={p || {}} others={others} />;
 }

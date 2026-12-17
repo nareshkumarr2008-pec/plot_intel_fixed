@@ -60,15 +60,18 @@
   padding: 20px 22px 24px;
   font-size: 14px;
 }
-#docBody label {
+#docBody label,
+.inline-tool-panel label {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
   font-size: 11px;
   line-height: 1.5;
   color: var(--ink);
 }
-#docBody label.inl {
+#docBody label.inl,
+.inline-tool-panel label.inl {
   display: inline-flex;
   flex-direction: row;
   align-items: center;
@@ -77,9 +80,11 @@
   font-size: 13px;
 }
 #docBody select,
-#docBody input:not([type="radio"]):not([type="checkbox"]) {
-  min-height: 47px;
-  padding: 12px 13px;
+#docBody input:not([type="radio"]):not([type="checkbox"]),
+.inline-tool-panel select,
+.inline-tool-panel input:not([type="radio"]):not([type="checkbox"]) {
+  min-height: 44px;
+  padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 0;
   background: var(--surface);
@@ -87,25 +92,30 @@
   font: 400 14px var(--sans);
   min-width: 0;
   width: 100%;
+  box-sizing: border-box;
 }
-#docBody input[type="radio"] {
+#docBody input[type="radio"],
+.inline-tool-panel input[type="radio"] {
   accent-color: var(--blue);
 }
-#docBody select.auto {
+#docBody select.auto,
+.inline-tool-panel select.auto {
   border-color: var(--blue-text);
   background: var(--tint);
 }
 .dgrid3 {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
   margin: 16px 0;
+  align-items: end;
 }
 .dgrid4 {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
   margin: 16px 0;
+  align-items: end;
 }
 .drow {
   display: flex;
@@ -199,6 +209,16 @@
 }
 .dok {
   color: var(--blue-text);
+}
+.dnote {
+  display: block;
+  background: var(--tint);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--blue-text);
+  color: var(--ink);
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.5;
 }
 .dstatus.err {
   color: var(--err);

@@ -27,7 +27,10 @@ export default function TngisDialog({ loginOnly = false, forReport = false }) {
   const [p] = useState(() => (loginOnly ? null : useStore.getState().parcel));
   const [label] = useState(() => stepLabel(useStore.getState().chain));
   const st = useDocStatus();
+  const [sv, setSv] = useState(() => (p?.survey_no == null ? "" : String(p.survey_no)));
+  const [sd, setSd] = useState(() => (p ? subFor(p) : ""));
   const [cap, setCap] = useState(null); // {img, n}
+  const [loggedIn, setLoggedIn] = useState(false);
   const [result, setResult] = useState(null); // lookup result
   const [failed, setFailed] = useState(false); // lookup threw: offer the eservices / upload fallbacks
   const [nextMsg, setNextMsg] = useState(false);
@@ -39,11 +42,13 @@ export default function TngisDialog({ loginOnly = false, forReport = false }) {
   const inChain = () => !!useStore.getState().chain;
 
   const lookup = async () => {
+    const surveyNo = sv.trim() || p.survey_no;
+    if (!surveyNo) return st.err("Enter a survey number.");
     st.busy("Opening this plot in the GI Viewer and reading the Patta, FMB and guideline value. This takes about 30 seconds.");
     try {
       const r = await api("/api/docs/tngis/lookup", {
-        survey_no: p.survey_no,
-        sub_division: subFor(p),
+        survey_no: surveyNo,
+        sub_division: sd.trim(),
         district: p.district,
         taluk: p.taluk,
         village: p.village,
@@ -85,6 +90,7 @@ export default function TngisDialog({ loginOnly = false, forReport = false }) {
         return;
       }
       setCap(null);
+      setLoggedIn(true);
       setBadge(true);
       if (loginOnly) {
         st.ok("Logged in to the GI Viewer. Patta and FMB will now be read without an OTP.");
@@ -113,13 +119,15 @@ export default function TngisDialog({ loginOnly = false, forReport = false }) {
       const r = await api("/api/docs/tngis/login", {});
       if (!alive.current) return;
       if (r.status === "logged_in") {
+        setLoggedIn(true);
         setBadge(true);
         if (loginOnly) {
           st.ok("Already logged in.");
           later(() => useStore.getState().closeDialog(), 900);
           return;
         }
-        return lookup();
+        if (forReport) return lookup();
+        return st.ok("GI Viewer session is ready. Review Survey number / Sub-division above and click Fetch Patta + FMB.");
       }
       st.clear();
       showCap(r.captcha_image_base64);
@@ -144,8 +152,14 @@ export default function TngisDialog({ loginOnly = false, forReport = false }) {
           return st.err(
             "The GI Viewer login is not set up. Add GIS_MOBILE and GIS_PASSWORD to fetcher/.env and restart the document service.",
           );
-        if (s.logged_in && !loginOnly) lookup();
-        else login();
+        if (s.logged_in && !loginOnly) {
+          setLoggedIn(true);
+          setBadge(true);
+          if (forReport) lookup();
+          else st.ok("Plot details loaded. Review Survey number / Sub-division and click Fetch Patta + FMB.");
+        } else {
+          login();
+        }
       } catch (e) {
         if (alive.current) st.err(e.message);
       }
@@ -181,6 +195,27 @@ export default function TngisDialog({ loginOnly = false, forReport = false }) {
         Uses your Tamil Nilam GI Viewer account (GIS_MOBILE and GIS_PASSWORD in fetcher/.env). One login works for
         many plots.
       </div>
+      {!loginOnly && (
+        <>
+          <div className="dgrid3">
+            <label>
+              Survey number
+              <input id="gSv" value={sv} onChange={(e) => setSv(e.target.value)} />
+            </label>
+            <label>
+              Sub-division
+              <input id="gSd" placeholder="If any" value={sd} onChange={(e) => setSd(e.target.value)} />
+            </label>
+            <div style={{ display: "flex", alignItems: "flex-end" }}>
+              {loggedIn && (
+                <button type="button" className="dbtn" id="gFetch" style={{ marginTop: 0 }} onClick={lookup}>
+                  Fetch Patta + FMB
+                </button>
+              )}
+            </div>
+          </div>
+        </>
+      )}
       <div id="gCap">
         {cap && (
           <CaptchaForm

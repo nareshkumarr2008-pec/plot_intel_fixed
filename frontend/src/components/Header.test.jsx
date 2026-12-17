@@ -59,4 +59,42 @@ describe("Header search", () => {
     useStore.setState({ parcel: { id: 10 } });
     await waitFor(() => expect(screen.queryByText(/is not in the map data/)).toBeNull());
   });
+
+  it("keeps showing the selected district and fits the map to its bounds", () => {
+    const fitBounds = vi.fn();
+    useStore.setState({
+      meta: {
+        districts: [
+          { code: "D1", name: "Ariyalur", bbox: [79, 11, 79.5, 11.3] },
+          { code: "D2", name: "Chengalpattu", bbox: [79.8, 12.4, 80.2, 12.9] },
+        ],
+      },
+      mapApi: { fitBounds },
+    });
+    render(<Header />);
+    const select = screen.getByLabelText("Go to district");
+    fireEvent.change(select, { target: { value: "1" } });
+    expect(select.value).toBe("1");
+    expect(select.options[select.selectedIndex].text).toBe("Chengalpattu");
+    expect(fitBounds).toHaveBeenCalledWith(
+      [
+        [79.8, 12.4],
+        [80.2, 12.9],
+      ],
+      { padding: 30 },
+    );
+  });
+
+  it("closes the village dropdown when clicking outside the search form", async () => {
+    render(
+      <div>
+        <Header />
+        <div data-testid="map-area">map</div>
+      </div>,
+    );
+    fireEvent.change(screen.getByLabelText("Village"), { target: { value: "Vila" } });
+    expect(await screen.findByText("Vilathuppatti")).toBeTruthy();
+    fireEvent.mouseDown(screen.getByTestId("map-area"));
+    await waitFor(() => expect(screen.queryByText("Vilathuppatti")).toBeNull());
+  });
 });

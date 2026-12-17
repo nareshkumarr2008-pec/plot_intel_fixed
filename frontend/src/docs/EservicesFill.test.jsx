@@ -31,7 +31,7 @@ describe("EservicesDialog background fill", () => {
   });
 
   it("a fill started for an older sub-division cannot replace the session of the newer one", async () => {
-    render(<EservicesDialog kind="fmb" />);
+    render(<EservicesDialog kind="fmb" forReport />);
     await waitFor(() => expect(fills).toHaveLength(1));
     const sub = document.getElementById("xSub");
     fireEvent.focus(sub);

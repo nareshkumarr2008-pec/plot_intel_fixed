@@ -6,10 +6,14 @@ from ..state import S
 
 
 def _save_view(page, kind):
-    """The newest captured PDF/image, else a screenshot of the panel that just opened."""
+    """The newest captured PDF (or newest image), else a screenshot of the panel that just opened."""
     stamp = f"{kind}_{int(time.time() * 1000)}"
     if S["captured"]:
-        url, (ct, body, _) = max(S["captured"].items(), key=lambda kv: kv[1][2])
+        # Prefer PDF documents over stray viewer images if both arrived during the same action.
+        _, (ct, body, _) = max(
+            S["captured"].items(),
+            key=lambda kv: (1 if "pdf" in kv[1][0] else 0, kv[1][2]),
+        )
         ext = ".pdf" if "pdf" in ct else ".png" if "png" in ct else ".jpg"
         path = os.path.join(DOWNLOAD_DIR, stamp + ext)
         with open(path, "wb") as f:
