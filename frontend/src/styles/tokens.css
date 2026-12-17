@@ -1,0 +1,46 @@
+/* PlotChoice shared design tokens. The website keeps the same values in website/client/app/tokens.css: change both
+   together. Blue is for actions only; the --st-* colours are for check results only, always next to their word
+   (Clear, Check, Problem, Not checked). Text on each status background is at least 4.5:1. */
+:root {
+  --paper: #f5f3ee;
+  --surface: #fffefa;
+  --soft: #eae8e1;
+  --ink: #20221f;
+  --muted: #64655f;
+  --line: #d6d5cd;
+  --blue: #304be0;
+  --blue-text: #304be0;
+  --on-blue: #ffffff;
+  --tint: #e8ecff;
+  --err: #b1342b;
+
+  --st-clear: #1e6b3a;
+  --st-clear-bg: #e2f0e6;
+  --st-confirm: #8a5200;
+  --st-confirm-bg: #fbeed3;
+  --st-adverse: #b1342b;
+  --st-adverse-bg: #f8e4e1;
+  --st-none: #64655f;
+  --st-none-bg: #eae8e1;
+
+  --font: "IBM Plex Sans Variable", "Noto Sans Tamil Variable", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  --fs-title: 32px;
+  --fs-section: 20px;
+  --fs-body: 16px;
+  --fs-small: 13px;
+  --fw-head: 600;
+  --lh-body: 1.55;
+  --lh-head: 1.25;
+
+  --radius: 8px;
+  --radius-chip: 999px;
+  --shadow: 0 1px 3px #20221f14, 0 4px 12px #20221f0f;
+  --space: 8px;
+  --tap: 44px;
+}
+@media (min-width: 900px) {
+  :root {
+    --fs-title: 40px;
+    --fs-section: 24px;
+  }
+}

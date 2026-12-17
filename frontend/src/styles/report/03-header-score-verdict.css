@@ -47,25 +47,22 @@
   background: var(--surface);
   border: 1px solid var(--line);
   padding: 24px;
+  border-radius: var(--radius);
 }
 #landReport .score .sn {
   font-size: 56px;
   font-weight: 700;
   line-height: 1;
-  letter-spacing: -0.03em;
   margin: 10px 0 6px;
 }
 #landReport .score .sn small {
   font-size: 16px;
   font-weight: 500;
-  letter-spacing: 0;
   color: var(--muted);
   margin-left: 4px;
 }
 #landReport .score .sl {
   font-size: 13px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   font-weight: 700;
 }
 #landReport .score.low .sl,
@@ -134,14 +131,12 @@
   grid-column: 2;
   font-size: 22px;
   font-weight: 700;
-  letter-spacing: -0.02em;
   align-self: center;
 }
 #landReport .bt b small {
   font-size: var(--fs-meta);
   font-weight: 500;
   color: var(--muted);
-  letter-spacing: 0;
 }
 /* score bars: amber = some risk points, red = over 60%, green = none, grey = record not checked */
 #landReport .bk {
@@ -173,6 +168,7 @@
   background: var(--tint);
   border: 1px solid var(--line);
   border-left: 4px solid var(--blue-text);
+  border-radius: var(--radius);
 }
 #landReport .verdict.bad {
   background: var(--bad-bg);

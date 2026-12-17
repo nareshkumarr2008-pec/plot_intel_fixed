@@ -53,7 +53,7 @@
   align-items: center;
   min-height: 28px;
   padding: 0 12px;
-  border-radius: 30px;
+  border-radius: var(--radius-chip);
   border: 1px solid var(--line);
   font-size: var(--fs-meta);
   font-weight: 500;
@@ -91,6 +91,7 @@
   border: 1px solid var(--line);
   padding: 19px 20px;
   margin-bottom: 12px;
+  border-radius: var(--radius);
 }
 #landReport .toc .tt {
   display: flex;
@@ -235,13 +236,13 @@
   background: var(--surface);
   border: 1px solid var(--line);
   padding: 18px 20px;
+  border-radius: var(--radius);
 }
 #landReport .stats b {
   display: block;
   font-size: 34px;
   font-weight: 700;
   line-height: 1.05;
-  letter-spacing: -0.02em;
 }
 #landReport .stats span {
   display: block;
@@ -271,6 +272,7 @@
   border: 1px solid var(--line);
   border-left: 2px solid var(--blue-text);
   background: var(--tint);
+  border-radius: var(--radius);
 }
 #landReport .alert.good {
   background: var(--ok-bg);
@@ -338,6 +340,7 @@
   border-left: 4px solid var(--na);
   padding: 16px 18px;
   margin-bottom: 10px;
+  border-radius: var(--radius);
 }
 #landReport .flag.bad {
   border-left-color: var(--bad);
@@ -378,6 +381,7 @@
   padding: 8px 12px;
   font-size: var(--fs-meta);
   line-height: 1.4;
+  border-radius: var(--radius);
 }
 #landReport .chip b {
   display: block;
@@ -568,6 +572,7 @@
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
+  border-radius: var(--radius);
 }
 #landReport .shape-notes {
   margin: 6px 0 8px;
@@ -619,6 +624,7 @@
   background: var(--surface);
   border: 1px solid var(--line);
   padding: 14px 16px;
+  border-radius: var(--radius);
 }
 #landReport .blkc .ft {
   display: flex;
@@ -685,8 +691,6 @@
   font-size: var(--fs-meta);
   font-weight: 700;
   color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 #landReport ol.tl li.tl-grp::before {
   display: none;
