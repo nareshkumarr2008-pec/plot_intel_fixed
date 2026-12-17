@@ -24,8 +24,7 @@ ALLOWED = {
     "patta": {("GET", "hierarchy"), ("GET", "villages"), ("GET", "subdivisions"),
               ("POST", "start-search"), ("POST", "send-otp"), ("POST", "submit-otp"), ("POST", "submit-captcha")},
     "areg": {("POST", "start-search"), ("POST", "send-otp"), ("POST", "submit-otp"), ("POST", "submit-captcha")},
-    "tslr": {("POST", "start-search"), ("POST", "choose"), ("POST", "send-otp"), ("POST", "verify-otp"),
-             ("POST", "refresh-captcha"), ("POST", "submit-request"), ("POST", "submit-otp"), ("POST", "cancel")},
+    "tslr": {("POST", "start-search"), ("POST", "choose"), ("POST", "send-otp"), ("POST", "submit-otp")},
     "waqf": {("POST", "start"), ("POST", "captcha"), ("POST", "search")},
     "tngis": {("GET", "status"), ("POST", "login"), ("POST", "captcha"), ("POST", "submit-login"),
               ("POST", "lookup"), ("POST", "logout")},
@@ -58,9 +57,6 @@ def rejection(method: str, kind: str, rest: str) -> tuple[int, str] | None:
     elif head == "download" and tail:
         if method != "GET" or not SID_RE.match(tail):
             return 400, "Invalid download id."
-    elif head in ("options", "status") and tail:
-        if kind != "tslr" or method != "GET" or not SID_RE.match(tail):
-            return 400, "Invalid search id."
     elif head == "file" and tail:
         if kind != "tngis" or method != "GET" or not TNGIS_FILE_RE.fullmatch(tail):
             return 400, "Invalid file name."

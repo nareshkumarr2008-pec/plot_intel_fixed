@@ -31,7 +31,7 @@ def create_session() -> str:
         _sessions[sid] = {
             "executor": executor,
             "created_at": time.time(),
-            "state": {"session_id": sid},
+            "state": {},
             "busy": False,
         }
     return sid
@@ -88,19 +88,6 @@ def close_session(sid: str) -> None:
             try:
                 playwright.stop()
             except Exception:
-                pass
-        driver = state.get("driver")
-        if driver is not None:
-            try:
-                driver.quit()
-            except Exception:
-                pass
-        dl_dir = state.get("dl_dir")
-        if dl_dir and os.path.isdir(dl_dir):
-            import shutil
-            try:
-                shutil.rmtree(dl_dir)
-            except FileNotFoundError:
                 pass
 
     try:

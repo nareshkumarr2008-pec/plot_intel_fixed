@@ -298,25 +298,3 @@ def test_dialog_recorder_ignores_benign_landtype_debug_alert():
     on_dialog(FakeDialog("landtype== R"))
     on_dialog(FakeDialog("Invalid Captcha"))
     assert seen == ["Invalid Captcha"] and dismissed == ["landtype== R", "Invalid Captcha"]
-
-
-def test_tslr_read_options_filters_portal_undefined_placeholders():
-    from services import tslr_selenium_service as tslr_sel
-
-    class FakeOpt:
-        def __init__(self, value, text):
-            self._value, self.text = value, text
-
-        def get_attribute(self, name):
-            return self._value if name == "value" else None
-
-    class FakeSelect:
-        def find_elements(self, _by, _tag):
-            return [FakeOpt("0", "-- Select --"), FakeOpt("undefined", "undefined"), FakeOpt("12", "Block 12")]
-
-    class FakeDriver:
-        def find_element(self, _by, _sel):
-            return FakeSelect()
-
-    assert tslr_sel._read_options(FakeDriver(), "#blockno") == [{"value": "12", "label": "Block 12"}]
-    assert len(tslr_sel._read_options(FakeDriver(), "#blockno", include_invalid=True)) == 2
