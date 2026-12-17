@@ -73,3 +73,11 @@ def test_id_patterns():
     assert bridge.FILE_RE.match("FMB_Pudukkottai_Iluppur_036_369.pdf")
     assert not bridge.FILE_RE.match("a/b.pdf") and not bridge.FILE_RE.match("a.PDF.exe")
     assert re.compile(r"^[\w.()\-]{1,200}\.pdf$").pattern == bridge.FILE_RE.pattern
+
+
+def test_timeout_while_fetcher_reachable_returns_504(monkeypatch):
+    monkeypatch.setattr(bridge, "_fetch", lambda *a: (_ for _ in ()).throw(TimeoutError("timed out")))
+    monkeypatch.setattr(bridge, "status", lambda: {"fetcher_url": bridge.FETCHER_URL, "reachable": True})
+    handled, sent = call("POST", "patta", "start-search", b"{}")
+    assert handled is True and sent[0] == 504 and "timed out" in sent[1]["detail"].lower()
+    assert "not reachable" not in sent[1]["detail"].lower()

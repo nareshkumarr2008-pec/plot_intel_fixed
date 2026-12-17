@@ -6,8 +6,14 @@ from ..state import S
 MAX_CAPTURED = 20
 MIN_BYTES = 5000
 
-# Map tiles are images too: never keep them (z/x/y paths, /tile/ or /tiles/ paths, WMTS GetTile requests).
-_TILE = re.compile(r"/tiles?/|/\d+/\d+/\d+\.(png|jpe?g|webp)\b|[?&]request=gettile\b", re.I)
+# Map tiles and static viewer UI assets are never Patta / FMB / G-Value documents.
+_TILE = re.compile(
+    r"/tiles?/|/\d+/\d+/\d+\.(?:png|jpe?g|webp)\b|[?&]request=gettile\b"
+    r"|mt\d*\.google\.|khms\d*\.google\.|maps\.googleapis\.com/maps/vt"
+    r"|tile\d*\.openstreetmap\.org|arcgisonline\.com|api\.mapbox\.com|cartocdn\.com|virtualearth\.net"
+    r"|/apps/gi_viewer/(?:assets|vendor|css|images?|icons?|logos?|fonts)/|favicon",
+    re.I,
+)
 _LOGIN = re.compile(r"log\s*in|signin|sign-in|authenticat", re.I)
 
 

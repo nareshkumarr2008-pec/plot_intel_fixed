@@ -1,12 +1,10 @@
 // The one-line hint under the registration office selects.
-export default function EcHint({ hint, mode }) {
+export default function EcHint({ hint }) {
   return (
     <div className="dhint" id="eHint">
       {hint.kind === "default" &&
-        (mode === "ask"
-          ? "Choose Auto-detect (Automation) above to fill automatically, or select Zone, Registration district, SRO and Village manually."
-          : "SRO is the Sub-Registrar Office. It is often not the one named after the taluk.")}
-      {hint.kind === "manual" && "Manual selection: pick Zone, Registration district, SRO and Village, then press Get captcha."}
+        "SRO is the Sub-Registrar Office. It is often not the one named after the taluk."}
+      {hint.kind === "manual" && "Pick Zone, Registration district, SRO and Village, then press Get captcha."}
       {hint.kind === "found" && (
         <>
           Registered at <b>{hint.found.sro}</b> SRO ({hint.found.district}) as “{hint.found.village}”. Check this before

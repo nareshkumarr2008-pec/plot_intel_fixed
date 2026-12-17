@@ -3,6 +3,7 @@ import json
 
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
 
+from core.browser import chromium_launch_args, goto_with_retry
 from core.config import BROWSER_UA, ESERVICES_IGNORE_TLS, PLAYWRIGHT_HEADLESS
 from core.errors import FetchError
 
@@ -18,7 +19,7 @@ from .wait_for_options import wait_for_options
 
 def _read_villages(context, link_text: str, district: tuple[str, str], taluk: tuple[str, str]) -> list[dict]:
     page = context.new_page()
-    page.goto(ESERVICES_URL, timeout=60000)
+    goto_with_retry(page, ESERVICES_URL, timeout=60000, tag="eservices_villages")
     form = open_form(context, page, link_text, allow_frame=True)
     district_select, taluk_select, village_select = (form.locator(s).first for s in
                                                      (DISTRICT_SELECT, TALUK_SELECT, VILLAGE_SELECT))
@@ -37,7 +38,7 @@ def _get_villages_browser(link_text: str, district_value: str, taluk_value: str,
     taluk = (taluk_value, h.get("taluks", {}).get(taluk_value, {}).get("label", ""))
     try:
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=PLAYWRIGHT_HEADLESS)
+            browser = pw.chromium.launch(headless=PLAYWRIGHT_HEADLESS, args=chromium_launch_args("eservices.tn.gov.in"))
             try:
                 context = browser.new_context(ignore_https_errors=ESERVICES_IGNORE_TLS, user_agent=BROWSER_UA)
                 be_gentle(context)

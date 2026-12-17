@@ -15,11 +15,16 @@ FETCHER = os.path.dirname(HERE)
 if FETCHER not in sys.path:
     sys.path.insert(0, FETCHER)
 
+from urllib.parse import urlparse
+
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
 
+from core.browser import chromium_launch_args
+from services.ec_service.form.wait_not_busy import _wait_not_busy
 from services.ec_service.hierarchy.get_hierarchy import get_hierarchy
 from services.ec_service.hierarchy.village_cache_path import _village_cache_path
 from services.ec_service.paths import VILLAGE_CACHE_DIR
+from services.ec_service.portal.config import TNREGINET_ORIGIN
 from services.ec_service.portal.open_portal import _open_portal
 from services.ec_service.portal_selectors import (
     DISTRICT_SELECT, EC_LINK_TEXT, SRO_SELECT, VILLAGE_SELECT, ZONE_SELECT,
@@ -63,24 +68,32 @@ def main():
     ok, failed = 0, 0
     t_start = time.time()
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
+        host = urlparse(TNREGINET_ORIGIN).hostname or "tnreginet.gov.in"
+        browser = pw.chromium.launch(headless=True, args=chromium_launch_args(host))
         page = browser.new_page()
         _open_ec_combos(page)
         cur_z, cur_d = None, None
         for i, (zc, zl, dc, dl, sc, sl, path) in enumerate(todo, 1):
             try:
                 if zc != cur_z:
+                    _wait_not_busy(page)
                     page.locator(f'{ZONE_SELECT} option[value="{zc}"]').wait_for(state="attached", timeout=15000)
                     page.locator(ZONE_SELECT).select_option(zc)
+                    _wait_not_busy(page)
                     page.locator(f'{DISTRICT_SELECT} option[value="{dc}"]').wait_for(state="attached", timeout=15000)
                     cur_z, cur_d = zc, None
                 if dc != cur_d:
+                    _wait_not_busy(page)
                     page.locator(f'{DISTRICT_SELECT} option[value="{dc}"]').wait_for(state="attached", timeout=15000)
                     page.locator(DISTRICT_SELECT).select_option(dc)
+                    _wait_not_busy(page)
                     page.locator(f'{SRO_SELECT} option[value="{sc}"]').wait_for(state="attached", timeout=15000)
                     cur_d = dc
+                _wait_not_busy(page)
                 page.locator(f'{SRO_SELECT} option[value="{sc}"]').wait_for(state="attached", timeout=10000)
                 page.locator(SRO_SELECT).select_option(sc)
+                _wait_not_busy(page)
+                page.locator(f"{VILLAGE_SELECT} option").nth(1).wait_for(state="attached", timeout=15000)
                 villages = [{"value": v, "label": t} for v, t in _options(page.locator(VILLAGE_SELECT))
                             if v and v != "-1" and "select" not in t.lower()]
                 with open(path, "w", encoding="utf-8") as f:

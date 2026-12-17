@@ -20,13 +20,16 @@ const VILLAGE_ZOOM = 15.5;
 function DistrictSelect() {
   const districts = useStore((s) => s.meta?.districts);
   const ds = districts || [];
+  const [selected, setSelected] = useState("");
   return (
     <select
       id="dSel"
       aria-label="Go to district"
-      value=""
+      value={selected}
       onChange={(e) => {
-        const d = ds[e.target.value];
+        const val = e.target.value;
+        setSelected(val);
+        const d = ds[val];
         if (d)
           useStore.getState().mapApi?.fitBounds(
             [
@@ -39,7 +42,7 @@ function DistrictSelect() {
     >
       <option value="">Go to district…</option>
       {ds.map((d, i) => (
-        <option key={d.code ?? i} value={i}>
+        <option key={d.code ?? i} value={String(i)}>
           {d.name}
         </option>
       ))}
@@ -79,8 +82,24 @@ function VillageSearch() {
   const shownId = useStore((s) => s.parcel?.id);
   const timer = useRef(null);
   const surveyRef = useRef(null);
+  const formRef = useRef(null);
   const seq = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (!list) return undefined;
+    const onOutside = (e) => {
+      if (!formRef.current?.contains(e.target)) setList(null);
+    };
+    document.addEventListener("pointerdown", onOutside, true);
+    document.addEventListener("mousedown", onOutside, true);
+    return () => {
+      document.removeEventListener("pointerdown", onOutside, true);
+      document.removeEventListener("mousedown", onOutside, true);
+    };
+  }, [list]);
+  useEffect(() => {
+    if (shownId) setList(null);
+  }, [shownId]);
 
   const onInput = (e) => {
     const v = e.target.value;
@@ -119,6 +138,7 @@ function VillageSearch() {
 
   return (
     <form
+      ref={formRef}
       className="search"
       id="searchForm"
       autoComplete="off"

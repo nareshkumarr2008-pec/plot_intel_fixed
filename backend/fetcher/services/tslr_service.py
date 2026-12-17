@@ -16,7 +16,7 @@ TSLR_LINK_TEXT = "TSLR Extract"
 CHAIN = (
     ("district", "#district, #districtCode", "District", "district_code"),
     ("taluk", "#taluk, #talukCode", "Taluk", "taluk_code"),
-    ("town", "#village, #villageCode", "Town", ""),           # map village codes are rural codes, never town codes
+    ("town", "#village, #villageCode", "Town", ""),   # map village codes are rural codes, never town codes
     ("ward_no", "#wardno, #wardNo", "Ward", ""),
     ("block_no", "#blockno, #blockCode", "Block", ""),
     ("survey_no", "#surveyno_urb, #surveyNo", "Town survey number", ""),
@@ -43,20 +43,35 @@ def _advance(state: dict) -> dict:
                     return {"status": "need", "field": key, "label": what}
                 eservices_shared.fill_survey_and_subdivision(
                     page, want["survey_no"], want.get("subdiv_no", ""), state["dialogs"],
-                    survey_sel=sel, subdiv_sel="#subdivNo")
+                    survey_sel=sel, subdiv_sel="#subdvnno_urb, #subdivNo")
                 state["done"].update({"survey_no", "subdiv_no"})
                 continue
             raise FetchError(f"The {what} field on the eservices.tn.gov.in TSLR form is no longer a dropdown.", 502)
         eservices_shared.wait_for_options(page, loc, what.lower())
         opts = _real_options(loc)
         wanted, code = str(want.get(key) or "").strip(), str(want.get(code_key) or "") if code_key else ""
+        if wanted and not code and any(o["value"] == wanted for o in opts):
+            code = wanted
         try:
             if wanted or code:
-                eservices_shared.choose_option(loc, code, wanted, what.lower())
+                try:
+                    eservices_shared.choose_option(loc, code or "\x00", wanted, what.lower())
+                except FetchError:
+                    if key == "subdiv_no" and wanted == "-":
+                        zero = next((o["value"] for o in opts if o["label"].strip() == "0"), None)
+                        if zero:
+                            loc.select_option(value=zero)
+                        elif len(opts) == 1:
+                            loc.select_option(value=opts[0]["value"])
+                        else:
+                            raise
+                    else:
+                        raise
             elif len(opts) == 1:
                 loc.select_option(value=opts[0]["value"])
-            elif key == "subdiv_no" and any(o["label"].strip() == "-" for o in opts):
-                loc.select_option(label="-")
+            elif key == "subdiv_no" and any(o["label"].strip() in ("-", "0") for o in opts):
+                pick = next(o["value"] for o in opts if o["label"].strip() in ("-", "0"))
+                loc.select_option(value=pick)
             else:
                 raise FetchError("pick one", 400)
         except FetchError:
@@ -64,6 +79,9 @@ def _advance(state: dict) -> dict:
             return {"status": "choose", "field": key, "label": what, "options": opts[:400],
                     "given": wanted}
         picked = loc.input_value()
+        if not picked:
+            return {"status": "choose", "field": key, "label": what, "options": opts[:400],
+                    "given": wanted}
         state["picked"][key] = next((o["label"] for o in opts if o["value"] == picked), picked)
         state["done"].add(key)
         print(f"[tslr] {what}: {state['picked'][key]!r}")

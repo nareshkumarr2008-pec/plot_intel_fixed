@@ -141,6 +141,8 @@ def test_tngis_capture_reads_nothing_unless_a_step_is_waiting_for_a_file(monkeyp
     "https://tile.example.org/15/23456/15432.jpg",
     "https://tngis.tn.gov.in/geoserver/gwc/service/wmts?SERVICE=WMTS&REQUEST=GetTile&LAYER=x",
     "https://tngis.tn.gov.in/captcha/image.png",
+    "https://mt1.google.com/vt/lyrs=s&x=10&y=20&z=19",
+    "https://tngis.tn.gov.in/apps/gi_viewer/assets/logo/tn-logo.png",
 ])
 def test_tngis_capture_skips_map_tiles_and_the_captcha(monkeypatch, url):
     monkeypatch.setitem(S, "captured", {})
@@ -148,6 +150,19 @@ def test_tngis_capture_skips_map_tiles_and_the_captcha(monkeypatch, url):
     r = TngisResp(url)
     tngis_capture._capture(r)
     assert r.read == 0 and S["captured"] == {}
+
+
+def test_tngis_save_view_prefers_pdf_over_image(monkeypatch, tmp_path):
+    from services.tngis_service.files import save_view
+
+    monkeypatch.setattr(save_view, "DOWNLOAD_DIR", str(tmp_path))
+    monkeypatch.setitem(S, "captured", {
+        "https://tngis.tn.gov.in/doc/patta.pdf": ("application/pdf", b"%PDF-1.4 ok", 1.0),
+        "https://tngis.tn.gov.in/other/overlay.png": ("image/png", b"PNG" * 2000, 9.0),
+    })
+    res = save_view._save_view(None, "patta")
+    assert res["from"] == "download" and res["type"] == "application/pdf" and res["file"].endswith(".pdf")
+    assert (tmp_path / res["file"]).read_bytes() == b"%PDF-1.4 ok"
 
 
 def test_tngis_capture_skips_small_files_by_their_header(monkeypatch):
@@ -200,3 +215,108 @@ def test_tngis_warm_up_is_off_under_pytest(monkeypatch):
     monkeypatch.setenv("GIS_PASSWORD", "x")
     assert warm_up_wanted() is False
     assert warm_up() == {"status": "skipped"}
+
+
+def test_goto_with_retry_recovers_from_transient_dns_error(monkeypatch):
+    monkeypatch.setattr(core_browser.time, "sleep", lambda _s: None)
+    calls = []
+
+    class FakePage:
+        def goto(self, url, timeout=60000):
+            calls.append((url, timeout))
+            if len(calls) < 2:
+                raise RuntimeError("Page.goto: net::ERR_NAME_NOT_RESOLVED at https://eservices.tn.gov.in/")
+            return "ok"
+
+    assert core_browser.goto_with_retry(FakePage(), "https://eservices.tn.gov.in/", attempts=3) == "ok"
+    assert len(calls) == 2
+
+
+def test_goto_with_retry_does_not_retry_non_transient_errors(monkeypatch):
+    monkeypatch.setattr(core_browser.time, "sleep", lambda _s: None)
+    calls = []
+
+    class FakePage:
+        def goto(self, url, timeout=60000):
+            calls.append(url)
+            raise RuntimeError("Page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE")
+
+    with pytest.raises(RuntimeError, match="ERR_HTTP_RESPONSE_CODE_FAILURE"):
+        core_browser.goto_with_retry(FakePage(), "https://eservices.tn.gov.in/", attempts=3)
+    assert len(calls) == 1
+
+
+def test_chromium_launch_args_uses_nat64_when_ipv4_is_unreachable(monkeypatch):
+    core_browser._HOST_RULE_CACHE.clear()
+    monkeypatch.setattr(core_browser.socket, "getaddrinfo", lambda host, port, *a, **kw: [
+        (core_browser.socket.AF_INET, core_browser.socket.SOCK_STREAM, 0, "", ("103.59.65.24", port)),
+    ] if host == "tnreginet.gov.in" else [])
+    monkeypatch.setattr(
+        core_browser,
+        "_can_connect",
+        lambda addr, fam, port=443, timeout=1.5: fam == core_browser.socket.AF_INET6 and addr == "64:ff9b::673b:4118",
+    )
+    args = core_browser.chromium_launch_args("tnreginet.gov.in")
+    assert "--disable-features=AsyncDns" in args
+    assert "--host-resolver-rules=MAP tnreginet.gov.in [64:ff9b::673b:4118]" in args
+
+
+def test_chromium_launch_args_skips_nat64_when_ipv4_works(monkeypatch):
+    core_browser._HOST_RULE_CACHE.clear()
+    monkeypatch.setattr(core_browser.socket, "getaddrinfo", lambda host, port, *a, **kw: [
+        (core_browser.socket.AF_INET, core_browser.socket.SOCK_STREAM, 0, "", ("103.59.65.24", port)),
+    ])
+    monkeypatch.setattr(core_browser, "_can_connect", lambda addr, fam, port=443, timeout=1.5: fam == core_browser.socket.AF_INET)
+    assert core_browser.chromium_launch_args("tnreginet.gov.in") == ["--disable-features=AsyncDns"]
+
+
+def test_ec_patterns_and_stuck_response_messages():
+    from services.ec_service.captcha.stuck_response import _ui_message
+    from services.ec_service.result.patterns import _BAD_CAPTCHA_RE, _NIL_RE, _PORTAL_MSG_RE
+
+    assert _BAD_CAPTCHA_RE.search("Captcha does not match")
+    assert _NIL_RE.search("No transactions found for the given period")
+    assert _PORTAL_MSG_RE.search("Survey number should be numeric")
+    assert "new captcha" in _ui_message("no message", False, True).lower()
+    assert _ui_message("no message", False, False) == "TNREGINET did not return a result. Please try again."
+
+
+def test_dialog_recorder_ignores_benign_landtype_debug_alert():
+    from services.eservices_shared.form_session import dialog_recorder
+
+    seen = []
+    dismissed = []
+    on_dialog = dialog_recorder(seen, "a-register")
+
+    class FakeDialog:
+        def __init__(self, msg):
+            self.message = msg
+
+        def dismiss(self):
+            dismissed.append(self.message)
+
+    on_dialog(FakeDialog("landtype== R"))
+    on_dialog(FakeDialog("Invalid Captcha"))
+    assert seen == ["Invalid Captcha"] and dismissed == ["landtype== R", "Invalid Captcha"]
+
+
+def test_tslr_read_options_filters_portal_undefined_placeholders():
+    from services import tslr_selenium_service as tslr_sel
+
+    class FakeOpt:
+        def __init__(self, value, text):
+            self._value, self.text = value, text
+
+        def get_attribute(self, name):
+            return self._value if name == "value" else None
+
+    class FakeSelect:
+        def find_elements(self, _by, _tag):
+            return [FakeOpt("0", "-- Select --"), FakeOpt("undefined", "undefined"), FakeOpt("12", "Block 12")]
+
+    class FakeDriver:
+        def find_element(self, _by, _sel):
+            return FakeSelect()
+
+    assert tslr_sel._read_options(FakeDriver(), "#blockno") == [{"value": "12", "label": "Block 12"}]
+    assert len(tslr_sel._read_options(FakeDriver(), "#blockno", include_invalid=True)) == 2

@@ -9,7 +9,9 @@ export function useEcFacts({ p, parcelProp, factsProp, onFacts }) {
     if (target) {
       targetFacts.current = { ...targetFacts.current, ...patch };
       onFacts?.(targetFacts.current);
-    } else useStore.getState().setFact(p, patch);
+    } else if (p?.id != null) {
+      useStore.getState().setFact(p, patch);
+    }
   };
   const reportOpts = () => (target ? { force: true, parcel: p, facts: targetFacts.current } : { force: true });
   return { target, putFacts, reportOpts };
