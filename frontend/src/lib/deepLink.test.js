@@ -119,14 +119,17 @@ describe("openLink", () => {
     spy.mockRestore();
   });
 
-  it("opens nothing when a village name is ambiguous or unknown", async () => {
-    const spy = vi.spyOn(DS, "searchVillages").mockResolvedValue([
+  it("fills in the home search with the villages to pick from when the name fits several", async () => {
+    const both = [
       { code: 629418, name: "Kelambakkam", district: "Chengalpattu" },
       { code: 111, name: "Kelambakkam", district: "Vellore" },
-    ]);
+    ];
+    const spy = vi.spyOn(DS, "searchVillages").mockResolvedValue([...both, { code: 5, name: "Kelambakkam East", district: "Vellore" }]);
     history.replaceState(null, "", "/?village=Kelambakkam&survey=148");
     await openLink();
     expect(location.hash).toBe("");
+    expect(useStore.getState().homeSearch).toEqual({ text: "Kelambakkam", district: "", survey: "148", matches: both });
+    useStore.setState({ homeSearch: null });
     spy.mockRestore();
   });
 

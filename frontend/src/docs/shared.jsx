@@ -1,5 +1,5 @@
 // Pieces every document dialog uses.
-import { api } from "../lib/api.js";
+import { api, UNAVAILABLE } from "../lib/api.js";
 import { toList } from "../lib/names.js";
 import { useStore } from "../store/useStore.js";
 import { openReport } from "../report/openReport.js";
@@ -76,13 +76,10 @@ const hierCache = {};
 /** fetcher hierarchy lists (district > taluk > village, zone > district > SRO), fetched once per kind */
 export const hierarchy = async (kind) => (hierCache[kind] ??= toList(await api(`/api/docs/${kind}/hierarchy`)));
 
-/** throws a readable error when the document service is not running */
+/** throws "This service isn't available right now…" when the document service does not answer */
 export async function checkFetcher() {
   const s = await api("/api/docs/status").catch(() => ({ reachable: false }));
-  if (!s.reachable)
-    throw new Error(
-      `The document service is not running${s.fetcher_url ? ` (${s.fetcher_url})` : ""}. Start it and try again.`,
-    );
+  if (!s.reachable) throw new Error(UNAVAILABLE);
 }
 
 export { subFor, rememberSub } from "../lib/subdiv.js";

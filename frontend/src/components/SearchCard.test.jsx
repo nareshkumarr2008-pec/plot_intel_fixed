@@ -30,6 +30,24 @@ const typeVillage = async (text) => {
 };
 
 describe("SearchCard", () => {
+  it("arrives filled in from a link whose village name fits several villages", async () => {
+    const matches = [
+      { code: 629418, name: "Kelambakkam", taluk: "Tiruporur", district: "Chengalpattu" },
+      { code: 111, name: "Kelambakkam", taluk: "Katpadi", district: "Vellore" },
+    ];
+    useStore.setState({ homeSearch: { text: "Kelambakkam", district: "", survey: "148", matches } });
+    render(<SearchCard />);
+    expect(screen.getByLabelText("Village").value).toBe("Kelambakkam");
+    expect(screen.getByLabelText("Survey number").value).toBe("148");
+    expect(screen.getByRole("status").textContent).toBe("More than one village has this name. Choose yours from the list.");
+    const list = screen.getByRole("listbox", { name: "Villages" });
+    expect(within(list).getAllByRole("option")).toHaveLength(2);
+    expect(useStore.getState().homeSearch).toBeNull();
+    fireEvent.click(within(list).getByText("Katpadi, Vellore").closest("button"));
+    fireEvent.click(screen.getByRole("button", { name: "Check this plot" }));
+    expect(location.hash).toBe("#report/111/148");
+  });
+
   it("asks for a village from the list before checking", () => {
     render(<SearchCard />);
     fireEvent.click(screen.getByRole("button", { name: "Check this plot" }));

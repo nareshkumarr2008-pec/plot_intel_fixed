@@ -1,6 +1,6 @@
 // The home page's search: district, village (as you type, within the district) and survey number, then the buyer
-// report for that survey. No login.
-import { useRef, useState } from "react";
+// report for that survey. No login. A link whose village needs a pick arrives here filled in (store.homeSearch).
+import { useEffect, useRef, useState } from "react";
 import { useStore } from "../store/useStore.js";
 import { useVillageSearch, useCloseOutside } from "../lib/useVillageSearch.js";
 import { openReportPage } from "../lib/route.js";
@@ -11,9 +11,21 @@ export default function SearchCard() {
   const vs = useVillageSearch({ district });
   const [survey, setSurvey] = useState("");
   const [error, setError] = useState("");
+  const [note, setNote] = useState("");
   const formRef = useRef(null);
   const surveyRef = useRef(null);
   useCloseOutside(formRef, !!vs.list, vs.close);
+
+  const homeSearch = useStore((s) => s.homeSearch);
+  const { prefill } = vs;
+  useEffect(() => {
+    if (!homeSearch) return;
+    useStore.getState().setHomeSearch(null);
+    setDistrict(homeSearch.district || "");
+    setSurvey(homeSearch.survey || "");
+    prefill(homeSearch.text, homeSearch.matches);
+    setNote(homeSearch.matches.length > 1 ? "More than one village has this name. Choose yours from the list." : "");
+  }, [homeSearch, prefill]);
 
   const submit = (e) => {
     e.preventDefault();
@@ -53,6 +65,7 @@ export default function SearchCard() {
           value={vs.text}
           onChange={(e) => {
             setError("");
+            setNote("");
             vs.search(e.target.value);
           }}
           aria-autocomplete="list"
@@ -63,6 +76,11 @@ export default function SearchCard() {
             {vs.chosen.taluk}
             {vs.chosen.district ? `, ${vs.chosen.district}` : ""}
           </small>
+        )}
+        {note && (
+          <p className="sc-note" role="status">
+            {note}
+          </p>
         )}
         {vs.list && (
           <div className="sc-list" role="listbox" aria-label="Villages">
@@ -76,6 +94,7 @@ export default function SearchCard() {
                   onClick={() => {
                     vs.choose(v);
                     setError("");
+                    setNote("");
                     surveyRef.current?.focus();
                   }}
                 >

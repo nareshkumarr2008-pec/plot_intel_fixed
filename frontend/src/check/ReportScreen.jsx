@@ -22,6 +22,7 @@ import ProductSwitch from "../components/ProductSwitch.jsx";
 import PlotShape from "./PlotShape.jsx";
 import VerdictLine from "./VerdictLine.jsx";
 import FindingRow from "./FindingRow.jsx";
+import FoldedRows from "./FoldedRows.jsx";
 import OneMoreStep from "./OneMoreStep.jsx";
 import BeforeYouPay from "./BeforeYouPay.jsx";
 import ShareBar from "./ShareBar.jsx";
@@ -159,11 +160,13 @@ function Body({ p, facts, sample }) {
       {sections.map((s) => (
         <section key={s.id} className="rs-section" aria-labelledby={`sec-${s.id}`}>
           <h2 id={`sec-${s.id}`}>{s.title}</h2>
-          <ul className="findings">
-            {s.rows.map((c) => (
-              <FindingRow key={c.id} check={c} term={termFor(c)} />
-            ))}
-          </ul>
+          {s.rows.length > 0 && (
+            <ul className="findings">
+              {s.rows.map((c) => (
+                <FindingRow key={c.id} check={c} term={termFor(c)} />
+              ))}
+            </ul>
+          )}
           {s.steps.length > 0 && (
             <ul className="one-more-list">
               {s.steps.map((k) => (
@@ -171,6 +174,7 @@ function Body({ p, facts, sample }) {
               ))}
             </ul>
           )}
+          <FoldedRows checks={s.folded} termFor={termFor} />
         </section>
       ))}
       <BeforeYouPay items={beforeYouPay(model.lists, checks)} />

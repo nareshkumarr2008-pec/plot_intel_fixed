@@ -102,28 +102,48 @@ export const ALL_RECORD_STEPS = ["ec", "tngis", "gv", "waqf", "patta", "areg", "
 const RANK = { [ADVERSE]: 0, [CONFIRM]: 1, [CLEAR]: 2, [NOT_CHECKED]: 3 };
 
 /**
- * The four sections with their checks (worst first) and the steps that would finish them. A step is offered once, in
- * the first section that needs it. Checks no section names go to "Location risks", so a new check is never lost.
+ * The four sections, each as
+ *   rows:   the Problem and Check rows, worst first, always shown
+ *   steps:  the records not fetched yet, each offered once (in the first section that needs it) as a "One more step"
+ *           card; the grey rows those records would fill are not listed, the card stands for them
+ *   folded: the Clear rows, then Not checked rows no record can fill (a map layer without data), behind one line
+ * Checks no section names go to "Location risks", so a new check is never lost.
  */
 export function buyerSections(checks, { urban = false } = {}) {
   const placed = new Set(BUYER_SECTIONS.flatMap((s) => s.checks));
   const offered = new Set();
   return BUYER_SECTIONS.map((s, si) => {
     const own = checks.filter((c) => s.checks.includes(c.id) || (si === BUYER_SECTIONS.length - 1 && !placed.has(c.id)));
-    const rows = own
+    const sorted = own
       .map((c, at) => ({ c, at }))
       .sort((a, b) => (RANK[a.c.status] ?? 3) - (RANK[b.c.status] ?? 3) || a.at - b.at)
       .map(({ c }) => c);
+    const rows = sorted.filter((c) => c.status === ADVERSE || c.status === CONFIRM);
     const steps = [];
-    for (const c of rows) {
+    const folded = sorted.filter((c) => c.status === CLEAR);
+    for (const c of sorted) {
       if (c.status !== NOT_CHECKED) continue;
       const k = stepFor(c, urban);
-      if (!k || offered.has(k)) continue;
+      if (!k) {
+        folded.push(c);
+        continue;
+      }
+      if (offered.has(k)) continue;
       offered.add(k);
       steps.push(k);
     }
-    return { id: s.id, title: s.title, rows, steps };
+    return { id: s.id, title: s.title, rows, steps, folded };
   });
+}
+
+/** the folded line: "18 checks clear", "18 checks clear, 3 not checked", "3 not checked" ("" when nothing is folded) */
+export function foldedText(folded) {
+  const clear = folded.filter((c) => c.status === CLEAR).length;
+  const open = folded.length - clear;
+  const parts = [];
+  if (clear) parts.push(`${clear} ${clear === 1 ? "check" : "checks"} clear`);
+  if (open) parts.push(`${open} not checked`);
+  return parts.join(", ");
 }
 
 /** "Before you pay": the actions of the issues first, then of the key checks not done, without repeats */

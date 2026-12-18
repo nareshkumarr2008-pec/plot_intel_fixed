@@ -1,5 +1,5 @@
-// Home page: "Check any plot before you pay." with the search card (district, village, survey number), then the
-// services one by one (the tool workspace, EC selected first) for people who want a single record.
+// Home page: "Check any plot before you pay." with the search card (district, village, survey number), then a short
+// list of records for people who want just one; each opens its tool on this page.
 import { useEffect } from "react";
 import { DS } from "../lib/dataSource.js";
 import { fmtIN } from "../lib/format.js";
@@ -7,15 +7,6 @@ import { openMapPage, SAMPLE_HASH } from "../lib/route.js";
 import { useStore } from "../store/useStore.js";
 import HomeWorkspace from "./HomeWorkspace.jsx";
 import SearchCard from "./SearchCard.jsx";
-
-const CHECKS = [
-  { label: "Patta & FMB", tool: "tngis" },
-  { label: "Encumbrance (EC)", tool: "ec" },
-  { label: "Guideline value", tool: "guideline" },
-  { label: "Flood & water bodies", tool: "flood" },
-  { label: "Soil", tool: "soil" },
-  { label: "Plot facing", tool: "shape" },
-];
 
 function useMeta() {
   const meta = useStore((s) => s.meta);
@@ -86,23 +77,7 @@ export default function Home() {
   return (
     <main className="home" id="home">
       <HomeWorkspace intro={<CheckHero />} title="Or get one record on its own">
-        {(selectTool) => (
-          <>
-            <section className="home-services" aria-labelledby="homeChecksTitle">
-              <h3 id="homeChecksTitle">Most asked for</h3>
-              <ul className="home-checks" aria-label="Records you can get on their own">
-                {CHECKS.map((c) => (
-                  <li key={c.label}>
-                    <button type="button" className="home-check-btn" data-check-tool={c.tool} onClick={() => selectTool(c.tool)}>
-                      {c.label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-            <p className="home-foot">A guide to the public records, not legal advice. Confirm with the original documents.</p>
-          </>
-        )}
+        <p className="home-foot">A guide to the public records, not legal advice. Confirm with the original documents.</p>
       </HomeWorkspace>
     </main>
   );

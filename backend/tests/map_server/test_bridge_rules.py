@@ -77,7 +77,21 @@ def test_id_patterns():
 
 def test_timeout_while_fetcher_reachable_returns_504(monkeypatch):
     monkeypatch.setattr(bridge, "_fetch", lambda *a: (_ for _ in ()).throw(TimeoutError("timed out")))
-    monkeypatch.setattr(bridge, "status", lambda: {"fetcher_url": bridge.FETCHER_URL, "reachable": True})
+    monkeypatch.setattr(bridge, "status", lambda: {"reachable": True})
     handled, sent = call("POST", "patta", "start-search", b"{}")
     assert handled is True and sent[0] == 504 and "timed out" in sent[1]["detail"].lower()
-    assert "not reachable" not in sent[1]["detail"].lower()
+    assert sent[1]["detail"] != bridge.UNAVAILABLE
+
+
+def test_fetcher_down_answers_without_its_address(monkeypatch):
+    monkeypatch.setattr(bridge, "_fetch", lambda *a: (_ for _ in ()).throw(ConnectionRefusedError("refused")))
+    monkeypatch.setattr(bridge, "status", lambda: {"reachable": False})
+    handled, sent = call("POST", "patta", "start-search", b"{}")
+    assert handled is True and sent[0] == 503
+    assert sent[1]["detail"] == "This service isn't available right now. Try again in a minute."
+    assert bridge.FETCHER_URL not in sent[1]["detail"] and "127.0.0.1" not in sent[1]["detail"]
+
+
+def test_status_never_names_the_fetcher(monkeypatch):
+    monkeypatch.setattr(bridge.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(OSError("refused")))
+    assert bridge.status() == {"reachable": False}

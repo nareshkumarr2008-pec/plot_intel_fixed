@@ -22,7 +22,7 @@ export function useCloseOutside(formRef, open, close) {
   }, [formRef, open, close]);
 }
 
-const sameName =(a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+const sameName = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
 
 export function useVillageSearch({ district = "" } = {}) {
   const [text, setText] = useState("");
@@ -64,6 +64,15 @@ export function useVillageSearch({ district = "" } = {}) {
     setList(null);
   };
 
+  /** show `value` in the box with `found` already listed (a link's village that needs a pick) */
+  const prefill = useCallback((value, found) => {
+    clearTimeout(timer.current);
+    seq.current++;
+    setText(value);
+    setChosen(null);
+    setList(found);
+  }, []);
+
   const close = useCallback(() => setList(null), []);
-  return { text, list, chosen, search, choose, close, reset };
+  return { text, list, chosen, search, choose, close, reset, prefill };
 }

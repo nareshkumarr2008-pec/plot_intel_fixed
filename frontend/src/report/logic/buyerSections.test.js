@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { BUYER_SECTIONS, buyerSections, beforeYouPay, finishingSteps, stepFor, STEP_TEXT, ALL_RECORD_STEPS, CHECK_TERM } from "./buyerSections.js";
+import { BUYER_SECTIONS, buyerSections, beforeYouPay, finishingSteps, foldedText, stepFor, STEP_TEXT, ALL_RECORD_STEPS, CHECK_TERM } from "./buyerSections.js";
 import { resolveChecks } from "./checks.js";
 import { checklists } from "./checklists.js";
 import { CLEAR, CONFIRM, ADVERSE, NOT_CHECKED } from "./checkStatus.js";
@@ -33,15 +33,33 @@ describe("buyerSections", () => {
     { id: "ecourts", record: "ecourts", status: NOT_CHECKED },
     { id: "water", record: "map", status: CLEAR },
     { id: "something_new", record: "map", status: CLEAR },
+    { id: "flood_zone", record: "flood", status: NOT_CHECKED },
   ];
 
-  it("sorts rows worst first and offers each step once", () => {
+  it("shows Problem and Check rows, offers each missing record once as a card, and folds the rest", () => {
     const [own, loans, , risks] = buyerSections(checks);
-    expect(own.rows.map((c) => c.id)).toEqual(["waqf", "patta", "owner_match", "classification"]);
+    expect(own.rows).toEqual([]);
     expect(own.steps).toEqual(["patta", "areg"]);
-    expect(loans.rows.map((c) => c.id)).toEqual(["encumbrance", "ec_coverage", "ecourts"]);
+    expect(own.folded.map((c) => c.id)).toEqual(["waqf"]);
+    expect(loans.rows.map((c) => c.id)).toEqual(["encumbrance", "ec_coverage"]);
     expect(loans.steps).toEqual(["ecourts"]);
-    expect(risks.rows.map((c) => c.id)).toEqual(["water", "something_new"]);
+    expect(loans.folded).toEqual([]);
+    expect(risks.rows).toEqual([]);
+    expect(risks.folded.map((c) => c.id)).toEqual(["water", "something_new", "flood_zone"]);
+  });
+
+  it("never lists a check twice, and drops only the grey rows a card stands for", () => {
+    const shown = buyerSections(checks).flatMap((s) => [...s.rows, ...s.folded].map((c) => c.id));
+    expect(new Set(shown).size).toBe(shown.length);
+    expect(shown.sort()).toEqual(["ec_coverage", "encumbrance", "flood_zone", "something_new", "waqf", "water"]);
+  });
+
+  it("says what is folded in one line", () => {
+    const [own, loans, , risks] = buyerSections(checks);
+    expect(foldedText(own.folded)).toBe("1 check clear");
+    expect(foldedText(risks.folded)).toBe("2 checks clear, 1 not checked");
+    expect(foldedText([{ status: NOT_CHECKED }])).toBe("1 not checked");
+    expect(foldedText(loans.folded)).toBe("");
   });
 
   it("asks town plots for the TSLR instead of Patta and A-Register", () => {

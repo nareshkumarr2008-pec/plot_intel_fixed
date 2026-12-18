@@ -1,13 +1,15 @@
 // Links into Plot Intel from outside (the PlotChoice website's service pages and its "Check a plot" form):
 //   ?village=<LGD code>&survey=<number>               opens the buyer report of that survey
-//   ?village=<name>&district=<name>&survey=<number>   the same, with the village named (resolved to its LGD code)
+//   ?village=<name>&district=<name>&survey=<number>   the same, with the village named (resolved to its LGD code);
+//                                                     a name that fits several villages opens the home search card
+//                                                     filled in, with those villages to pick from
 //   ?village=…&survey=…&service=ec                     …and then opens that service for it
 //   ?service=ec                                        opens the map; the service opens on the first plot chosen
 //   ?service=upload, ?tool=stamp                       open straight away, no plot needed
 // services: ec patta fmb areg tslr guideline waqf ecourts tngis rera cmda railway bus upload
 // tools:    stamp gains flat building area length price sro owner glossary
 // Read once on load, then removed from the address bar so a reload or Back does not open it again.
-import { openMapPage, openReportPage } from "./route.js";
+import { openHomePage, openMapPage, openReportPage } from "./route.js";
 import { DS } from "./dataSource.js";
 import { useStore } from "../store/useStore.js";
 import { goTo } from "../map/navigation.js";
@@ -73,19 +75,23 @@ const LINK_KEYS = ["service", "tool", "village", "survey", "district"];
 
 const same = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
 
+/** the villages a link's name fits (with its district, when given); [] when the search fails */
+export async function villageMatches(village, district = "") {
+  try {
+    const found = await DS.searchVillages(village);
+    return found.filter((v) => same(v.name, village) && (!district || same(v.district, district)));
+  } catch {
+    return [];
+  }
+}
+
 /**
  * the LGD code of a village given by code or by name (and district, when several villages share the name);
  * null when the name matches no village or more than one
  */
 export async function villageCode(village, district = "") {
   if (/^\d+$/.test(village)) return village;
-  let found = [];
-  try {
-    found = await DS.searchVillages(village);
-  } catch {
-    return null;
-  }
-  const named = found.filter((v) => same(v.name, village) && (!district || same(v.district, district)));
+  const named = await villageMatches(village, district);
   return named.length === 1 ? String(named[0].code) : null;
 }
 
@@ -114,15 +120,18 @@ export async function openLink() {
   if (!link) return;
   if (link.standalone) return useStore.getState().openDialog(...link.dialog);
   if (link.plot && !link.dialog) {
-    const code = await villageCode(link.plot.village, link.plot.district);
-    if (code) openReportPage(code, link.plot.survey);
-    return;
+    const { village, district = "", survey } = link.plot;
+    if (/^\d+$/.test(village)) return openReportPage(village, survey);
+    const matches = await villageMatches(village, district);
+    if (matches.length === 1) return openReportPage(String(matches[0].code), survey);
+    useStore.getState().setHomeSearch({ text: village, district, survey, matches });
+    return openHomePage();
   }
   openMapPage();
   await mapReady();
   if (!link.plot) return openOnFirstPlot(link);
   const code = await villageCode(link.plot.village, link.plot.district);
-  if (!code) return useStore.getState().setHint(`Village ${link.plot.village} was not found. Search for it above.`);
+  if (!code) return useStore.getState().setHint(`Choose village ${link.plot.village} in the search above.`);
   const p = await goTo(code, link.plot.survey);
   if (p && link.dialog) useStore.getState().openDialog(...link.dialog);
 }

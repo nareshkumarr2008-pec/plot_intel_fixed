@@ -197,6 +197,10 @@ export const useStore = create((set, get) => ({
   tngis: { configured: false, loggedIn: false },
   setTngis: (patch) => set((s) => ({ tngis: { ...s.tngis, ...patch } })),
 
+  /** a link's village that matched no village or several: { text, district, survey, matches } for the home search card */
+  homeSearch: null,
+  setHomeSearch: (homeSearch) => set({ homeSearch }),
+
   hint: HINT.click,
   status: "",
   setHint: (hint) => set({ hint }),
