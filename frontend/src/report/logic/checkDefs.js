@@ -18,6 +18,7 @@ import { sroOffice, tahsildarOffice, vaoOffice } from "./offices.js";
 import { ecOffices, SEARCHED } from "./ecOffices.js";
 import { ecourts } from "./ecourtsCheck.js";
 import { HERITAGE_CHECKS, LOCATION_CHECKS, TNGIS_ZONE_CHECKS } from "./locationChecks.js";
+import { acquisition } from "./acquisitionCheck.js";
 import { parentOnlyEntries } from "./ecMarks.js";
 import { authorityText, planningAuthority } from "./approvals.js";
 import { clearanceText } from "./htClearance.js";
@@ -770,6 +771,7 @@ export const BUILTIN_CHECKS = [
   boundary,
   fmb,
   road,
+  acquisition,
   water,
   burial,
   htLine,

@@ -11,7 +11,7 @@ export const BUYER_SECTIONS = [
   {
     id: "loans",
     title: "Loans and court cases",
-    checks: ["encumbrance", "ec_coverage", "stamp_47a", "parent_only", "ecourts"],
+    checks: ["encumbrance", "ec_coverage", "ec_offices", "stamp_47a", "parent_only", "ecourts"],
   },
   {
     id: "build",
@@ -19,6 +19,7 @@ export const BUYER_SECTIONS = [
     checks: [
       "approvals",
       "road",
+      "acquisition",
       "ht_line",
       "reserve_forest",
       "sanctuary",
