@@ -155,7 +155,7 @@ const forSurvey = (c, m, i) => ({
 });
 
 /** checks read from the EC: one check for the surveys a joint EC covers (the same loans would count once per survey) */
-export const EC_CHECKS = ["encumbrance", "ec_coverage", "stamp_47a"];
+export const EC_CHECKS = ["encumbrance", "ec_coverage", "ec_offices", "stamp_47a"];
 const EC_SOURCE = "Encumbrance certificate";
 
 /**

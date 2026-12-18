@@ -48,7 +48,7 @@ const plotsFor = (ids, from) => Object.fromEntries(ids.map((id) => [id, from(id)
 /** the EC card of a survey: its own EC, the joint EC at its lead survey, or a pointer to that survey */
 function SurveyEc({ m, i, share, checks }) {
   const at = (id) => checks.find((c) => c.id === `${id}@${i}`);
-  const more = [at("stamp_47a"), at("parent_only")];
+  const more = [at("ec_offices"), at("stamp_47a"), at("parent_only")];
   if (!share) return <EcCard p={m.p} f={m.f} c={at("encumbrance")} more={more} />;
   if (share.lead !== i)
     return (

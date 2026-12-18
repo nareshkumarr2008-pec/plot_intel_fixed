@@ -35,6 +35,7 @@ export function EcBody({ p, ec, L }) {
         {ec.sro ? ` · ${ec.sro} SRO` : ""}
         {ec.reg_district ? ", " + ec.reg_district : ""}
         {ec.reg_village ? ` · village “${ec.reg_village}”` : ""}
+        {L?.offices?.length > 1 ? ` · read together with the EC from ${L.offices.filter((o) => o !== ec.sro).join(" and ")}` : ""}
       </div>
       {ec.parent_surveys?.length ? (
         <div className="src" id="ecParents">
@@ -112,6 +113,7 @@ export function EcBody({ p, ec, L }) {
             <tbody>
               <tr>
                 <th>Doc no</th>
+                {docs.some((d) => d.office) ? <th>Office</th> : null}
                 <th>Date</th>
                 <th>Type</th>
                 <th>From</th>
@@ -122,6 +124,7 @@ export function EcBody({ p, ec, L }) {
               {docs.map((d, i) => (
                 <tr key={i}>
                   <td>{d.doc_no}</td>
+                  {docs.some((x) => x.office) ? <td>{d.office || "–"}</td> : null}
                   <td>{d.date}</td>
                   <td>{d.nature}</td>
                   <td>{d.executant || "–"}</td>

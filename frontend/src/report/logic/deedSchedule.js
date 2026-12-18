@@ -53,7 +53,7 @@ export function deedSchedule(p, f) {
     ? SIDES.map(([k, label]) => [label, (B[k] || []).length ? B[k].map((n) => `S.No. ${n}`).join(", ") : NO_SURVEY])
     : null;
   const events = titleChain(f).flatMap((g) => g.events);
-  const recitals = events.map((e) => recital(e, f.ec?.sro));
+  const recitals = events.map((e) => recital(e, e.office || f.ec?.sro));
   const gaps = [];
   if (!ext) gaps.push(f.patta ? "The extent could not be read from the patta: copy it from the patta." : "The patta has not been read: take the extent and patta number from it.");
   if (!B) gaps.push("The plot is not on the map: take the boundaries from the FMB sketch and the parent deed.");
