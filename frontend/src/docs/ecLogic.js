@@ -356,3 +356,34 @@ export function loanView(r) {
     all: all.map((e) => ({ docNo: s(e.doc_no), date: s(e.date), nature: s(e.nature), kind: s(e.kind) })),
   };
 }
+
+/** the /ec/other-offices query for the zone / district / SRO / village picked in the dialog */
+export const otherOfficesQuery = ({ z, d, s: sro, v }) =>
+  `zone_code=${encodeURIComponent(z.value)}&district_code=${encodeURIComponent(d.value)}` +
+  `&sro_code=${encodeURIComponent(sro.value)}&village_code=${encodeURIComponent(v.value)}&village=${encodeURIComponent(v.label)}`;
+
+/** {z, d, s, v} option objects of an office found by /ec/other-offices, as startBody wants them */
+export const officeChoice = (o) => ({
+  z: { label: o.zone, value: o.zone_code },
+  d: { label: o.district, value: o.district_code },
+  s: { label: o.sro, value: o.sro_code },
+  v: { label: o.village, value: o.village_code },
+});
+
+/** one office of facts.ec_offices: "open" until its EC is searched (no session ids: they are only good while the
+ * fetcher keeps the PDF) */
+export const officeFact = (o) => ({
+  sro: o.sro,
+  district: o.district,
+  village: o.village,
+  closed: !!o.closed,
+  status: o.status === "searched" || o.status === "nil" ? o.status : "open",
+  ...(o.download_url ? { download_url: o.download_url } : {}),
+  ...(o.from ? { from: o.from, to: o.to } : {}),
+});
+
+/** the parts of /ec/loans-joined: the main EC (when it was a PDF) and every other office searched with a PDF */
+export const joinedParts = (main, offices) => [
+  ...(main.pdf ? [{ session_id: main.sid, office: main.ec.sro }] : []),
+  ...offices.filter((o) => o.status === "searched" && o.sid).map((o) => ({ session_id: o.sid, office: o.sro })),
+];

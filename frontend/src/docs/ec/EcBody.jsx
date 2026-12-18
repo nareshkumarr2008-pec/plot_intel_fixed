@@ -10,11 +10,12 @@ import EcAlts from "./EcAlts.jsx";
 import EcPeriodRow from "./EcPeriodRow.jsx";
 import CaptchaBox from "./CaptchaBox.jsx";
 import EcResult from "./EcResult.jsx";
+import OtherOffices from "./OtherOffices.jsx";
 import { surveyLabel } from "../../report/logic/plot.js";
 
 export default function EcBody({ p, forReport, parcel: parcelProp, facts, onFacts, others = [] }) {
   const chain = useStore((s) => s.chain);
-  const { st, loc, search, skip, goUpload } = useEcFlow({
+  const { st, loc, search, offices, skip, goUpload } = useEcFlow({
     p,
     forReport,
     parcel: parcelProp,
@@ -77,6 +78,7 @@ export default function EcBody({ p, forReport, parcel: parcelProp, facts, onFact
       </button>
       <CaptchaBox cap={search.cap} setCap={search.setCap} inputRef={search.capRef} onSubmit={search.submitCaptcha} />
       <DocStatus status={st} />
+      <OtherOffices o={offices} village={search.last.current?.ec?.reg_village} />
       <EcResult result={search.result} setFrom={search.setFrom} withoutParents={search.withoutParents} st={st} goUpload={goUpload} />
     </Modal>
   );

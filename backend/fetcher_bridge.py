@@ -18,7 +18,7 @@ ALLOWED = {
     "report": {("POST", "summary")},
     "upload": {("POST", "file")},
     "ec": {("GET", "hierarchy"), ("GET", "villages"), ("GET", "document-sros"), ("GET", "find-village"),
-           ("POST", "start-search"), ("POST", "submit-captcha")},
+           ("GET", "other-offices"), ("POST", "start-search"), ("POST", "submit-captcha"), ("POST", "loans-joined")},
     "fmb": {("GET", "hierarchy"), ("GET", "villages"),
             ("POST", "start-search"), ("POST", "send-otp"), ("POST", "submit-otp")},
     "patta": {("GET", "hierarchy"), ("GET", "villages"), ("GET", "subdivisions"),

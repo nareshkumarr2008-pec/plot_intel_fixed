@@ -10,6 +10,7 @@ function Event({ e, next, last, note, chip }) {
       <div className="tw">
         {s(e.date) || "Date not read"}
         {e.doc_no ? <small>Doc {s(e.doc_no)}</small> : null}
+        {e.office ? <small>{s(e.office)}</small> : null}
       </div>
       <div className="td">
         <b>{s(e.nature) || "Transfer"}</b>

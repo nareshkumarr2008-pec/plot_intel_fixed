@@ -6,6 +6,7 @@ import { useLifetime } from "../useLifetime.js";
 import { useEcFacts } from "./useEcFacts.js";
 import { useEcFinish } from "./useEcFinish.js";
 import { useEcLocation } from "./useEcLocation.js";
+import { useEcOtherOffices } from "./useEcOtherOffices.js";
 import { useEcSearch } from "./useEcSearch.js";
 
 export function useEcFlow({ p, forReport, parcel: parcelProp, facts: factsProp, onFacts, others }) {
@@ -24,8 +25,23 @@ export function useEcFlow({ p, forReport, parcel: parcelProp, facts: factsProp, 
       searchRef.current?.resetSearch();
     },
   });
-  const search = useEcSearch({ p, st, mounted, later, target, putFacts, finishForReport, chosen: loc.chosen, others });
+  const officesRef = useRef(null);
+  // after an EC: look for the village's other offices first; when there are some, the run waits for the user to
+  // search them (or skip), and their search finishes it
+  const afterEc = async () => {
+    const found = await officesRef.current.lookup();
+    if (!mounted.current) return;
+    if (found.length) return st.info(`The village is also on the list of ${found.map((o) => o.sro).join(" and ")}: search it below.`);
+    finishForReport();
+  };
+  const search = useEcSearch({
+    ...{ p, st, mounted, later, target, putFacts, chosen: loc.chosen, others },
+    finishForReport: () => afterEc(),
+    onStart: () => officesRef.current?.reset(),
+  });
   searchRef.current = search;
+  const offices = useEcOtherOffices({ st, mounted, chosen: loc.chosen, search, finishForReport });
+  officesRef.current = offices;
 
   const runAuto = async () => {
     setMode("auto");
@@ -53,5 +69,5 @@ export function useEcFlow({ p, forReport, parcel: parcelProp, facts: factsProp, 
     useStore.getState().openDialog("upload", {});
   };
 
-  return { mode, st, loc, search, skip, goUpload };
+  return { mode, st, loc, search, offices, skip, goUpload };
 }

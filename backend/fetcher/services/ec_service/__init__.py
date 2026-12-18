@@ -5,6 +5,7 @@ from .hierarchy.get_hierarchy import get_hierarchy
 from .hierarchy.get_document_sros import get_document_sros
 from .hierarchy.find_village import find_village
 from .hierarchy.get_villages import get_villages
+from .hierarchy.other_offices import other_offices
 from .form.parent_subdivisions import _parent_subdivisions
 from .form.add_parent_surveys import _add_other_surveys, _add_parent_surveys
 from .result.patterns import _MARK_RESULT_LINK_JS
@@ -17,7 +18,7 @@ from .download_path import download_path
 __all__ = [
     "ORIGIN_MODE", "PORTAL_HOST", "TNREGINET_HOME_URL", "TNREGINET_ORIGIN",
     "DEBUG_DIR", "DOCUMENT_SRO_PATH", "DOWNLOAD_DIR", "HIERARCHY_PATH", "VILLAGE_CACHE_DIR",
-    "get_hierarchy", "get_document_sros", "find_village", "get_villages",
+    "get_hierarchy", "get_document_sros", "find_village", "get_villages", "other_offices",
     "_parent_subdivisions", "_add_parent_surveys", "_add_other_surveys", "_MARK_RESULT_LINK_JS", "_read_availability_popup", "_clamp",
     "start_search", "submit_captcha", "download_path",
 ]

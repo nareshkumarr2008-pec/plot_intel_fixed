@@ -21,7 +21,7 @@ from .read_with_claude import read_with_claude
 from .read_with_groq import read_with_groq
 from .find_loans import _norm_doc, _when, find_loans
 from .ec_marks import EXTENT_RE, S47A_RE, SURVEY_RE, extent_in, section_47a, surveys_in
-from .analyse import analyse
+from .analyse import analyse, analyse_joined
 
 __all__ = [
     "pdf_text", "ALL_WORDS", "CLOSE_WORDS", "LOAN_WORDS", "OTHER_WORDS", "classify", "AMOUNT_RE", "CONSID_RE",
@@ -29,5 +29,5 @@ __all__ = [
     "read_with_rules", "AI_PROMPT", "_post", "_json_from", "entries_from", "json_object", "DEFAULT_MODELS",
     "PROVIDER_KEYS", "PROVIDER_NAMES", "model_for", "ai_order", "first_reply", "method_label", "gemini_generate",
     "gemini_models", "read_with_gemini", "claude_generate", "groq_generate", "read_with_claude", "read_with_groq",
-    "_norm_doc", "_when", "find_loans", "analyse", "S47A_RE", "SURVEY_RE", "section_47a", "surveys_in", "EXTENT_RE", "extent_in",
+    "_norm_doc", "_when", "find_loans", "analyse", "analyse_joined", "S47A_RE", "SURVEY_RE", "section_47a", "surveys_in", "EXTENT_RE", "extent_in",
 ]

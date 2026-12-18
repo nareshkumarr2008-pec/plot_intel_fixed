@@ -15,6 +15,7 @@ import { restrictedLabels } from "./restrictedLabels.js";
 import { pattaSurveyMismatch } from "./surveyMismatch.js";
 import { landClasses } from "./landClass.js";
 import { sroOffice, tahsildarOffice, vaoOffice } from "./offices.js";
+import { ecOffices, SEARCHED } from "./ecOffices.js";
 import { ecourts } from "./ecourtsCheck.js";
 import { HERITAGE_CHECKS, LOCATION_CHECKS, TNGIS_ZONE_CHECKS } from "./locationChecks.js";
 import { parentOnlyEntries } from "./ecMarks.js";
@@ -113,6 +114,45 @@ const ecCoverage = {
       badge: `${yrs} years`,
       action: `Apply for an EC for the full 30 years at ${sroOffice(p, f)}.`,
       data: { years: yrs },
+    };
+  },
+};
+
+const officeNames = (list) => list.map((o) => `${o.sro}${o.closed ? " (a closed office)" : ""}`).join(" and ");
+
+// When an office is split or a village moves to another office, the deeds registered before the change stay in the
+// old office's EC. The EC dialog looks the village up on every office's list (fetcher: other_offices.py).
+const ecOfficesCheck = {
+  id: "ec_offices",
+  label: "EC from every office of the village",
+  record: "ec",
+  source: (p, f) => ecSource(f),
+  resolve(p, f) {
+    if (!f.ec) return notChecked("Encumbrance certificate not fetched", ecAction(p, f));
+    const O = ecOffices(f);
+    if (!O)
+      return notChecked(
+        "Other registration offices of this village were not looked up",
+        `Ask ${sroOffice(p, f)} whether another office served the village earlier, and get that office's EC for the same survey too.`,
+        "Not looked up",
+      );
+    const village = O.village || f.ec.reg_village || "this village";
+    const list = O.offices || [];
+    if (!list.length) return { status: CLEAR, finding: `No earlier or later office found for ${village}`, badge: "One office" };
+    const open = list.filter((o) => !SEARCHED.includes(o.status));
+    if (open.length)
+      return {
+        status: CONFIRM,
+        severity: MODERATE,
+        finding: `${village} is also on the list of ${officeNames(open)}: the EC from there is not in this report`,
+        badge: "Other office",
+        action: `Get the EC for the same survey and period from ${officeNames(open)} too (on tnreginet.gov.in, or run the EC step again): deeds registered there before or after the office changed are only in that office's EC.`,
+        data: { open: open.length },
+      };
+    return {
+      status: CLEAR,
+      finding: `EC searched at ${[f.ec.sro, ...list.map((o) => o.sro)].join(" and ")}, and read together`,
+      badge: `${list.length + 1} offices`,
     };
   },
 };
@@ -717,6 +757,7 @@ const facilities = {
 export const BUILTIN_CHECKS = [
   encumbrance,
   ecCoverage,
+  ecOfficesCheck,
   stamp47a,
   parentOnly,
   patta,
