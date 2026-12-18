@@ -243,7 +243,7 @@ export function resolveCodes(H, m) {
 }
 
 /** the request body of /api/docs/ec/start-search */
-export function startBody({ z, d, s: sro, v, from, to, survey, subdiv, includeParents }) {
+export function startBody({ z, d, s: sro, v, from, to, survey, subdiv, includeParents, others = [] }) {
   const body = {
     search_mode: "survey",
     zone: z.label,
@@ -260,7 +260,33 @@ export function startBody({ z, d, s: sro, v, from, to, survey, subdiv, includePa
     sub_division: s(subdiv).trim(),
   };
   if (includeParents === false) body.include_parent_surveys = false;
+  if (others.length) body.extra_surveys = others.map((o) => ({ survey_no: s(o.survey).trim(), sub_division: s(o.subdiv).trim() }));
   return body;
+}
+
+/** "148/1" from a survey number and sub-division, as TNREGINET's search rows name it */
+export const rowLabel = (survey, subdiv) => {
+  const sv = s(survey).trim(),
+    sd = s(subdiv).trim();
+  return sd ? `${sv}/${sd}` : sv;
+};
+
+/**
+ * A joint EC (one search for several surveys of the block): the facts.ec of each survey the portal searched.
+ * `main` is this dialog's survey and its fact; `others` are [{p, survey, subdiv}]; `searched` the labels the portal
+ * added (joint_surveys). Every fact names all the surveys of the search and one joint_id, so the report shows the
+ * EC once for them.
+ */
+export function jointEcFacts({ main, others, searched, sid }) {
+  const hit = new Set(searched.map((x) => s(x).toUpperCase()));
+  const used = others.filter((o) => hit.has(rowLabel(o.survey, o.subdiv).toUpperCase()));
+  const joint = [rowLabel(main.ec.survey, main.ec.subdiv), ...used.map((o) => rowLabel(o.survey, o.subdiv))];
+  if (joint.length < 2) return { main: main.ec, others: [] };
+  const tag = { joint, joint_id: sid };
+  return {
+    main: { ...main.ec, ...tag },
+    others: used.map((o) => ({ p: o.p, ec: { ...main.ec, survey: s(o.survey).trim(), subdiv: s(o.subdiv).trim(), ...tag } })),
+  };
 }
 
 /** facts.ec of a finished search */
@@ -330,3 +356,34 @@ export function loanView(r) {
     all: all.map((e) => ({ docNo: s(e.doc_no), date: s(e.date), nature: s(e.nature), kind: s(e.kind) })),
   };
 }
+
+/** the /ec/other-offices query for the zone / district / SRO / village picked in the dialog */
+export const otherOfficesQuery = ({ z, d, s: sro, v }) =>
+  `zone_code=${encodeURIComponent(z.value)}&district_code=${encodeURIComponent(d.value)}` +
+  `&sro_code=${encodeURIComponent(sro.value)}&village_code=${encodeURIComponent(v.value)}&village=${encodeURIComponent(v.label)}`;
+
+/** {z, d, s, v} option objects of an office found by /ec/other-offices, as startBody wants them */
+export const officeChoice = (o) => ({
+  z: { label: o.zone, value: o.zone_code },
+  d: { label: o.district, value: o.district_code },
+  s: { label: o.sro, value: o.sro_code },
+  v: { label: o.village, value: o.village_code },
+});
+
+/** one office of facts.ec_offices: "open" until its EC is searched (no session ids: they are only good while the
+ * fetcher keeps the PDF) */
+export const officeFact = (o) => ({
+  sro: o.sro,
+  district: o.district,
+  village: o.village,
+  closed: !!o.closed,
+  status: o.status === "searched" || o.status === "nil" ? o.status : "open",
+  ...(o.download_url ? { download_url: o.download_url } : {}),
+  ...(o.from ? { from: o.from, to: o.to } : {}),
+});
+
+/** the parts of /ec/loans-joined: the main EC (when it was a PDF) and every other office searched with a PDF */
+export const joinedParts = (main, offices) => [
+  ...(main.pdf ? [{ session_id: main.sid, office: main.ec.sro }] : []),
+  ...offices.filter((o) => o.status === "searched" && o.sid).map((o) => ({ session_id: o.sid, office: o.sro })),
+];

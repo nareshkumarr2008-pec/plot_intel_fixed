@@ -8,6 +8,11 @@ import OtherResult from "./OtherResult.jsx";
 export default function EcResult({ result, setFrom, withoutParents, st, goUpload }) {
   return (
     <div id="eResult">
+      {result?.joint?.length > 1 ? (
+        <div className="dhint" id="eJointDone">
+          One EC for S.No. {result.joint.join(", ")}
+        </div>
+      ) : null}
       {result?.parents?.length ? (
         <div className="dhint" id="eParents">
           Searched with parent surveys {result.parents.join(", ")}

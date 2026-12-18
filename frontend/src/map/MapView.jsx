@@ -1,16 +1,16 @@
 // One MapLibre instance for the life of the component. Panels and dialogs reach it through the store:
-// `mapApi` for camera moves, `basemap` / `layerOn` from the tools panel, `parcel` / `pin` for the selection.
+// `mapApi` for camera moves, `basemap` / `layerOn` from the tools panel, `parcel` / `pin` / `group` for the selection.
 import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import { DS, SURVEY_ATTRIBUTION } from "../lib/dataSource.js";
 import { useStore } from "../store/useStore.js";
 import {
-  EMPTY,
   LAYER_GROUPS,
   MAP_STYLE,
   addBaseLayers,
   addRoadLayers,
   addTasmacLayers,
+  selectionData,
   setBasemap,
   setGroupVisible,
 } from "./layers.js";
@@ -28,6 +28,7 @@ export default function MapView() {
   const [ready, setReady] = useState(false);
   const parcel = useStore((s) => s.parcel);
   const pin = useStore((s) => s.pin);
+  const group = useStore((s) => s.group);
   const basemap = useStore((s) => s.basemap);
   const layerOn = useStore((s) => s.layerOn);
 
@@ -129,14 +130,14 @@ export default function MapView() {
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
-    map.getSource("selected").setData(parcel ? { type: "Feature", properties: {}, geometry: parcel.geometry } : EMPTY);
+    map.getSource("selected").setData(selectionData(parcel, group));
     drawTasmacLink(map, parcel ? parcel.tasmac : null);
     if (!parcel || !pin) {
       markerRef.current?.remove();
       markerRef.current = null;
     } else if (markerRef.current) markerRef.current.setLngLat([pin.lng, pin.lat]);
     else markerRef.current = new maplibregl.Marker({ color: MARKER_COLOR }).setLngLat([pin.lng, pin.lat]).addTo(map);
-  }, [ready, parcel, pin]);
+  }, [ready, parcel, pin, group]);
 
   return <div id="map" ref={box} />;
 }

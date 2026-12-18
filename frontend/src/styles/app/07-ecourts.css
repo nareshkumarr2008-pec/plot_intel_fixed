@@ -2,7 +2,7 @@
 .ecmatch {
   display: inline-block;
   padding: 0 6px;
-  font-size: 12px;
+  font-size: var(--fs-small);
   white-space: nowrap;
 }
 .ecmatch.high,

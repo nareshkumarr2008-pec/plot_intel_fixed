@@ -53,7 +53,7 @@
   align-items: center;
   min-height: 28px;
   padding: 0 12px;
-  border-radius: 30px;
+  border-radius: var(--radius-chip);
   border: 1px solid var(--line);
   font-size: var(--fs-meta);
   font-weight: 500;
@@ -91,6 +91,7 @@
   border: 1px solid var(--line);
   padding: 19px 20px;
   margin-bottom: 12px;
+  border-radius: var(--radius);
 }
 #landReport .toc .tt {
   display: flex;
@@ -119,6 +120,75 @@
   color: var(--muted);
   margin-top: 12px;
   line-height: 1.55;
+}
+/* Documents registered per year on the EC card: one thin bar a year, the count on hover */
+#landReport .yrs {
+  margin: 18px 0 8px;
+}
+/* 16px a year (set as --n years), so the first and last year sit under the first and last bar */
+#landReport .yrs-box {
+  width: min(100%, max(160px, calc(28px + var(--n) * 16px)));
+}
+#landReport .yrs-plot {
+  position: relative;
+  border-bottom: 1px solid var(--line);
+  padding-left: 28px;
+}
+#landReport .yrs-max {
+  position: absolute;
+  left: 0;
+  top: -0.7em;
+  font-size: var(--fs-label);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+#landReport .yrs-bars {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 96px;
+  border-top: 1px dashed var(--line);
+}
+#landReport .yr {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 2px;
+  display: flex;
+  align-items: flex-end;
+}
+#landReport .yr::before {
+  content: "";
+  width: 100%;
+  height: calc(var(--h) * 100%);
+  background: var(--blue);
+  border-radius: 4px 4px 0 0;
+}
+#landReport .yr:hover::before {
+  background: color-mix(in srgb, var(--blue) 80%, var(--ink));
+}
+#landReport .yr:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: var(--fs-label);
+  pointer-events: none;
+  z-index: 2;
+}
+#landReport .yrs-axis {
+  display: flex;
+  justify-content: space-between;
+  padding-left: 28px;
+  margin-top: 4px;
+  font-size: var(--fs-label);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 #landReport .two {
   display: grid;
@@ -235,13 +305,13 @@
   background: var(--surface);
   border: 1px solid var(--line);
   padding: 18px 20px;
+  border-radius: var(--radius);
 }
 #landReport .stats b {
   display: block;
   font-size: 34px;
   font-weight: 700;
   line-height: 1.05;
-  letter-spacing: -0.02em;
 }
 #landReport .stats span {
   display: block;
@@ -271,6 +341,7 @@
   border: 1px solid var(--line);
   border-left: 2px solid var(--blue-text);
   background: var(--tint);
+  border-radius: var(--radius);
 }
 #landReport .alert.good {
   background: var(--ok-bg);
@@ -338,6 +409,7 @@
   border-left: 4px solid var(--na);
   padding: 16px 18px;
   margin-bottom: 10px;
+  border-radius: var(--radius);
 }
 #landReport .flag.bad {
   border-left-color: var(--bad);
@@ -378,6 +450,7 @@
   padding: 8px 12px;
   font-size: var(--fs-meta);
   line-height: 1.4;
+  border-radius: var(--radius);
 }
 #landReport .chip b {
   display: block;
@@ -568,6 +641,7 @@
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
+  border-radius: var(--radius);
 }
 #landReport .shape-notes {
   margin: 6px 0 8px;
@@ -576,4 +650,147 @@
 }
 #landReport .shape-notes li[data-tone="good"] {
   color: var(--ok);
+}
+
+/* Report on several surveys: the opening table, the block checks, a heading per survey and the "By survey" line */
+#landReport .bhead {
+  padding: 48px 0 6px;
+  border-bottom: 2px solid var(--ink);
+}
+#landReport .bhead h2 {
+  margin: 4px 0 0;
+}
+#landReport .bhead h2 em {
+  color: var(--blue-text);
+}
+#landReport .bhead p {
+  margin: 8px 0 10px;
+  color: var(--muted);
+}
+#landReport .tbw {
+  overflow-x: auto;
+}
+#landReport .tb.blk a {
+  color: var(--blue-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+#landReport .tb.blk tr.tot td {
+  font-weight: 600;
+  border-top: 2px solid var(--ink);
+}
+#landReport .tb.blk tr.tot small {
+  font-weight: 400;
+  color: var(--muted);
+}
+#landReport .blkchk {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+}
+#landReport .blkc {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 14px 16px;
+  border-radius: var(--radius);
+}
+#landReport .blkc .ft {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 6px;
+}
+#landReport .blkc p {
+  margin: 8px 0 0;
+}
+#landReport .blkc .lbl {
+  margin-right: 6px;
+}
+#landReport .bysv {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+#landReport .bysv .lbl {
+  margin-right: 2px;
+}
+#landReport .bysv-i {
+  white-space: nowrap;
+}
+@media print {
+  #landReport .bhead {
+    break-after: avoid;
+  }
+}
+#landReport .ecjoint {
+  margin: 18px 0 8px;
+  padding: 10px 14px;
+  border-left: 4px solid var(--blue);
+  background: var(--surface);
+}
+#landReport .ecjoint a {
+  color: var(--blue-text);
+  font-weight: 600;
+}
+#landReport .flag p.rule {
+  color: var(--muted);
+}
+#landReport .chklines {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
+#landReport .chkline {
+  padding: 10px 0;
+  border-bottom: 1px dashed var(--line);
+}
+#landReport .chkline .lbl {
+  margin-right: 6px;
+}
+
+/* ownership timeline: a heading row for deeds naming only the parent survey, and the survey of each transfer */
+#landReport ol.tl li.tl-grp {
+  display: block;
+  padding: 12px 0 2px;
+  font-size: var(--fs-meta);
+  font-weight: 700;
+  color: var(--muted);
+}
+#landReport ol.tl li.tl-grp::before {
+  display: none;
+}
+#landReport .tl .tsv {
+  margin-left: 8px;
+  font-size: var(--fs-meta);
+  color: var(--blue-text);
+  font-weight: 600;
+}
+
+/* draft deed schedule */
+#landReport .deed + .deed {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+#landReport .deed-sch {
+  max-width: none;
+}
+#landReport .deed-rec {
+  margin: 0 0 12px;
+  padding-left: 20px;
+}
+#landReport .deed-rec li {
+  margin-bottom: 6px;
+}
+
+/* a date under a document number in a table cell */
+#landReport td small.dt {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-meta);
 }

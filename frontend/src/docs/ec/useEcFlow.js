@@ -6,11 +6,13 @@ import { useLifetime } from "../useLifetime.js";
 import { useEcFacts } from "./useEcFacts.js";
 import { useEcFinish } from "./useEcFinish.js";
 import { useEcLocation } from "./useEcLocation.js";
+import { useEcOtherOffices } from "./useEcOtherOffices.js";
 import { useEcSearch } from "./useEcSearch.js";
 
-export function useEcFlow({ p, forReport, parcel: parcelProp, facts: factsProp, onFacts }) {
+export function useEcFlow({ p, forReport, parcel: parcelProp, facts: factsProp, onFacts, others }) {
   const st = useDocStatus();
-  const [mode, setMode] = useState(forReport ? "auto" : "ask");
+  const hasParcel = !!p?.village;
+  const [mode, setMode] = useState(hasParcel ? "auto" : "manual");
   const { mounted, later } = useLifetime();
   const { target, putFacts, reportOpts } = useEcFacts({ p, parcelProp, factsProp, onFacts });
   const { finishForReport, skip } = useEcFinish({ forReport, target, st, mounted, later, reportOpts });
@@ -20,34 +22,44 @@ export function useEcFlow({ p, forReport, parcel: parcelProp, facts: factsProp, 
     st,
     mounted,
     onManualPick: () => {
-      setMode((m) => (m === "ask" ? "manual" : m));
       searchRef.current?.resetSearch();
     },
   });
-  const search = useEcSearch({ p, st, mounted, later, target, putFacts, finishForReport, chosen: loc.chosen });
+  const officesRef = useRef(null);
+  // after an EC: look for the village's other offices first; when there are some, the run waits for the user to
+  // search them (or skip), and their search finishes it
+  const afterEc = async () => {
+    const found = await officesRef.current.lookup();
+    if (!mounted.current) return;
+    if (found.length) return st.info(`The village is also on the list of ${found.map((o) => o.sro).join(" and ")}: search it below.`);
+    finishForReport();
+  };
+  const search = useEcSearch({
+    ...{ p, st, mounted, later, target, putFacts, chosen: loc.chosen, others },
+    finishForReport: () => afterEc(),
+    onStart: () => officesRef.current?.reset(),
+  });
   searchRef.current = search;
+  const offices = useEcOtherOffices({ st, mounted, chosen: loc.chosen, search, finishForReport });
+  officesRef.current = offices;
 
   const runAuto = async () => {
     setMode("auto");
     const { found, picks, altsCount } = await loc.locate();
     if (!mounted.current) return;
-    if ((found || (picks?.v && !altsCount)) && search.sv.trim()) search.startSearch(picks || {});
+    // Only auto-fetch captcha in the sequential Land Report wizard;
+    // otherwise leave office, dates, survey & sub-division ready for the user to review/edit first.
+    if (forReport && (found || (picks?.v && !altsCount)) && search.sv.trim()) {
+      search.startSearch(picks || {});
+    }
   };
 
-  const chooseAuto = () => runAuto();
-  const chooseManual = () => {
-    setMode("manual");
-    loc.resetToManual();
-    search.resetSearch();
-    if (!loc.H.length) loc.initHierarchy();
-  };
-
-  // On open: forReport runs auto-detect immediately; normal open asks Auto vs Manual while loading zones in background.
+  // On open: pre-fill Zone/District/SRO/Village whenever a parcel is loaded; otherwise load Zone dropdowns.
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return; // StrictMode runs effects twice in development
     started.current = true;
-    if (forReport) runAuto();
+    if (hasParcel) runAuto();
     else loc.initHierarchy();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -57,5 +69,5 @@ export function useEcFlow({ p, forReport, parcel: parcelProp, facts: factsProp, 
     useStore.getState().openDialog("upload", {});
   };
 
-  return { mode, chooseAuto, chooseManual, st, loc, search, skip, goUpload };
+  return { mode, st, loc, search, offices, skip, goUpload };
 }

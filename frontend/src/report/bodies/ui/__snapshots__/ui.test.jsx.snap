@@ -36,11 +36,11 @@ exports[`small pieces > Kv drops rows with undefined or empty values 1`] = `"A1D
 
 exports[`small pieces > NotChecked 1`] = `"Not checked: the thing."`;
 
-exports[`small pieces > ScoreBlock 1`] = `"Risk score72/100HIGH risk"`;
+exports[`small pieces > ScoreBlock 1`] = `"Risk score72/100High risk"`;
 
-exports[`small pieces > ScoreBlock 2`] = `"Risk score130/100MEDIUM risk"`;
+exports[`small pieces > ScoreBlock 2`] = `"Risk score130/100Medium risk"`;
 
-exports[`small pieces > ScoreBlock 3`] = `"Risk score0/100LOW risk"`;
+exports[`small pieces > ScoreBlock 3`] = `"Risk score0/100Low risk"`;
 
 exports[`small pieces > Tag escapes text 1`] = `"Fetched"`;
 

@@ -1,5 +1,6 @@
 // TNREGINET shows at most 200 entries: the options to get the EC anyway.
 import { lastYearsFrom } from "../ecLogic.js";
+import { splitJointEc } from "../chain.js";
 
 export default function TooBigResult({ result, setFrom, withoutParents, st, goUpload }) {
   return (
@@ -7,14 +8,24 @@ export default function TooBigResult({ result, setFrom, withoutParents, st, goUp
       <div className="loanbox">
         <b>This EC is too big to show on screen</b>
         <div className="m">
-          TNREGINET says: “{result.message}”. Survey {result.survey}
-          {result.subdiv ? `/${result.subdiv}` : ""} has more than 200 registered entries in this period, so the site
-          only sends the PDF by email.
+          TNREGINET says: “{result.message}”.{" "}
+          {result.joint?.length
+            ? `Surveys ${[result.survey + (result.subdiv ? "/" + result.subdiv : ""), ...result.joint].join(", ")} together have`
+            : `Survey ${result.survey}${result.subdiv ? "/" + result.subdiv : ""} has`}{" "}
+          more than 200 registered entries in this period, so the site only sends the PDF by email.
         </div>
       </div>
       <div className="rprun">
         <b>Ways to get it</b>
         <ol style={{ margin: "6px 0 0 18px" }}>
+          {result.joint?.length > 0 && (
+            <li>
+              <b>Search each survey on its own</b> (one captcha each).{" "}
+              <button type="button" className="linkbtn" id="eSplit" onClick={splitJointEc}>
+                One EC per survey
+              </button>
+            </li>
+          )}
           {result.parents?.length > 0 && withoutParents && (
             <li>
               <b>

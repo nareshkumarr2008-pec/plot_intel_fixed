@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { CACHE_MAX, useStore } from "./useStore.js";
+import { CACHE_MAX, GROUP_MAX, useStore } from "./useStore.js";
 
 const KEY = "pc_saved_records_v1";
 const plot = (n) => ({ id: n, district: "D", taluk: "T", village: "V", survey_no: String(n) });
@@ -59,6 +59,111 @@ describe("saved records", () => {
     const c = saved();
     expect(c["d|t|v|6"].facts.ec).toEqual({ x: 1 });
     expect(Object.keys(c).length).toBeLessThan(41);
+  });
+});
+
+describe("saved records per sub-division", () => {
+  const sub = (id, subdiv) => ({ id, district: "D", taluk: "T", village: "V", survey_no: "148", subdiv });
+  beforeEach(() => {
+    localStorage.clear();
+    useStore.setState({ facts: {}, parcel: null, group: [], adding: false });
+  });
+
+  it("148/1 and 148/2 keep their own records", () => {
+    useStore.getState().setFact(sub(1, "1"), "ec", { who: "148/1" });
+    useStore.getState().setFact(sub(2, "2"), "ec", { who: "148/2" });
+    expect(Object.keys(saved()).sort()).toEqual(["d|t|v|148|1", "d|t|v|148|2"]);
+    useStore.setState({ facts: {} });
+    useStore.getState().selectParcel(sub(2, "2"), 0, 0);
+    expect(useStore.getState().getFacts(sub(2, "2")).ec).toEqual({ who: "148/2" });
+  });
+
+  it("an entry saved under the old key is used only by the sub-division its records name", () => {
+    localStorage.setItem(KEY, JSON.stringify({ "d|t|v|148": { saved: Date.now(), facts: { ec: { subdiv: "1" } } } }));
+    useStore.getState().selectParcel(sub(2, "2"), 0, 0);
+    expect(useStore.getState().getFacts(sub(2, "2")).ec).toBeUndefined();
+    useStore.getState().selectParcel(sub(1, "1"), 0, 0);
+    expect(useStore.getState().getFacts(sub(1, "1")).ec).toEqual({ subdiv: "1" });
+  });
+
+  it("an old entry without a sub-division in its records is not given to a sub-divided plot", () => {
+    localStorage.setItem(KEY, JSON.stringify({ "d|t|v|148": { saved: Date.now(), facts: { ec: {} } } }));
+    useStore.getState().selectParcel(sub(1, "1"), 0, 0);
+    expect(useStore.getState().getFacts(sub(1, "1")).ec).toBeUndefined();
+  });
+
+  it("forgetting a plot also drops its old-key entry", () => {
+    localStorage.setItem(KEY, JSON.stringify({ "d|t|v|148": { saved: Date.now(), facts: { subdiv_used: "1", ec: {} } } }));
+    useStore.getState().setFact(sub(1, "1"), "patta", { x: 1 });
+    useStore.getState().forgetFacts(sub(1, "1"));
+    expect(saved()).toEqual({});
+  });
+});
+
+describe("survey group", () => {
+  const P = (id) => ({ id, district: "D", taluk: "T", village: "V", survey_no: String(id), centroid: [12.9, 80.1] });
+  beforeEach(() => {
+    localStorage.clear();
+    useStore.setState({ facts: {}, parcel: null, pin: null, group: [], adding: false, status: "" });
+  });
+
+  it("adding starts from the selected plot; clicked plots join and are shown; a second click takes one out", () => {
+    const s = useStore.getState;
+    s().selectParcel(P(1), 0, 0);
+    s().startAdding();
+    expect(s().group.map((q) => q.id)).toEqual([1]);
+    s().toggleInGroup(P(2), 5, 6);
+    expect(s().group.map((q) => q.id)).toEqual([1, 2]);
+    expect(s().parcel.id).toBe(2);
+    expect(s().pin).toEqual({ lng: 5, lat: 6 });
+    s().toggleInGroup(P(2));
+    expect(s().group.map((q) => q.id)).toEqual([1]);
+    expect(s().parcel.id).toBe(1);
+    expect(s().pin).toEqual({ lat: 12.9, lng: 80.1 });
+    s().toggleInGroup(P(1));
+    expect(s().group.map((q) => q.id)).toEqual([1]);
+  });
+
+  it("a joined plot gets its saved records", () => {
+    useStore.getState().setFact(P(3), "ec", { a: 1 });
+    useStore.setState({ facts: {} });
+    useStore.getState().selectParcel(P(1), 0, 0);
+    useStore.getState().startAdding();
+    useStore.getState().toggleInGroup(P(3), 0, 0);
+    expect(useStore.getState().getFacts(P(3)).ec).toEqual({ a: 1 });
+  });
+
+  it("holds at most GROUP_MAX surveys", () => {
+    useStore.getState().selectParcel(P(1), 0, 0);
+    useStore.getState().startAdding();
+    for (let i = 2; i <= GROUP_MAX + 2; i++) useStore.getState().toggleInGroup(P(i), 0, 0);
+    expect(useStore.getState().group).toHaveLength(GROUP_MAX);
+    expect(useStore.getState().status).toBe(`One report can cover up to ${GROUP_MAX} surveys.`);
+  });
+
+  it("done adding with one survey goes back to a one-survey report; selecting a plot outside the group ends it", () => {
+    const s = useStore.getState;
+    s().selectParcel(P(1), 0, 0);
+    s().startAdding();
+    s().stopAdding();
+    expect(s().group).toEqual([]);
+    s().startAdding();
+    s().toggleInGroup(P(2), 0, 0);
+    s().stopAdding();
+    expect(s().group).toHaveLength(2);
+    s().selectParcel(P(1), 0, 0);
+    expect(s().group).toHaveLength(2);
+    s().focusSurvey(2);
+    expect(s().parcel.id).toBe(2);
+    s().selectParcel(P(9), 0, 0);
+    expect(s().group).toEqual([]);
+  });
+
+  it("closing the plot panel ends the group", () => {
+    useStore.getState().selectParcel(P(1), 0, 0);
+    useStore.getState().startAdding();
+    useStore.getState().clearParcel();
+    expect(useStore.getState()).toMatchObject({ group: [], adding: false, parcel: null });
   });
 });
 

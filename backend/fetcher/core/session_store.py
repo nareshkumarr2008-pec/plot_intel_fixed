@@ -108,13 +108,19 @@ def cleanup_stale_sessions() -> None:
 def sweep_downloads(max_age_seconds: int = DOWNLOAD_RETENTION_SECONDS) -> int:
     """Delete fetched documents older than max_age_seconds; returns how many were removed."""
     removed, cutoff = 0, time.time() - max_age_seconds
-    for root, _dirs, files in os.walk(DOWNLOADS_DIR):
+    for root, _dirs, files in os.walk(DOWNLOADS_DIR, topdown=False):
         for name in files:
             path = os.path.join(root, name)
             try:
                 if os.path.getmtime(path) < cutoff:
                     os.remove(path)
                     removed += 1
+            except OSError:
+                pass
+        if root != DOWNLOADS_DIR:
+            try:
+                if not os.listdir(root):
+                    os.rmdir(root)
             except OSError:
                 pass
     return removed

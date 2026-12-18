@@ -36,32 +36,36 @@ export default function EservicesDialog({ kind = "patta", forReport = false }) {
           poramboke land.
         </div>
       )}
-      {!surveyOnly && <SearchByRadios by={vals.by} setV={f.setV} startFill={f.startFill} />}
-      <SurveyBox show={bySurvey} surveyOnly={surveyOnly} changeProps={f.changeProps} />
-      <PattaBox show={!bySurvey} changeProps={f.changeProps} />
-      <MobileRow value={vals.mobile} onChange={(v) => f.setV("mobile", v)} onEnter={() => !st.isBusy && f.onGo()} />
-      <div className="drow">
-        <button type="button" className="dbtn" id="xGo" onClick={f.onGo}>
-          {f.goLabel}
-        </button>
-        <button type="button" className="dbtn ghost" id="xRefresh" onClick={f.onRefresh}>
-          Refresh
-        </button>
-      </div>
-      <OtpBox
-        shown={f.otpShown}
-        value={vals.otp}
-        onChange={(v) => f.setV("otp", v)}
-        inputRef={f.otpInput}
-        onSubmit={f.onOtpGo}
-      />
-      <CaptchaBox
-        img={f.captchaImg}
-        value={f.captchaText}
-        onChange={f.setCaptchaText}
-        inputRef={f.capInput}
-        onSubmit={f.onCaptchaGo}
-      />
+      {!f.urbanOnly && (
+        <>
+          {!surveyOnly && <SearchByRadios by={vals.by} setV={f.setV} resetPortalSession={f.resetPortalSession} />}
+          <SurveyBox show={bySurvey} surveyOnly={surveyOnly} changeProps={f.changeProps} />
+          <PattaBox show={!bySurvey} changeProps={f.changeProps} />
+          <MobileRow value={vals.mobile} onChange={(v) => f.setV("mobile", v)} onEnter={() => !st.isBusy && f.onGo()} />
+          <div className="drow">
+            <button type="button" className="dbtn" id="xGo" onClick={f.onGo}>
+              {f.goLabel}
+            </button>
+            <button type="button" className="dbtn ghost" id="xRefresh" onClick={f.onRefresh}>
+              Refresh
+            </button>
+          </div>
+          <OtpBox
+            shown={f.otpShown}
+            value={vals.otp}
+            onChange={(v) => f.setV("otp", v)}
+            inputRef={f.otpInput}
+            onSubmit={f.onOtpGo}
+          />
+          <CaptchaBox
+            img={f.captchaImg}
+            value={f.captchaText}
+            onChange={f.setCaptchaText}
+            inputRef={f.capInput}
+            onSubmit={f.onCaptchaGo}
+          />
+        </>
+      )}
       {f.rich ? <RichStatus rich={f.rich} onPickSub={f.onPickSub} /> : <DocStatus status={st} />}
       <EservicesResult result={f.result} isFmb={isFmb} isAreg={isAreg} p={p} />
     </Modal>

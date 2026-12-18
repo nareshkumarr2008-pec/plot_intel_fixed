@@ -1,4 +1,5 @@
-// The bottom-right TNGIS GI Viewer login button, and the login check made once shortly after the app loads.
+// The bottom-right TNGIS GI Viewer login button, and the login status check made once shortly after the app loads.
+// The captcha is not asked on load: only when a Patta / FMB lookup or the land report needs it, or from this button.
 // Shown only when the document service has a GI Viewer login configured.
 import { useEffect } from "react";
 import { api } from "../lib/api.js";
@@ -17,14 +18,6 @@ export default function TngisBadge() {
       tngisOnLoad({
         api,
         setTngis: (patch) => live && useStore.getState().setTngis(patch),
-        // never on top of a dialog the person has opened meanwhile (it would replace it)
-        openLogin: () => {
-          if (!live) return undefined;
-          if (useStore.getState().dialog) return false;
-          useStore.getState().openDialog("tngis", { loginOnly: true });
-          return true;
-        },
-        storage: window.sessionStorage,
       });
     }, CHECK_DELAY_MS);
     return () => {

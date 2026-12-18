@@ -1,8 +1,11 @@
 // The document dialog shell. While `busy`, every control in the body is disabled (a <fieldset disabled>).
 // Closing it (close button, backdrop or Esc) is "by user", which also stops a running land-report run.
 // Focus moves into the dialog on open, Tab stays inside it, and focus returns to where it was on close.
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useStore } from "../store/useStore.js";
+
+/** When true, <Modal> renders inline inside a workspace card instead of a fullscreen #docModal overlay. */
+export const InlineModalContext = createContext(false);
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])';
@@ -26,6 +29,24 @@ export function trapTab(e, box) {
 }
 
 export function Modal({ title, children, busy = false, wide = false }) {
+  const inline = useContext(InlineModalContext);
+  if (inline) {
+    return (
+      <div className="inline-tool-panel">
+        <fieldset className="docfs" disabled={busy}>
+          {children}
+        </fieldset>
+      </div>
+    );
+  }
+  return (
+    <OverlayModal title={title} busy={busy} wide={wide}>
+      {children}
+    </OverlayModal>
+  );
+}
+
+function OverlayModal({ title, children, busy = false, wide = false }) {
   const titleId = useId();
   const boxRef = useRef(null);
   const [opener] = useState(() => document.activeElement); // read before an autoFocus child takes the focus
@@ -84,6 +105,7 @@ export function useDocStatus() {
       busy: (msg) => set({ kind: "busy", msg: msg || "Working…" }),
       err: (msg) => set({ kind: "err", msg: String(msg) }),
       ok: (msg) => set({ kind: "ok", msg: String(msg) }),
+      info: (msg) => set({ kind: "info", msg: String(msg) }),
       text: (msg) => set({ kind: "text", msg: String(msg) }),
       clear: () => set({ kind: "", msg: "" }),
     }),
@@ -102,6 +124,7 @@ export function DocStatus({ status, className = "" }) {
       )}
       {kind === "err" && <span className="derr">{msg}</span>}
       {kind === "ok" && <span className="dok">{msg}</span>}
+      {kind === "info" && <span className="dnote">{msg}</span>}
       {kind === "text" && msg}
     </div>
   );

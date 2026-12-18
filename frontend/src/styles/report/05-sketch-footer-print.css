@@ -10,6 +10,7 @@
   place-items: center;
   color: var(--muted);
   font-size: 14px;
+  border-radius: var(--radius);
 }
 #landReport .sk figcaption {
   font-size: var(--fs-meta);
@@ -36,7 +37,7 @@
   stroke-width: 2;
 }
 #landReport .sketch .lnb {
-  font: 500 11px var(--sans);
+  font: 500 13px var(--sans);
   fill: var(--muted);
   text-anchor: middle;
   dominant-baseline: middle;
@@ -51,7 +52,7 @@
   fill: var(--ink);
 }
 #landReport .sketch .nt {
-  font: 600 11px var(--sans);
+  font: 600 13px var(--sans);
   text-anchor: middle;
   fill: var(--ink);
 }
@@ -63,7 +64,6 @@
 #landReport .disc .wm {
   font-size: clamp(36px, 6vw, 64px);
   line-height: 1.1;
-  letter-spacing: -0.03em;
   font-weight: 700;
   margin-bottom: 18px;
 }
@@ -166,6 +166,7 @@
   #landReport tr,
   #landReport li,
   #landReport .stats,
+  #landReport .yrs,
   #landReport .sh,
   #landReport .sk {
     break-inside: avoid;
@@ -198,7 +199,7 @@
   #landReport .bt i,
   #landReport .src,
   #landReport .m {
-    font-size: 12px; /* 9pt: the smallest size on paper */
+    font-size: var(--fs-small); /* the smallest size on paper, about 10pt */
   }
   #landReport .score {
     padding: 16px;
@@ -257,7 +258,7 @@
     font-size: 12.5px;
   }
   #landReport .tb th {
-    font-size: 12px;
+    font-size: var(--fs-small);
   }
   #landReport .tb td,
   #landReport .tb th {

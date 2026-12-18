@@ -1,11 +1,14 @@
 import { useContext } from "react";
 import { Icon } from "./Icon.jsx";
 import { SecContext } from "../../page/SecContext.jsx";
+import { CardFoot } from "../../page/CardFoot.jsx";
 
 // A report section: eyebrow, heading (its last word in the accent colour) and an optional status tag.
-// data-sec (from <Sec id>) lets "Download separately" print this section on its own.
+// data-sec (from <Sec id>) lets "Download separately" print this section on its own; a <CardFoot> value is added at
+// the end of the body.
 export function Card({ ic, title, sub, badge, children }) {
   const sec = useContext(SecContext);
+  const foot = useContext(CardFoot);
   const w = String(title).split(" "),
     last = w.pop();
   return (
@@ -22,7 +25,10 @@ export function Card({ ic, title, sub, badge, children }) {
         </div>
         {badge ? <div className="sb">{badge}</div> : null}
       </div>
-      <div className="sc">{children}</div>
+      <div className="sc">
+        {children}
+        {foot}
+      </div>
     </section>
   );
 }

@@ -80,6 +80,7 @@ describe("EcDialog", () => {
     expect(screen.getByText("Type the characters shown in the image.")).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("Captcha"), { target: { value: "abc" } });
+    await waitFor(() => expect(screen.getByLabelText("Captcha").value).toBe("abc"));
     fireEvent.click(screen.getByText("Submit"));
     await waitFor(() => expect(screen.getByText("Nil EC")).toBeTruthy());
     const F = useStore.getState().getFacts(parcel);
@@ -101,6 +102,7 @@ describe("EcDialog", () => {
     const { unmount } = render(<EcDialog forReport />);
     await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
     fireEvent.change(screen.getByLabelText("Captcha"), { target: { value: "abc" } });
+    await waitFor(() => expect(screen.getByLabelText("Captcha").value).toBe("abc"));
     fireEvent.click(screen.getByText("Submit"));
     await waitFor(() => expect(screen.getByText("Nil EC")).toBeTruthy());
     unmount();
@@ -116,9 +118,11 @@ describe("EcDialog", () => {
       "/api/docs/ec/submit-captcha": { status: "success", nil: true, message: "No docs" },
     };
     render(<EcDialog />);
-    fireEvent.click(screen.getByText("Auto-detect (Automation)"));
+    await waitFor(() => expect(screen.getByLabelText("Village").value).toBe("0"));
+    fireEvent.click(screen.getByText("Get captcha"));
     await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
     fireEvent.change(screen.getByLabelText("Captcha"), { target: { value: "abc" } });
+    await waitFor(() => expect(screen.getByLabelText("Captcha").value).toBe("abc"));
     fireEvent.click(screen.getByText("Submit"));
     await waitFor(() => expect(screen.getByText("Searched with parent surveys 12/1, 12")).toBeTruthy());
     expect(useStore.getState().getFacts(parcel).ec.parent_surveys).toEqual(["12/1", "12"]);
@@ -147,6 +151,69 @@ describe("EcDialog", () => {
     expect(useStore.getState().dialog).toBeNull();
   }, 10000);
 
+  it("joint EC: the other surveys go into the same search, and each gets the EC and the loan check", async () => {
+    const p2 = { ...parcel, id: 8, survey_no: "12", subdiv: "2" };
+    const p3 = { ...parcel, id: 9, survey_no: "14", subdiv: "" };
+    responses = {
+      ...base(),
+      "/api/docs/ec/start-search": { session_id: "J1", captcha_image_base64: "AAA", joint_surveys: ["12/2", "14"] },
+      "/api/docs/ec/submit-captcha": { status: "success", pdf: true, download_url: "/api/docs/ec/download/j" },
+      "/api/docs/ec/loans/j": { verdict: "No loans", open_loans: 0, method: "rules", loans: [], entries: [] },
+    };
+    useStore.setState({ group: [parcel, p2, p3], facts: { 7: {}, 8: {}, 9: {} }, chain: { steps: [{ k: "ec", id: 7, with: [8, 9] }], i: 0 } });
+    render(<EcDialog forReport joint={[8, 9]} />);
+    expect(document.querySelector("#eJoint").textContent).toContain("One EC for 3 surveys: S.No. 12 and S.No. 12/2, S.No. 14");
+    await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
+    const start = calls.find(([u]) => u === "/api/docs/ec/start-search")[1];
+    expect(start.extra_surveys).toEqual([
+      { survey_no: "12", sub_division: "2" },
+      { survey_no: "14", sub_division: "" },
+    ]);
+    fireEvent.change(screen.getByLabelText("Captcha"), { target: { value: "abc" } });
+    fireEvent.click(screen.getByText("Submit"));
+    await waitFor(() => expect(screen.getByText("One EC for S.No. 12, 12/2, 14")).toBeTruthy());
+    await waitFor(() => expect(useStore.getState().getFacts(p3).loans?.verdict).toBe("No loans"));
+    const S = useStore.getState();
+    expect(S.getFacts(parcel).ec).toMatchObject({ survey: "12", subdiv: "", joint: ["12", "12/2", "14"], joint_id: "J1" });
+    expect(S.getFacts(p2).ec).toMatchObject({ survey: "12", subdiv: "2", joint_id: "J1", download_url: "/api/docs/ec/download/j" });
+    expect(S.getFacts(p3).ec).toMatchObject({ survey: "14", joint_id: "J1" });
+    expect(S.getFacts(parcel).loans.verdict).toBe("No loans");
+    await waitFor(() => expect(advance).toHaveBeenCalledTimes(1), { timeout: 3000 });
+  }, 10000);
+
+  it("joint EC: a survey the portal did not add keeps no EC", async () => {
+    const p2 = { ...parcel, id: 8, survey_no: "12", subdiv: "2" };
+    responses = {
+      ...base(),
+      "/api/docs/ec/start-search": { session_id: "J2", captcha_image_base64: "AAA", joint_surveys: [] },
+      "/api/docs/ec/submit-captcha": { status: "success", nil: true, message: "No docs" },
+    };
+    useStore.setState({ group: [parcel, p2], facts: { 7: {}, 8: {} } });
+    render(<EcDialog forReport joint={[8]} />);
+    await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Captcha"), { target: { value: "abc" } });
+    fireEvent.click(screen.getByText("Submit"));
+    await waitFor(() => expect(screen.getByText("Nil EC")).toBeTruthy());
+    expect(useStore.getState().getFacts(p2).ec).toBeUndefined();
+    expect(useStore.getState().getFacts(parcel).ec.joint).toBeUndefined();
+  }, 10000);
+
+  it("joint EC over 200 entries: offers one EC per survey", async () => {
+    const p2 = { ...parcel, id: 8, survey_no: "12", subdiv: "2" };
+    responses = {
+      ...base(),
+      "/api/docs/ec/start-search": { session_id: "J3", captcha_image_base64: "AAA", joint_surveys: ["12/2"] },
+      "/api/docs/ec/submit-captcha": { status: "too_many", message: "over 200" },
+    };
+    useStore.setState({ group: [parcel, p2], facts: { 7: {}, 8: {} } });
+    render(<EcDialog forReport joint={[8]} />);
+    await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Captcha"), { target: { value: "abc" } });
+    fireEvent.click(screen.getByText("Submit"));
+    await waitFor(() => expect(document.querySelector("#eSplit")).toBeTruthy());
+    expect(document.querySelector("#eResult").textContent).toContain("Surveys 12, 12/2 together have more than 200");
+  }, 10000);
+
   it("off-map plot: facts stay out of the store and go to onFacts / the report", async () => {
     responses = {
       ...base(),
@@ -158,6 +225,7 @@ describe("EcDialog", () => {
     expect(screen.getByText("Land report")).toBeTruthy();
     await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
     fireEvent.change(screen.getByLabelText("Captcha"), { target: { value: "abc" } });
+    await waitFor(() => expect(screen.getByLabelText("Captcha").value).toBe("abc"));
     fireEvent.click(screen.getByText("Submit"));
     await waitFor(() => expect(screen.getByText("Nil EC")).toBeTruthy());
     const facts = onFacts.mock.calls.at(-1)[0];
@@ -175,9 +243,11 @@ describe("EcDialog", () => {
       "/api/docs/ec/submit-captcha": { status: "too_many", message: "over 200" },
     };
     render(<EcDialog />);
-    fireEvent.click(screen.getByText("Auto-detect (Automation)"));
+    await waitFor(() => expect(screen.getByLabelText("Village").value).toBe("0"));
+    fireEvent.click(screen.getByText("Get captcha"));
     await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
     fireEvent.change(screen.getByLabelText("Captcha"), { target: { value: "abc" } });
+    await waitFor(() => expect(screen.getByLabelText("Captcha").value).toBe("abc"));
     fireEvent.click(screen.getByText("Submit"));
     await waitFor(() => expect(screen.getByText("This EC is too big to show on screen")).toBeTruthy());
     expect(screen.getByText("Add the sub-division")).toBeTruthy();
@@ -198,9 +268,11 @@ describe("EcDialog", () => {
     };
     useStore.setState({ parcel: { ...parcel, subdiv: "540" } });
     render(<EcDialog />);
-    fireEvent.click(screen.getByText("Auto-detect (Automation)"));
+    await waitFor(() => expect(screen.getByLabelText("Village").value).toBe("0"));
+    fireEvent.click(screen.getByText("Get captcha"));
     await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
     fireEvent.change(screen.getByLabelText("Captcha"), { target: { value: "abc" } });
+    await waitFor(() => expect(screen.getByLabelText("Captcha").value).toBe("abc"));
     fireEvent.click(screen.getByText("Submit"));
     await waitFor(() => expect(screen.getByText("Exclude parent surveys")).toBeTruthy());
     fireEvent.click(screen.getByText("Exclude parent surveys"));
@@ -219,23 +291,23 @@ describe("EcDialog", () => {
       "/api/docs/ec/find-village": { matches: [{ ...match, score: 0.8, village: "Ilupur Pudur" }] },
     };
     render(<EcDialog />);
-    fireEvent.click(screen.getByText("Auto-detect (Automation)"));
     await waitFor(() => expect(screen.getByText(/Couldn't find this village/)).toBeTruthy());
     expect(screen.getByText(/Ilupur Pudur · Ilupur SRO/)).toBeTruthy();
     expect(screen.getByLabelText("Registration district").className).toBe("auto");
     expect(calls.some(([u]) => u === "/api/docs/ec/start-search")).toBe(false);
   }, 10000);
 
-  it("uncached village: auto-picks Zone, District, SRO, Village and starts search; falls back to dropdowns when village missing", async () => {
+  it("uncached village: auto-picks Zone, District, SRO, Village without fetching captcha, or falls back to dropdowns when village missing", async () => {
     responses = {
       ...base(),
       "/api/docs/ec/find-village": { matches: [] },
     };
     render(<EcDialog />);
-    fireEvent.click(screen.getByText("Auto-detect (Automation)"));
-    await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
+    await waitFor(() => expect(screen.getByLabelText("Village").value).toBe("0"));
     expect(screen.getByLabelText("Zone").className).toBe("auto");
-    expect(screen.getByLabelText("Village").value).toBe("0");
+    expect(calls.some(([u]) => u === "/api/docs/ec/start-search")).toBe(false);
+    fireEvent.click(screen.getByText("Get captcha"));
+    await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
 
     cleanup();
     calls.length = 0;
@@ -245,24 +317,21 @@ describe("EcDialog", () => {
       "/api/docs/ec/villages": { v9: { label: "Totally Different Village" } },
     };
     render(<EcDialog />);
-    fireEvent.click(screen.getByText("Auto-detect (Automation)"));
     await waitFor(() => expect(screen.getByText(/Pick the village/)).toBeTruthy());
     expect(screen.getByLabelText("SRO").className).toBe("auto");
     expect(screen.getByLabelText("Village").value).toBe("");
     expect(calls.some(([u]) => u === "/api/docs/ec/start-search")).toBe(false);
   }, 10000);
 
-  it("asks Auto-detect vs Manual selection on open and lets manual users pick dropdowns without auto-detecting", async () => {
+  it("auto-loads details without selection mode toggle or immediate captcha fetch, letting user review or override manually", async () => {
     responses = { ...base() };
     render(<EcDialog />);
-    expect(screen.getByText("Auto-detect (Automation)")).toBeTruthy();
-    expect(screen.getByText("Manual selection")).toBeTruthy();
-    await waitFor(() => expect(screen.getByLabelText("Zone").querySelectorAll("option").length).toBeGreaterThan(1));
-    expect(calls.some(([u]) => u.startsWith("/api/docs/ec/find-village"))).toBe(false);
+    expect(screen.queryByRole("group", { name: "Selection mode" })).toBeNull();
+    expect(screen.queryByText("Auto-detect (Automation)")).toBeNull();
+    expect(screen.queryByText("Manual selection")).toBeNull();
+    await waitFor(() => expect(screen.getByLabelText("Village").value).toBe("0"));
     expect(calls.some(([u]) => u === "/api/docs/ec/start-search")).toBe(false);
 
-    fireEvent.click(screen.getByText("Manual selection"));
-    expect(screen.getByText(/Manual selection: pick Zone/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Zone"), { target: { value: "0" } });
     fireEvent.change(screen.getByLabelText("Registration district"), { target: { value: "0" } });
     fireEvent.change(screen.getByLabelText("SRO"), { target: { value: "0" } });
@@ -272,14 +341,15 @@ describe("EcDialog", () => {
     await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
   }, 10000);
 
-  it("allows changing period presets and editing dates/options after auto-detect", async () => {
+  it("allows changing period presets and editing dates/options before and after Get captcha", async () => {
     responses = { ...base() };
     render(<EcDialog />);
     const expected13From = `${new Date().getFullYear() - 13}-01-01`;
     expect(screen.getByLabelText("From").value).toBe(expected13From);
     expect(screen.queryByLabelText("Auto-fetch captcha")).toBeNull();
 
-    fireEvent.click(screen.getByText("Auto-detect (Automation)"));
+    await waitFor(() => expect(screen.getByLabelText("Village").value).toBe("0"));
+    fireEvent.click(screen.getByText("Get captcha"));
     await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
 
     // Changing period after captcha arrived re-enables Get captcha and hides the stale captcha
@@ -294,5 +364,28 @@ describe("EcDialog", () => {
     fireEvent.click(screen.getByText("Last 5 years"));
     expect(screen.getByLabelText("From").value).toBe(`${new Date().getFullYear() - 5}-01-01`);
     expect(screen.getByText("Get captcha").disabled).toBe(false);
+  }, 10000);
+
+  it("shows date-availability retry notices as an info callout instead of a red error", async () => {
+    responses = {
+      ...base(),
+      "/api/docs/ec/submit-captcha": {
+        status: "retry",
+        message: "tnreginet.gov.in has EC data for this village only from 01-Jan-2013 to 27-Feb-2023. The dates are now 01-Jan-2013 to 27-Feb-2023. Type the new captcha and submit again.",
+        captcha_image_base64: "BBB",
+        ec_start_date: "2013-01-01",
+        ec_end_date: "2023-02-27",
+      },
+    };
+    render(<EcDialog />);
+    await waitFor(() => expect(screen.getByLabelText("Village").value).toBe("0"));
+    fireEvent.click(screen.getByText("Get captcha"));
+    await waitFor(() => expect(screen.getByAltText("Captcha image")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Captcha"), { target: { value: "abc" } });
+    await waitFor(() => expect(screen.getByLabelText("Captcha").value).toBe("abc"));
+    fireEvent.click(screen.getByText("Submit"));
+    await waitFor(() => expect(screen.getByText(/Type the new captcha and submit again/)).toBeTruthy());
+    const note = screen.getByText(/Type the new captcha and submit again/);
+    expect(note.className).toBe("dnote");
   }, 10000);
 });

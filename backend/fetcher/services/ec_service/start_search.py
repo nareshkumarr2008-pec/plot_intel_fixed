@@ -37,8 +37,9 @@ def start_search(state: dict, payload: dict) -> dict:
         raise FetchError(f"tnreginet.gov.in: could not fill the EC search form: {e}", 500)
 
     out = {"captcha_image_base64": base64.b64encode(captcha_bytes).decode("utf-8")}
-    if "parent_surveys" in payload:
-        out["parent_surveys"] = payload["parent_surveys"]
+    for k in ("parent_surveys", "joint_surveys"):
+        if k in payload:
+            out[k] = payload[k]
     if state.get("ec_dates"):
         out["ec_start_date"], out["ec_end_date"] = (d.isoformat() for d in state["ec_dates"])
     return out

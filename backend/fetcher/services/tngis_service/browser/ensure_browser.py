@@ -2,6 +2,7 @@ import os
 
 from playwright.sync_api import sync_playwright
 
+from core.browser import chromium_launch_args
 from core.config import PLAYWRIGHT_HEADLESS
 from services import eservices_shared
 from services.eservices_shared.browser import CHANNEL
@@ -18,10 +19,26 @@ _MAP_HOOK = r"""(() => {
   const hookOl = ol => { try { for (const C of [ol.PluggableMap, ol.Map]) { if (!C || !C.prototype || C.prototype.__pc) continue;
       const P = C.prototype, orig = P.render; P.__pc = 1; P.render = function () { window.__pcOlMap = this; return orig.apply(this, arguments); }; } } catch (e) {} };
   const hookL = L => { try { L.Map.addInitHook(function () { window.__pcLeafletMap = this; }); } catch (e) {} };
-  let _ol, _L;
+  const hookMl = ml => { try {
+    const P = ml && ml.Map && ml.Map.prototype;
+    if (!P || P.__pc) return;
+    P.__pc = 1;
+    for (const k of ['_render', 'triggerRepaint', 'resize', 'on', 'setCenter']) {
+      if (typeof P[k] !== 'function') continue;
+      const orig = P[k];
+      P[k] = function () { window.__pcMlMap = this; return orig.apply(this, arguments); };
+    }
+  } catch (e) {} };
+  let _ol, _L, _ml;
   try { Object.defineProperty(window, 'ol', {configurable: true, get() { return _ol; }, set(v) { _ol = v; hookOl(v); }}); } catch (e) {}
   try { Object.defineProperty(window, 'L', {configurable: true, get() { return _L; }, set(v) { _L = v; hookL(v); }}); } catch (e) {}
-  window.__pcHookLate = () => { if (window.ol) hookOl(window.ol); window.dispatchEvent(new Event('resize')); };
+  try { Object.defineProperty(window, 'maplibregl', {configurable: true, get() { return _ml; }, set(v) { _ml = v; hookMl(v); }}); } catch (e) {}
+  window.__pcHookLate = () => {
+    if (window.ol) hookOl(window.ol);
+    if (window.L) hookL(window.L);
+    if (window.maplibregl) hookMl(window.maplibregl);
+    window.dispatchEvent(new Event('resize'));
+  };
 })();"""
 
 # Granting geolocation avoids the permission prompt; lookup sets it to the plot so "my location" goes there.
@@ -32,7 +49,7 @@ _CONTEXT = dict(viewport={"width": 1440, "height": 900}, permissions=["geolocati
 def _persistent_context(pw):
     """A context on the kept profile (cookies and local storage survive a fetcher restart); None if it fails."""
     os.makedirs(PROFILE_DIR, exist_ok=True)
-    kw = dict(_CONTEXT, headless=PLAYWRIGHT_HEADLESS)
+    kw = dict(_CONTEXT, headless=PLAYWRIGHT_HEADLESS, args=chromium_launch_args("tngis.tn.gov.in"))
     for channel in ([CHANNEL] if CHANNEL and CHANNEL.lower() not in ("chromium", "none") else []) + [None]:
         try:
             ctx = pw.chromium.launch_persistent_context(PROFILE_DIR, **({"channel": channel} if channel else {}), **kw)

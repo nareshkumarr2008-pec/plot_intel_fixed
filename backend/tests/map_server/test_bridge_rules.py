@@ -59,7 +59,8 @@ def test_whitelist_is_unchanged():
     assert bridge.ALLOWED["ecourts"] == {("POST", "start"), ("POST", "captcha"), ("POST", "search"), ("POST", "close")}
     assert bridge.ALLOWED["report"] == {("POST", "summary")}
     assert bridge.ALLOWED["ec"] == {("GET", "hierarchy"), ("GET", "villages"), ("GET", "document-sros"),
-                                    ("GET", "find-village"), ("POST", "start-search"), ("POST", "submit-captcha")}
+                                    ("GET", "find-village"), ("GET", "other-offices"), ("POST", "start-search"),
+                                    ("POST", "submit-captcha"), ("POST", "loans-joined")}
     otp_flow = {("GET", "hierarchy"), ("GET", "villages"), ("POST", "start-search"),
                 ("POST", "send-otp"), ("POST", "submit-otp")}
     assert bridge.ALLOWED["fmb"] == otp_flow
@@ -73,3 +74,25 @@ def test_id_patterns():
     assert bridge.FILE_RE.match("FMB_Pudukkottai_Iluppur_036_369.pdf")
     assert not bridge.FILE_RE.match("a/b.pdf") and not bridge.FILE_RE.match("a.PDF.exe")
     assert re.compile(r"^[\w.()\-]{1,200}\.pdf$").pattern == bridge.FILE_RE.pattern
+
+
+def test_timeout_while_fetcher_reachable_returns_504(monkeypatch):
+    monkeypatch.setattr(bridge, "_fetch", lambda *a: (_ for _ in ()).throw(TimeoutError("timed out")))
+    monkeypatch.setattr(bridge, "status", lambda: {"reachable": True})
+    handled, sent = call("POST", "patta", "start-search", b"{}")
+    assert handled is True and sent[0] == 504 and "timed out" in sent[1]["detail"].lower()
+    assert sent[1]["detail"] != bridge.UNAVAILABLE
+
+
+def test_fetcher_down_answers_without_its_address(monkeypatch):
+    monkeypatch.setattr(bridge, "_fetch", lambda *a: (_ for _ in ()).throw(ConnectionRefusedError("refused")))
+    monkeypatch.setattr(bridge, "status", lambda: {"reachable": False})
+    handled, sent = call("POST", "patta", "start-search", b"{}")
+    assert handled is True and sent[0] == 503
+    assert sent[1]["detail"] == "This service isn't available right now. Try again in a minute."
+    assert bridge.FETCHER_URL not in sent[1]["detail"] and "127.0.0.1" not in sent[1]["detail"]
+
+
+def test_status_never_names_the_fetcher(monkeypatch):
+    monkeypatch.setattr(bridge.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(OSError("refused")))
+    assert bridge.status() == {"reachable": False}

@@ -18,7 +18,8 @@
   flex-direction: column;
   background: var(--paper);
   border: 1px solid var(--line);
-  box-shadow: 0 30px 100px color-mix(in srgb, var(--ink) 33%, transparent);
+  box-shadow: var(--shadow);
+  border-radius: var(--radius);
 }
 #rModal .rm-head {
   display: flex;
@@ -35,7 +36,6 @@
 #rModal .rm-brand {
   font-size: 22px;
   line-height: 1;
-  letter-spacing: -0.03em;
   font-weight: 700;
 }
 #rModal .rm-brand span {
@@ -50,10 +50,8 @@
   text-overflow: ellipsis;
 }
 #rModal .rm-eb {
-  font-size: 12px;
+  font-size: var(--fs-small);
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   margin-right: 6px;
 }
 #rModal .rm-ai {
@@ -80,7 +78,7 @@
   min-height: 44px;
   padding: 10px 18px;
   border: 1px solid;
-  border-radius: 0;
+  border-radius: var(--radius);
   font: 600 14px/1.4 var(--sans);
   cursor: pointer;
   transition: transform 0.2s;
@@ -132,14 +130,13 @@
   padding: 6px 0;
   background: var(--paper);
   border: 1px solid var(--line);
-  box-shadow: 0 16px 48px color-mix(in srgb, var(--ink) 22%, transparent);
+  box-shadow: var(--shadow);
+  border-radius: var(--radius);
 }
 #rModal .rm-ph {
   padding: 10px 16px 4px;
-  font-size: 11px;
+  font-size: var(--fs-small);
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--muted);
 }
 #rModal .rm-pi {
@@ -163,7 +160,7 @@
   padding: 8px 16px 6px;
   margin-top: 6px;
   border-top: 1px solid var(--line);
-  font-size: 12px;
+  font-size: var(--fs-small);
   color: var(--muted);
 }
 #rModal iframe {

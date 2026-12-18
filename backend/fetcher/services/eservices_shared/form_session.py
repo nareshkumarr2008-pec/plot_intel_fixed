@@ -2,7 +2,7 @@
 import re
 from typing import Callable
 
-from core.browser import open_session_browser
+from core.browser import goto_with_retry, open_session_browser
 from core.config import BROWSER_UA, ESERVICES_IGNORE_TLS, PLAYWRIGHT_HEADLESS
 from core.errors import FetchError
 
@@ -14,14 +14,20 @@ from .send_otp import send_otp
 from .swal import read_and_dismiss_swal
 
 OTP_CONFIRMED_RE = re.compile(r"verified|success", re.I)
+# eservices.tn.gov.in A-Register has a leftover debug alert("landtype== R") on Submit/radio change.
+_BENIGN_DIALOG_RE = re.compile(r"^\s*landtype\s*==\s*[A-Z]*\s*$", re.I)
 
 
 def dialog_recorder(dialogs: list, tag: str) -> Callable:
     """A 'dialog' handler that keeps the portal's alert text and dismisses the alert."""
     def on_dialog(dialog) -> None:
         try:
-            dialogs.append(dialog.message)
-            print(f"[{tag}] portal dialog: {dialog.message!r}", flush=True)
+            msg = dialog.message or ""
+            if _BENIGN_DIALOG_RE.match(msg):
+                print(f"[{tag}] ignoring debug dialog: {msg!r}", flush=True)
+            else:
+                dialogs.append(msg)
+                print(f"[{tag}] portal dialog: {msg!r}", flush=True)
         finally:
             dialog.dismiss()
     return on_dialog
@@ -38,7 +44,7 @@ def open_eservices_form(state: dict, link_text: str, tag: str, on_response: Call
     on_dialog = dialog_recorder(state.setdefault("dialogs", []), tag)
     page.on("dialog", on_dialog)
     try:
-        resp = page.goto(ESERVICES_URL, timeout=60000)
+        resp = goto_with_retry(page, ESERVICES_URL, timeout=45000, attempts=2, tag=tag)
         status = resp.status if resp is not None else 0
     except Exception as e:
         if "ERR_HTTP_RESPONSE_CODE_FAILURE" in str(e) or "403" in str(e):

@@ -35,16 +35,17 @@ describe("EservicesDialog (areg)", () => {
     localStorage.clear();
     useStore.setState({ parcel, facts: {}, chain: null });
   });
-  it("fills the form, sends the OTP, saves the areg fact and shows the result", async () => {
+  it("loads details cleanly, starts eservices and sends OTP on Get OTP, saves the areg fact and shows the result", async () => {
     render(<EservicesDialog kind="areg" />);
     expect(screen.getByText("A-Register: land type")).toBeTruthy();
-    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/eservices form is filled/));
-    expect(calls[1][0]).toBe("/api/docs/areg/start-search");
-    expect(calls[1][1]).toMatchObject({ survey_no: "12", sub_division: "-", district_code: "1" });
+    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/Plot details loaded/));
+    expect(calls).toHaveLength(1);
 
     fireEvent.change(document.getElementById("xM"), { target: { value: "9876543210" } });
     fireEvent.click(document.getElementById("xGo"));
     await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/OTP requested for 98••••••10/));
+    expect(calls[1][0]).toBe("/api/docs/areg/start-search");
+    expect(calls[1][1]).toMatchObject({ survey_no: "12", sub_division: "-", district_code: "1", mobile_no: "9876543210" });
     expect(document.getElementById("xGo").textContent).toBe("Resend OTP");
     expect(localStorage.getItem("lv_mobile")).toBeNull();
 
@@ -59,15 +60,14 @@ describe("EservicesDialog (areg)", () => {
   it("handles post-OTP captcha step returned by the new ViewChitta portal", async () => {
     const { api } = await import("../lib/api.js");
     api.mockImplementationOnce(async (path, body) => (calls.push([path, body]), { reachable: true }))
-      .mockImplementationOnce(async (path, body) => (calls.push([path, body]), { session_id: "S2" }))
-      .mockImplementationOnce(async (path, body) => (calls.push([path, body]), { otp_confirmed: true }))
+      .mockImplementationOnce(async (path, body) => (calls.push([path, body]), { session_id: "S2", otp_confirmed: true }))
       .mockImplementationOnce(async (path, body) => (calls.push([path, body]), { status: "captcha", captcha_image_base64: "CAPIMG", message: "Solve captcha" }))
       .mockImplementationOnce(async (path, body) => {
         calls.push([path, body]);
         return { status: "success", fields: { Survey: "12" }, rows: [] };
       });
     render(<EservicesDialog kind="patta" />);
-    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/eservices form is filled/));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/Plot details loaded/));
     fireEvent.change(document.getElementById("xM"), { target: { value: "9876543210" } });
     fireEvent.click(document.getElementById("xGo"));
     await waitFor(() => expect(document.getElementById("xOtpBox").style.display).not.toBe("none"));
@@ -80,12 +80,14 @@ describe("EservicesDialog (areg)", () => {
     expect(calls.map(([p]) => p)).toEqual([
       "/api/docs/status",
       "/api/docs/patta/start-search",
-      "/api/docs/patta/send-otp",
       "/api/docs/patta/submit-otp",
       "/api/docs/patta/submit-captcha",
     ]);
-    expect(calls[2]).toEqual(["/api/docs/patta/send-otp", { session_id: "S2", mobile_no: "9876543210" }]);
-    expect(calls[3]).toEqual(["/api/docs/patta/submit-otp", { session_id: "S2", otp_text: "123456" }]);
+    expect(calls[1]).toEqual([
+      "/api/docs/patta/start-search",
+      expect.objectContaining({ mobile_no: "9876543210", survey_no: "12" }),
+    ]);
+    expect(calls[2]).toEqual(["/api/docs/patta/submit-otp", { session_id: "S2", otp_text: "123456" }]);
     expect(calls[calls.length - 1]).toEqual(["/api/docs/patta/submit-captcha", { session_id: "S2", captcha_text: "17" }]);
   });
 
@@ -96,7 +98,7 @@ describe("EservicesDialog (areg)", () => {
       .mockImplementationOnce(() => new Promise((_, rej) => { rejectStart = rej; }))
       .mockImplementationOnce(async () => ({ session_id: "S3" }));
 
-    render(<EservicesDialog kind="patta" />);
+    render(<EservicesDialog kind="patta" forReport />);
     await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/Type your mobile number meanwhile/));
     expect(document.getElementById("xM").disabled).toBe(false);
     expect(document.querySelector("fieldset.docfs").disabled).toBe(false);
@@ -109,5 +111,25 @@ describe("EservicesDialog (areg)", () => {
 
     fireEvent.click(document.getElementById("xRefresh"));
     expect(document.getElementById("xGo").textContent).toBe("Get OTP");
+  });
+
+  it("redirects core Chennai urban taluks (e.g. Aminjikarai) to TSLR and TNGIS without calling rural eservices", () => {
+    useStore.setState({
+      parcel: {
+        id: 28,
+        district: "Chennai",
+        taluk: "Aminjikarai",
+        village: "Aminjikarai",
+        survey_no: "28",
+        subdiv: "50",
+        rev_codes: { district: "2", taluk: "5", village: "120" },
+      },
+    });
+    render(<EservicesDialog kind="fmb" />);
+    expect(calls).toHaveLength(0);
+    expect(screen.getByText(/Aminjikarai taluk is an urban Town Survey area/)).toBeTruthy();
+    expect(document.getElementById("xGo")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open TSLR (town)" }));
+    expect(useStore.getState().dialog).toMatchObject({ kind: "tslr", props: {} });
   });
 });

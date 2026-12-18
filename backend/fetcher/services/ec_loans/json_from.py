@@ -6,7 +6,7 @@ from core.errors import FetchError
 
 from .patterns import DOC_RE
 
-_FIELDS = ("doc_no", "date", "nature", "executant", "claimant", "amount")
+_FIELDS = ("doc_no", "date", "nature", "executant", "claimant", "amount", "extent")
 
 
 def entries_from(items: list) -> list[dict]:
@@ -18,7 +18,11 @@ def entries_from(items: list) -> list[dict]:
         refs = e.get("refers_to") or []
         if isinstance(refs, str):
             refs = [x.group(0) for x in DOC_RE.finditer(refs)]
-        out.append({k: str(e.get(k) or "") for k in _FIELDS} | {"refers_to": [str(x) for x in refs]})
+        surveys = e.get("surveys") or []
+        if isinstance(surveys, str):
+            surveys = re.split(r"\s*[,;]\s*", surveys)
+        surveys = [re.sub(r"\s+", "", str(x)).upper() for x in surveys if str(x).strip()]
+        out.append({k: str(e.get(k) or "") for k in _FIELDS} | {"refers_to": [str(x) for x in refs], "surveys": surveys})
     return out
 
 

@@ -1,5 +1,6 @@
 // The report's sections for "Download separately" (menu order: records, then site checks; the guideline value is
 // a record here though it closes the page), and the original portal PDFs kept in the facts.
+import { ecOffices } from "./logic/ecOffices.js";
 
 export const SECTIONS = [
   { id: "property", label: "Property and boundaries", group: "records" },
@@ -11,12 +12,16 @@ export const SECTIONS = [
   { id: "waqf", label: "Waqf Board lands", group: "records" },
   { id: "ecourts", label: "Court cases", group: "records" },
   { id: "guideline", label: "Guideline value", group: "records" },
+  { id: "approvals", label: "Approvals", group: "records" },
+  { id: "deed", label: "Draft deed schedule", group: "records" },
   { id: "shape", label: "Plot shape and facing", group: "site" },
   { id: "road", label: "Road access", group: "site" },
+  { id: "acquisition", label: "Land acquisition notices", group: "site" },
   { id: "water", label: "Water bodies", group: "site" },
   { id: "burial", label: "Burial grounds", group: "site" },
   { id: "power", label: "Power lines", group: "site" },
   { id: "location", label: "Location hazards", group: "site" },
+  { id: "zones", label: "Protected and regulated areas", group: "site" },
   { id: "nuisance", label: "Nuisances nearby", group: "site" },
   { id: "tasmac", label: "TASMAC shops", group: "site" },
   { id: "groundwater", label: "Groundwater", group: "site" },
@@ -39,5 +44,10 @@ export function originalDocs(f) {
     { id: "areg", label: "A-Register extract (PDF)", url: f.areg?.pdf_url },
     { id: "fmb", label: "FMB sketch (PDF)", url: f.fmb?.pdf_url },
     { id: "ec", label: "Encumbrance certificate (PDF)", url: f.ec?.download_url },
+    ...(ecOffices(f)?.offices || []).map((o, i) => ({
+      id: `ec_office_${i + 1}`,
+      label: `Encumbrance certificate, ${o.sro} (PDF)`,
+      url: o.download_url,
+    })),
   ].filter((d) => typeof d.url === "string" && d.url);
 }

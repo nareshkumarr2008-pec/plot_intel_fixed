@@ -5,7 +5,7 @@ export const TONE = Object.freeze({ clear: "good", adverse: "bad", confirm: "war
 /** the words shown next to the colour, so colour is never the only signal */
 export const TONE_LABEL = Object.freeze({
   [TONE.clear]: "Clear",
-  [TONE.adverse]: "Adverse",
-  [TONE.confirm]: "Confirm",
+  [TONE.adverse]: "Problem",
+  [TONE.confirm]: "Check",
   [TONE.none]: "Not checked",
 });

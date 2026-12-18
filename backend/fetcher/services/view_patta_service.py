@@ -101,7 +101,7 @@ def fill_place(page, payload: dict) -> None:
     except FetchError as e:
         msg = str(e)
         if "chennai" in (payload.get("district") or "").lower() and msg.lower().startswith("taluk "):
-            raise FetchError(f"{msg} Core Chennai taluks are urban town-survey areas — use TSLR Extract instead of Rural Patta / Chitta.", 400)
+            raise FetchError(f"{msg} Core Chennai taluks are urban town-survey areas — use TSLR Extract (or Patta + FMB in TNGIS GI Viewer) instead of the Rural / Natham form.", 400)
         raise
 
 

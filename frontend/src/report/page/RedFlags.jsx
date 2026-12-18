@@ -17,6 +17,11 @@ function Flag({ c }) {
           <span className="lbl">What to do</span> {c.action}
         </p>
       ) : null}
+      {c.rule ? (
+        <p className="rule">
+          <span className="lbl">Rule</span> {c.rule}
+        </p>
+      ) : null}
       <div className="src">
         Record: {c.source}
         {c.checkedAt ? ` · checked ${dateTime(c.checkedAt)}` : ""}

@@ -2,6 +2,16 @@ import { aiLabel } from "../../../lib/names.js";
 import { NotChecked } from "../../bodies/ui/NotChecked.jsx";
 import { Tag } from "../../bodies/ui/Tag.jsx";
 import { dmy, years, ecSurveyMismatch } from "../../logic.js";
+import { EcYears } from "./EcYears.jsx";
+
+/** the documents that close a loan, each with its date from the EC entries: [{ doc, date }] */
+export function releases(l, L) {
+  const by = new Map((L?.entries || []).map((e) => [e.doc_no, e.date]));
+  return (l.closed_by || []).map((c) => {
+    const doc = String(c).replace(/\s*\(matched by date\)$/, "");
+    return { doc: doc + (doc !== c ? " (matched by date)" : ""), date: by.get(doc) || "" };
+  });
+}
 
 export function EcBody({ p, ec, L }) {
   if (!ec) return <NotChecked what="the encumbrance certificate was not fetched for this plot" />;
@@ -26,6 +36,7 @@ export function EcBody({ p, ec, L }) {
         {ec.sro ? ` · ${ec.sro} SRO` : ""}
         {ec.reg_district ? ", " + ec.reg_district : ""}
         {ec.reg_village ? ` · village “${ec.reg_village}”` : ""}
+        {L?.offices?.length > 1 ? ` · read together with the EC from ${L.offices.filter((o) => o !== ec.sro).join(" and ")}` : ""}
       </div>
       {ec.parent_surveys?.length ? (
         <div className="src" id="ecParents">
@@ -61,31 +72,42 @@ export function EcBody({ p, ec, L }) {
           <table className="tb">
             <tbody>
               <tr>
-                <th>Doc no</th>
-                <th>Date</th>
-                <th>Type</th>
                 <th>Lender</th>
                 <th>Amount</th>
-                <th>Status</th>
+                <th>Type</th>
+                <th>Created</th>
+                <th>Released</th>
               </tr>
               {loans.map((l, i) => (
                 <tr key={i}>
-                  <td>{l.doc_no}</td>
-                  <td>{l.date}</td>
-                  <td>{l.nature}</td>
                   <td>{l.claimant || "–"}</td>
                   <td>{l.amount ? "₹" + l.amount : "–"}</td>
-                  <td>{l.status === "open" ? (
-                      <Tag cls="bad">Open</Tag>
+                  <td>{l.nature}</td>
+                  <td>
+                    Doc {l.doc_no}
+                    {l.date ? <small className="dt">{l.date}</small> : null}
+                  </td>
+                  <td>
+                    {l.status === "open" ? (
+                      <Tag cls="bad">Open: no release found</Tag>
+                    ) : releases(l, L).length ? (
+                      releases(l, L).map((r, j) => (
+                        <div key={j}>
+                          <Tag cls="ok">Released · Doc {r.doc}</Tag>
+                          {r.date ? <small className="dt">{r.date}</small> : null}
+                        </div>
+                      ))
                     ) : (
-                      <Tag cls="ok">{["Released", (l.closed_by || []).join(", ")].filter(Boolean).join(" · ")}</Tag>
-                    )}</td>
+                      <Tag cls="ok">Released</Tag>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </>
       ) : null}
+      <EcYears ec={ec} entries={docs} />
       {docs.length ? (
         <>
           <h4>Transaction details</h4>
@@ -93,20 +115,24 @@ export function EcBody({ p, ec, L }) {
             <tbody>
               <tr>
                 <th>Doc no</th>
+                {docs.some((d) => d.office) ? <th>Office</th> : null}
                 <th>Date</th>
                 <th>Type</th>
                 <th>From</th>
                 <th>To</th>
                 <th>Consideration</th>
+                {docs.some((d) => d.extent) ? <th>Extent</th> : null}
               </tr>
               {docs.map((d, i) => (
                 <tr key={i}>
                   <td>{d.doc_no}</td>
+                  {docs.some((x) => x.office) ? <td>{d.office || "–"}</td> : null}
                   <td>{d.date}</td>
                   <td>{d.nature}</td>
                   <td>{d.executant || "–"}</td>
                   <td>{d.claimant || "–"}</td>
                   <td>{d.amount ? "₹" + d.amount : "–"}</td>
+                  {docs.some((x) => x.extent) ? <td>{d.extent || "–"}</td> : null}
                 </tr>
               ))}
             </tbody>

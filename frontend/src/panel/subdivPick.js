@@ -18,7 +18,7 @@ export const ENTRY_HINT = "Enter a sub-division such as 2, 2B or 1A2.";
 const LIVE_LINES = {
   loading: "Checking eservices for the current sub-divisions.",
   rate_limited: "eservices is limiting requests from this connection. Try again in 30 to 60 minutes, or enter the sub-division below.",
-  fetcher_down: "The document service is not running, so eservices cannot be checked. Enter the sub-division below.",
+  fetcher_down: "The eservices check isn't available right now. Try again in a minute, or enter the sub-division below.",
   failed: "The eservices check failed. Enter the sub-division below.",
   no_codes: "The eservices codes for this village are not in the map data. Enter the sub-division below.",
 };

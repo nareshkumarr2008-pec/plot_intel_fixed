@@ -7,10 +7,11 @@ import http.client
 import json
 import os
 import re
+import sys
 import urllib.error
 import urllib.request
 
-FETCHER_URL = os.environ.get("FETCHER_URL", "http://localhost:8001").rstrip("/")
+FETCHER_URL = os.environ.get("FETCHER_URL", "http://127.0.0.1:8001").rstrip("/")
 PREFIX = {"ec": "/api/ec", "patta": "/api/view-patta", "fmb": "/api/fmb", "report": "/api/report", "upload": "/api/upload",
           "areg": "/api/a-register", "tslr": "/api/tslr", "waqf": "/api/waqf", "tngis": "/api/tngis",
           "guideline": "/api/guideline", "ecourts": "/api/ecourts", "rera-cmda": "/api/rera-cmda"}
@@ -18,7 +19,7 @@ ALLOWED = {
     "report": {("POST", "summary")},
     "upload": {("POST", "file")},
     "ec": {("GET", "hierarchy"), ("GET", "villages"), ("GET", "document-sros"), ("GET", "find-village"),
-           ("POST", "start-search"), ("POST", "submit-captcha")},
+           ("GET", "other-offices"), ("POST", "start-search"), ("POST", "submit-captcha"), ("POST", "loans-joined")},
     "fmb": {("GET", "hierarchy"), ("GET", "villages"),
             ("POST", "start-search"), ("POST", "send-otp"), ("POST", "submit-otp")},
     "patta": {("GET", "hierarchy"), ("GET", "villages"), ("GET", "subdivisions"),
@@ -36,16 +37,21 @@ SID_RE = re.compile(r"^[0-9a-fA-F-]{8,64}$")
 FILE_RE = re.compile(r"^[\w.()\-]{1,200}\.pdf$")
 TNGIS_FILE_RE = re.compile(r"[\w.\-]{1,80}")
 NETWORK_ERRORS = (OSError, ValueError, http.client.HTTPException)
-TIMEOUT_S = int(os.environ.get("FETCHER_TIMEOUT", "150"))  # a portal search can take over a minute
+TIMEOUT_S = int(os.environ.get("FETCHER_TIMEOUT", "210"))  # 3x60s portal load/retries + form fill
 STATUS_TIMEOUT_S = 4
 
 
+UNAVAILABLE = "This service isn't available right now. Try again in a minute."
+
+
 def status() -> dict:
+    """{"reachable": bool} for /api/docs/status. The fetcher's address and errors stay in the server log."""
     try:
         with urllib.request.urlopen(f"{FETCHER_URL}{PREFIX['patta']}/hierarchy", timeout=STATUS_TIMEOUT_S) as r:
-            return {"fetcher_url": FETCHER_URL, "reachable": r.status == 200}
+            return {"reachable": r.status == 200}
     except NETWORK_ERRORS as e:
-        return {"fetcher_url": FETCHER_URL, "reachable": False, "error": str(getattr(e, "reason", e))}
+        print(f"[docs] fetcher {FETCHER_URL} not reachable: {getattr(e, 'reason', e)}", file=sys.stderr)
+        return {"reachable": False}
 
 
 def rejection(method: str, kind: str, rest: str) -> tuple[int, str] | None:
@@ -104,8 +110,16 @@ def handle(handler, method: str, kind: str, rest: str, query: str, body: bytes |
     try:
         data, ctype, code, disp = _fetch(method, url, body)
     except NETWORK_ERRORS as e:
-        handler.send_json({"detail": f"The document fetcher at {FETCHER_URL} is not reachable "
-                                     f"({getattr(e, 'reason', e)}). Start it, or set FETCHER_URL."}, 503)
+        reason = getattr(e, "reason", e)
+        timed_out = isinstance(e, TimeoutError) or isinstance(reason, TimeoutError) or "timed out" in str(reason).lower()
+        if timed_out and status().get("reachable"):
+            handler.send_json(
+                {"detail": "The government portal took too long to respond (request timed out). Click Refresh or try again."},
+                504,
+            )
+            return True
+        print(f"[docs] fetcher {FETCHER_URL} not reachable ({reason}); set FETCHER_URL to change", file=sys.stderr)
+        handler.send_json({"detail": UNAVAILABLE}, 503)
         return True
 
     if "json" in ctype:

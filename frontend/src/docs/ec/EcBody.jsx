@@ -10,40 +10,29 @@ import EcAlts from "./EcAlts.jsx";
 import EcPeriodRow from "./EcPeriodRow.jsx";
 import CaptchaBox from "./CaptchaBox.jsx";
 import EcResult from "./EcResult.jsx";
+import OtherOffices from "./OtherOffices.jsx";
+import { surveyLabel } from "../../report/logic/plot.js";
 
-export default function EcBody({ p, forReport, parcel: parcelProp, facts, onFacts }) {
+export default function EcBody({ p, forReport, parcel: parcelProp, facts, onFacts, others = [] }) {
   const chain = useStore((s) => s.chain);
-  const { mode, chooseAuto, chooseManual, st, loc, search, skip, goUpload } = useEcFlow({
+  const { st, loc, search, offices, skip, goUpload } = useEcFlow({
     p,
     forReport,
     parcel: parcelProp,
     facts,
     onFacts,
+    others,
   });
+  const hasParcel = !!p?.village;
   return (
     <Modal title="Encumbrance Certificate (EC)" busy={st.isBusy}>
-      <ParcelLine p={p} />
-      <div className="ecmode" role="group" aria-label="Selection mode">
-        <span className="ecmode-lbl">
-          {mode === "ask" ? "Choose how to select office & village:" : "Selection mode:"}
-        </span>
-        <button
-          type="button"
-          id="eModeAuto"
-          className={`ecmode-btn${mode === "auto" ? " on" : ""}`}
-          onClick={chooseAuto}
-        >
-          Auto-detect (Automation)
-        </button>
-        <button
-          type="button"
-          id="eModeManual"
-          className={`ecmode-btn${mode === "manual" ? " on" : ""}`}
-          onClick={chooseManual}
-        >
-          Manual selection
-        </button>
-      </div>
+      {hasParcel && <ParcelLine p={p} />}
+      {others.length ? (
+        <div className="dhint" id="eJoint">
+          One EC for {others.length + 1} surveys: S.No. {surveyLabel(p)} and {others.map((q) => "S.No. " + surveyLabel(q)).join(", ")} are
+          searched together with one captcha, and each gets the EC and its loan check.
+        </div>
+      ) : null}
       <EcLocationRow
         H={loc.H}
         dists={loc.dists}
@@ -56,8 +45,8 @@ export default function EcBody({ p, forReport, parcel: parcelProp, facts, onFact
         onSro={loc.onSro}
         onVillage={loc.onVillage}
       />
-      {forReport && <EcRunBanner chain={chain} parcelProp={parcelProp} onSkip={skip} />}
-      <EcHint hint={loc.hint} mode={mode} />
+      {forReport && <EcRunBanner chain={chain} parcelProp={parcelProp} onSkip={skip} joint={others.length > 0} />}
+      <EcHint hint={loc.hint} />
       <EcAlts
         alts={loc.alts}
         onPick={(m) => {
@@ -89,6 +78,7 @@ export default function EcBody({ p, forReport, parcel: parcelProp, facts, onFact
       </button>
       <CaptchaBox cap={search.cap} setCap={search.setCap} inputRef={search.capRef} onSubmit={search.submitCaptcha} />
       <DocStatus status={st} />
+      <OtherOffices o={offices} village={search.last.current?.ec?.reg_village} />
       <EcResult result={search.result} setFrom={search.setFrom} withoutParents={search.withoutParents} st={st} goUpload={goUpload} />
     </Modal>
   );

@@ -1,5 +1,6 @@
 // The check registry. Each check resolves once per report to
-//   { id, label, status, severity, finding, factFinding, badge, source, record, checkedAt, action, floor, key, deny, data }
+//   { id, label, status, severity, finding, factFinding, badge, source, record, checkedAt, action, rule, floor, key, deny, data }
+// (rule: the law or rule the finding is tested against, printed next to it).
 // and every section (score, hard stops, verdict, red flags, coverage, card badges, summary facts) reads only these.
 // registerCheck() takes the definition shape documented in checkDefs.js. A NOT_COVERED item whose `coveredBy` names
 // a check leaves the "Not covered by this report" list once that check has been done for the plot.
@@ -18,6 +19,16 @@ const RECORDS = {
   ecourts: { name: "eCourts searches", at: (p, f) => f.ecourts?.fetchedAt },
   map: { name: "Map layers (TNGIS Dec 2024 snapshot)", at: (p, f, now) => now.toISOString() },
   flood: { name: "Flood hazard map", at: (p) => p.flood?.fetched_at || p.flood?.dataset_date },
+  tngis_maps: {
+    name: "TNGIS map layers",
+    at: (p, f, now) => ["reserve_forest", "sanctuary", "eco_zone", "haca", "sipcot"].map((k) => p[k]?.dataset_date).find(Boolean) || now.toISOString(),
+  },
+  heritage: {
+    name: "ASI monuments and Ramsar wetlands",
+    at: (p, f, now) => p.asi_monument?.dataset_date || p.ramsar?.dataset_date || now.toISOString(),
+  },
+  rera: { name: "TNRERA registers", at: (p, f, now) => p.approvals?.dataset_date || now.toISOString() },
+  gazette: { name: "Tamil Nadu Government Gazette (land acquisition)", at: (p, f, now) => p.acquisition?.built || now.toISOString() },
   osm: {
     name: "OpenStreetMap zones",
     at: (p, f, now) => ["railway", "aerodrome", "quarry", "defence"].map((k) => p[k]?.dataset_date).find(Boolean) || now.toISOString(),
@@ -30,7 +41,7 @@ const NOT_COVERED = [
   { coveredBy: "lis_pendens", label: "Lis pendens: pending suits noted at the Sub-Registrar office" },
   { coveredBy: "cersai", label: "Bank charges registered with CERSAI" },
   { coveredBy: "deeds", label: "Contents of the title deeds (only the EC index was read)" },
-  { coveredBy: "approvals", label: "Layout and building approvals (DTCP, CMDA, local body)" },
+  { coveredBy: "approval_docs", label: "The layout and building approval documents themselves (DTCP, CMDA, local body)" },
   { coveredBy: "zoning", label: "Zoning and master-plan land use" },
   { coveredBy: "flood_zone", label: "Flood-prone areas" },
   { coveredBy: "railway", label: "Railway land and railway proximity" },
@@ -54,9 +65,12 @@ export function registerCheck(def) {
 }
 BUILTIN_CHECKS.forEach(registerCheck);
 
-/** Items of NOT_COVERED that no check of this report covers (a registered check that was not done covers nothing). */
+/**
+ * Items of NOT_COVERED that no check of this report covers (a registered check that was not done covers nothing).
+ * `base` is the registered id of a check the multi-survey report renamed per survey.
+ */
 export function notCovered(checks) {
-  const done = new Set(checks.filter((c) => c.status !== NOT_CHECKED).map((c) => c.id));
+  const done = new Set(checks.filter((c) => c.status !== NOT_CHECKED).map((c) => c.base || c.id));
   return NOT_COVERED.filter((n) => !done.has(n.coveredBy));
 }
 
@@ -78,6 +92,7 @@ function resolveOne(def, p, f, now) {
     record: def.record || null,
     checkedAt: done && def.record ? asIso(RECORDS[def.record].at(p, f, now) || f._saved) : null,
     action: r.action || "",
+    rule: r.rule || "",
     floor: r.floor || null,
     key: !!def.key,
     deny: def.deny || null,

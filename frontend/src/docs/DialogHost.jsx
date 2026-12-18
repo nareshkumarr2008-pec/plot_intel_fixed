@@ -12,7 +12,7 @@ const dialogFor = (kind) => {
 };
 
 export const KINDS = {
-  ec: "EcDialog", //               EC + loan check (captcha)           props: forReport, parcel?, facts?
+  ec: "EcDialog", //               EC + loan check (captcha)           props: forReport, parcel?, facts?, joint?
   eservices: "EservicesDialog", // Patta / FMB / A-Register (OTP)      props: kind: "patta"|"fmb"|"areg", forReport
   tslr: "TslrDialog", //           TSLR town land record (OTP)         props: forReport
   tngis: "TngisDialog", //         Patta + FMB + ULPIN from GI Viewer  props: loginOnly, forReport

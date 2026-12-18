@@ -3,34 +3,22 @@
 #landReport,
 #rModal,
 body.reportOpen {
-  --paper: #f5f3ee;
-  --surface: #fffefa;
-  --soft: #eae8e1;
-  --ink: #1c1e1b; /* headings, values */
+  /* shared colours, type and shape come from ../tokens.css (also inlined into the report iframe) */
   --text: #353732; /* paragraphs */
-  --muted: #5a5b55; /* labels, sources, meta (about 6:1 on paper) */
-  --line: #d6d5cd;
-  --blue: #304be0;
-  --blue-text: #2b44cc;
-  --on-blue: #fff;
-  --tint: #e8ecff;
   --selection: #c4d0ff;
   --scrim: #0c1420bf;
-  --err: #a8302a;
-  /* status colours: text on its own tint is at least 5.5:1 (WCAG AA); every use also carries a text label */
-  --ok: #1e6b3a; /* clear */
-  --ok-bg: #e7f2ea;
-  --bad: var(--err); /* issue found */
-  --bad-bg: #fbeae8;
-  --warn: #8a5300; /* needs confirmation */
-  --warn-bg: #fdf1dc;
-  --na: var(--muted); /* not checked */
-  --na-bg: #eceae4;
-  --sans: "IBM Plex Sans Variable", "Noto Sans Tamil Variable", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
-  --fs-meta: 13px; /* smallest text on the page */
-  --fs-label: 13px;
-  --fs-body: 15px;
-  --lh-body: 1.6;
+  /* status colours: the shared --st-* tokens under the report's short names; every use also carries its word */
+  --ok: var(--st-clear);
+  --ok-bg: var(--st-clear-bg);
+  --bad: var(--st-adverse);
+  --bad-bg: var(--st-adverse-bg);
+  --warn: var(--st-confirm);
+  --warn-bg: var(--st-confirm-bg);
+  --na: var(--st-none);
+  --na-bg: var(--st-none-bg);
+  --sans: var(--font);
+  --fs-meta: var(--fs-small); /* smallest text on the page */
+  --fs-label: var(--fs-small);
 }
 /* the iframe and the new-window copy: the report is the whole page */
 body.reportOpen {
@@ -52,7 +40,7 @@ body.inModal #landReport .rbar {
   overflow: auto;
   background: var(--paper);
   color: var(--ink);
-  font: 400 16px/1.6 var(--sans);
+  font: 400 var(--fs-body) / var(--lh-body) var(--sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -66,18 +54,17 @@ body.inModal #landReport .rbar {
 #landReport h1,
 #landReport h2,
 #landReport h3 {
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-weight: var(--fw-head);
   line-height: 1.2;
   margin: 0;
   color: var(--ink);
   text-wrap: balance;
 }
-/* accent word in headings: same font, cobalt colour */
+/* accent word in headings: plain text, blue is for actions only */
 #landReport em {
   font-style: normal;
   font-weight: inherit;
-  color: var(--blue-text);
+  color: inherit;
 }
 #landReport p {
   color: var(--text);
@@ -88,11 +75,9 @@ body.inModal #landReport .rbar {
   font-weight: 600;
 }
 #landReport .eyebrow {
-  font-size: 12px;
+  font-size: var(--fs-small);
   font-weight: 600;
   line-height: 1.5;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--muted);
 }
 /* equal-width digits for the big figures only: in tables they widen the hyphens of dates like 2020-01-01 */
