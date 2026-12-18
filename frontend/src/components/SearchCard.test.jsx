@@ -11,7 +11,10 @@ vi.mock("../lib/dataSource.js", async (orig) => ({
   },
 }));
 
+vi.mock("../lib/deepLink.js", () => ({ openService: vi.fn() }));
+
 const { useStore } = await import("../store/useStore.js");
+const { openService } = await import("../lib/deepLink.js");
 const { default: SearchCard } = await import("./SearchCard.jsx");
 
 beforeEach(() => {
@@ -30,6 +33,25 @@ const typeVillage = async (text) => {
 };
 
 describe("SearchCard", () => {
+  it("opens the service a link asked for once the village is picked", async () => {
+    const matches = [
+      { code: 629418, name: "Kelambakkam", taluk: "Tiruporur", district: "Chengalpattu" },
+      { code: 111, name: "Kelambakkam", taluk: "Katpadi", district: "Vellore" },
+    ];
+    useStore.setState({
+      homeSearch: { text: "Kelambakkam", district: "", survey: "148", matches, service: { dialog: ["ec", {}], name: "EC" } },
+    });
+    render(<SearchCard />);
+    expect(screen.getByRole("status").textContent).toBe(
+      "More than one village has this name. Choose yours from the list, then EC opens for it.",
+    );
+    const list = screen.getByRole("listbox", { name: "Villages" });
+    fireEvent.click(within(list).getByText("Tiruporur, Chengalpattu").closest("button"));
+    fireEvent.click(screen.getByRole("button", { name: "Open EC" }));
+    expect(openService).toHaveBeenCalledWith("629418", "148", ["ec", {}]);
+    expect(location.hash).toBe("");
+  });
+
   it("arrives filled in from a link whose village name fits several villages", async () => {
     const matches = [
       { code: 629418, name: "Kelambakkam", taluk: "Tiruporur", district: "Chengalpattu" },

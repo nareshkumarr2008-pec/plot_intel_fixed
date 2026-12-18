@@ -33,6 +33,7 @@ describe("parseLink", () => {
     expect(parseLink("?village=630123&survey=12/3A&service=ec")).toEqual({
       plot: { village: "630123", survey: "12/3A" },
       dialog: ["ec", {}],
+      name: "EC",
     });
   });
 
@@ -129,6 +130,27 @@ describe("openLink", () => {
     await openLink();
     expect(location.hash).toBe("");
     expect(useStore.getState().homeSearch).toEqual({ text: "Kelambakkam", district: "", survey: "148", matches: both });
+    useStore.setState({ homeSearch: null });
+    spy.mockRestore();
+  });
+
+  it("does the same for a service link, and keeps the service to open after the pick", async () => {
+    const both = [
+      { code: 629418, name: "Kelambakkam", district: "Chengalpattu" },
+      { code: 111, name: "Kelambakkam", district: "Vellore" },
+    ];
+    const spy = vi.spyOn(DS, "searchVillages").mockResolvedValue(both);
+    history.replaceState(null, "", "/?village=Kelambakkam&survey=148&service=ec");
+    await openLink();
+    expect(location.hash).toBe("");
+    expect(useStore.getState().homeSearch).toEqual({
+      text: "Kelambakkam",
+      district: "",
+      survey: "148",
+      matches: both,
+      service: { dialog: ["ec", {}], name: "EC" },
+    });
+    expect(useStore.getState().dialog).toBeNull();
     useStore.setState({ homeSearch: null });
     spy.mockRestore();
   });

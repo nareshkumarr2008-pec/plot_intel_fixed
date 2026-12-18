@@ -1,9 +1,10 @@
 // Links into Plot Intel from outside (the PlotChoice website's service pages and its "Check a plot" form):
 //   ?village=<LGD code>&survey=<number>               opens the buyer report of that survey
 //   ?village=<name>&district=<name>&survey=<number>   the same, with the village named (resolved to its LGD code);
-//                                                     a name that fits several villages opens the home search card
-//                                                     filled in, with those villages to pick from
-//   ?village=…&survey=…&service=ec                     …and then opens that service for it
+//                                                     a name that fits several villages (or none) opens the home
+//                                                     search card filled in, with those villages to pick from
+//   ?village=…&survey=…&service=ec                     …and then opens that service for it (after the pick, when
+//                                                     the village name needs one)
 //   ?service=ec                                        opens the map; the service opens on the first plot chosen
 //   ?service=upload, ?tool=stamp                       open straight away, no plot needed
 // services: ec patta fmb areg tslr guideline waqf ecourts tngis rera cmda railway bus upload
@@ -50,7 +51,7 @@ export function parseLink(search) {
   const tool = q.get("tool")?.trim().toLowerCase();
   if (service && Object.hasOwn(SERVICES, service)) {
     const [kind, props, name] = SERVICES[service];
-    return plot ? { plot, dialog: [kind, props] } : { dialog: [kind, props], name };
+    return plot ? { plot, dialog: [kind, props], name } : { dialog: [kind, props], name };
   }
   if (plot) return { plot };
   if (service && Object.hasOwn(STANDALONE, service)) return { dialog: STANDALONE[service], standalone: true };
@@ -85,21 +86,19 @@ export async function villageMatches(village, district = "") {
   }
 }
 
-/**
- * the LGD code of a village given by code or by name (and district, when several villages share the name);
- * null when the name matches no village or more than one
- */
-export async function villageCode(village, district = "") {
-  if (/^\d+$/.test(village)) return village;
-  const named = await villageMatches(village, district);
-  return named.length === 1 ? String(named[0].code) : null;
-}
-
 function clearLink() {
   const url = new URL(location.href);
   if (!LINK_KEYS.some((k) => url.searchParams.has(k))) return;
   for (const k of LINK_KEYS) url.searchParams.delete(k);
   history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+}
+
+/** a service for a plot: the map, the plot on it, then the service's dialog */
+export async function openService(code, survey, dialog) {
+  openMapPage();
+  await mapReady();
+  const p = await goTo(code, survey);
+  if (p && dialog) useStore.getState().openDialog(...dialog);
 }
 
 /** a service needs a plot: ask for one, and open the service when the first plot is chosen */
@@ -119,19 +118,21 @@ export async function openLink() {
   clearLink();
   if (!link) return;
   if (link.standalone) return useStore.getState().openDialog(...link.dialog);
-  if (link.plot && !link.dialog) {
+  if (link.plot) {
     const { village, district = "", survey } = link.plot;
-    if (/^\d+$/.test(village)) return openReportPage(village, survey);
-    const matches = await villageMatches(village, district);
-    if (matches.length === 1) return openReportPage(String(matches[0].code), survey);
-    useStore.getState().setHomeSearch({ text: village, district, survey, matches });
-    return openHomePage();
+    let code = /^\d+$/.test(village) ? village : null;
+    if (!code) {
+      const matches = await villageMatches(village, district);
+      if (matches.length !== 1) {
+        const service = link.dialog ? { service: { dialog: link.dialog, name: link.name } } : {};
+        useStore.getState().setHomeSearch({ text: village, district, survey, matches, ...service });
+        return openHomePage();
+      }
+      code = String(matches[0].code);
+    }
+    return link.dialog ? openService(code, survey, link.dialog) : openReportPage(code, survey);
   }
   openMapPage();
   await mapReady();
-  if (!link.plot) return openOnFirstPlot(link);
-  const code = await villageCode(link.plot.village, link.plot.district);
-  if (!code) return useStore.getState().setHint(`Choose village ${link.plot.village} in the search above.`);
-  const p = await goTo(code, link.plot.survey);
-  if (p && link.dialog) useStore.getState().openDialog(...link.dialog);
+  return openOnFirstPlot(link);
 }

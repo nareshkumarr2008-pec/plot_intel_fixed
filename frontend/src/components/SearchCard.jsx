@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useStore } from "../store/useStore.js";
 import { useVillageSearch, useCloseOutside } from "../lib/useVillageSearch.js";
 import { openReportPage } from "../lib/route.js";
+import { openService } from "../lib/deepLink.js";
 
 export default function SearchCard() {
   const districts = useStore((s) => s.meta?.districts) || [];
@@ -12,6 +13,7 @@ export default function SearchCard() {
   const [survey, setSurvey] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+  const [service, setService] = useState(null); // { dialog, name } a link asked for, opened after the pick
   const formRef = useRef(null);
   const surveyRef = useRef(null);
   useCloseOutside(formRef, !!vs.list, vs.close);
@@ -24,7 +26,9 @@ export default function SearchCard() {
     setDistrict(homeSearch.district || "");
     setSurvey(homeSearch.survey || "");
     prefill(homeSearch.text, homeSearch.matches);
-    setNote(homeSearch.matches.length > 1 ? "More than one village has this name. Choose yours from the list." : "");
+    setService(homeSearch.service || null);
+    const then = homeSearch.service ? `, then ${homeSearch.service.name} opens for it` : "";
+    setNote(homeSearch.matches.length > 1 ? `More than one village has this name. Choose yours from the list${then}.` : "");
   }, [homeSearch, prefill]);
 
   const submit = (e) => {
@@ -35,6 +39,7 @@ export default function SearchCard() {
       return setError("Type the survey number, for example 148 or 148/2.");
     }
     setError("");
+    if (service) return openService(String(vs.chosen.code), survey.trim(), service.dialog);
     openReportPage(vs.chosen.code, survey.trim());
   };
 
@@ -130,7 +135,7 @@ export default function SearchCard() {
         </p>
       )}
       <button type="submit" className="sc-go">
-        Check this plot
+        {service ? `Open ${service.name}` : "Check this plot"}
       </button>
     </form>
   );
