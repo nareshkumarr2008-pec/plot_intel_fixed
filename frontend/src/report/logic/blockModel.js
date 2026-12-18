@@ -22,6 +22,7 @@ import { factsForAI } from "./factsForAI.js";
 /** checks read from the map around the plot: shown once for the block, from the survey with the worst result */
 export const SITE_CHECKS = [
   "road",
+  "acquisition",
   "ht_line",
   "water",
   "burial",

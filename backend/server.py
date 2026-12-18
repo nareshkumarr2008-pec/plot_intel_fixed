@@ -47,6 +47,7 @@ from environment import (HeritageZones, BurialGrounds, FloodHazard, Groundwater,
                          WaterBodies)
 from parcel_store import Registry, Store
 from roads import RoadWidening
+from acquisition import AcquisitionNotices
 from survey_numbers import survey_lineage
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -133,11 +134,13 @@ TNGIS_ZONES = TngisZones(DATA)
 LOCAL_BODIES = LocalBodies(DATA)
 HERITAGE = HeritageZones(DATA)
 APPROVALS = Approvals()
+ACQUISITION = AcquisitionNotices(DATA)
 FLOOD = FloodHazard(DATA)
 SOIL = SoilType(DATA)
 print(f"Nearby places: {NEARBY.stats()}")
 print(f"Water bodies: {WATER.stats()} · Groundwater: {GW.stats()} · Burial grounds: {BURIAL.stats()} · Power: {POWER.stats()}")
 print(f"TASMAC shops: {TASMAC.stats()}")
+print(f"Land acquisition notices: {ACQUISITION.stats()}")
 print(f"OSM zones: {ZONES.stats()} · Flood hazard: {FLOOD.stats()} · Soil: {SOIL.stats()}")
 print(f"TNGIS zones: {TNGIS_ZONES.stats()} · TNGIS water: {TNGIS_WATER.stats()} · Local bodies: {LOCAL_BODIES.stats()}")
 print(f"Approvals: {APPROVALS.stats()} · ASI monuments and Ramsar wetlands: {HERITAGE.stats()}")
@@ -225,6 +228,8 @@ def info(st: Store, i: int) -> dict:
         "local_body": LOCAL_BODIES.check(g),
         "approvals": APPROVALS.check(NAMES["village"].get(r["lgd_village_code"]) or "", district, r["survey_number"],
                                      r["sub_division"] or ""),
+        "acquisition": ACQUISITION.check(NAMES["village"].get(r["lgd_village_code"]) or "", district,
+                                         r["survey_number"], r["sub_division"] or ""),
         "geometry": round_geom(g),
     }
 

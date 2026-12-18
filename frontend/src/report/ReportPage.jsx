@@ -16,6 +16,7 @@ import { Disclaimer } from "./page/Disclaimer.jsx";
 import { PropertyCard } from "./page/cards/PropertyCard.jsx";
 import { EcCard } from "./page/cards/EcCard.jsx";
 import { RoadCard } from "./page/cards/RoadCard.jsx";
+import { AcquisitionCard } from "./page/cards/AcquisitionCard.jsx";
 import { OwnershipCard } from "./page/cards/OwnershipCard.jsx";
 import { PattaCard } from "./page/cards/PattaCard.jsx";
 import { AregCard } from "./page/cards/AregCard.jsx";
@@ -85,6 +86,7 @@ function SurveyReportPage({ parcel: p, facts, now, ai = null, onPrint }) {
         <Sec id="ecourts"><EcourtsCard f={f} c={C.ecourts} /></Sec>
         <Sec id="shape"><ShapeCard p={p} /></Sec>
         <Sec id="road"><RoadCard p={p} c={C.road} /></Sec>
+        <Sec id="acquisition"><AcquisitionCard p={p} c={C.acquisition} /></Sec>
         <Sec id="water"><WaterCard p={p} c={C.water} /></Sec>
         <Sec id="burial"><BurialCard p={p} c={C.burial} /></Sec>
         <Sec id="power"><PowerCard p={p} c={C.ht_line} /></Sec>

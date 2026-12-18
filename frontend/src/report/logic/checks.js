@@ -28,6 +28,7 @@ const RECORDS = {
     at: (p, f, now) => p.asi_monument?.dataset_date || p.ramsar?.dataset_date || now.toISOString(),
   },
   rera: { name: "TNRERA registers", at: (p, f, now) => p.approvals?.dataset_date || now.toISOString() },
+  gazette: { name: "Tamil Nadu Government Gazette (land acquisition)", at: (p, f, now) => p.acquisition?.built || now.toISOString() },
   osm: {
     name: "OpenStreetMap zones",
     at: (p, f, now) => ["railway", "aerodrome", "quarry", "defence"].map((k) => p[k]?.dataset_date).find(Boolean) || now.toISOString(),

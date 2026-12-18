@@ -21,6 +21,7 @@ import { CheckLines } from "./page/CheckLines.jsx";
 import { PropertyCard } from "./page/cards/PropertyCard.jsx";
 import { EcCard } from "./page/cards/EcCard.jsx";
 import { RoadCard } from "./page/cards/RoadCard.jsx";
+import { AcquisitionCard } from "./page/cards/AcquisitionCard.jsx";
 import { OwnershipCard } from "./page/cards/OwnershipCard.jsx";
 import { PattaCard } from "./page/cards/PattaCard.jsx";
 import { AregCard } from "./page/cards/AregCard.jsx";
@@ -148,6 +149,7 @@ export default function BlockReportPage({ group, now, ai = null, onPrint }) {
           <p>Each check shows the survey with the worst result; the line under it gives every survey.</p>
         </div>
         <Site sec="road" c={S.road}><RoadCard p={from("road").p} c={S.road} /></Site>
+        <Site sec="acquisition" c={S.acquisition}><AcquisitionCard p={from("acquisition").p} c={S.acquisition} /></Site>
         <Site sec="water" c={S.water}><WaterCard p={from("water").p} c={S.water} /></Site>
         <Site sec="burial" c={S.burial}><BurialCard p={from("burial").p} c={S.burial} /></Site>
         <Site sec="power" c={S.ht_line}><PowerCard p={from("ht_line").p} c={S.ht_line} /></Site>
