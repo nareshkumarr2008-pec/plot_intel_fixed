@@ -1,9 +1,12 @@
-// Home page: left-sidebar tool workspace (EC selected first) with "Check a plot before you buy it." overview below.
+// Home page: "Check any plot before you pay." with the search card (district, village, survey number), then the
+// services one by one (the tool workspace, EC selected first) for people who want a single record.
 import { useEffect } from "react";
 import { DS } from "../lib/dataSource.js";
 import { fmtIN } from "../lib/format.js";
+import { openMapPage, SAMPLE_HASH } from "../lib/route.js";
 import { useStore } from "../store/useStore.js";
 import HomeWorkspace from "./HomeWorkspace.jsx";
+import SearchCard from "./SearchCard.jsx";
 
 const CHECKS = [
   { label: "Patta & FMB", tool: "tngis" },
@@ -14,7 +17,7 @@ const CHECKS = [
   { label: "Plot facing", tool: "shape" },
 ];
 
-function Coverage() {
+function useMeta() {
   const meta = useStore((s) => s.meta);
   useEffect(() => {
     if (useStore.getState().meta) return undefined;
@@ -26,6 +29,11 @@ function Coverage() {
       on = false;
     };
   }, []);
+  return meta;
+}
+
+function Coverage() {
+  const meta = useMeta();
   if (!meta) return null;
   const n = meta.districts?.length || 0;
   return (
@@ -36,59 +44,61 @@ function Coverage() {
   );
 }
 
-/** survey plots, one picked out: a drawing, not data */
-function PlotsArt() {
+function CheckHero() {
   return (
-    <svg className="home-art" viewBox="0 0 360 300" aria-hidden="true">
-      <g className="home-art-plots">
-        <path d="M20 40 L120 22 L132 110 L30 128 Z" />
-        <path d="M120 22 L232 30 L224 104 L132 110 Z" />
-        <path d="M232 30 L338 48 L330 140 L224 104 Z" />
-        <path d="M30 128 L132 110 L140 196 L24 214 Z" />
-        <path d="M224 104 L330 140 L322 232 L232 206 Z" />
-        <path d="M24 214 L140 196 L150 282 L18 280 Z" />
-        <path d="M140 196 L232 206 L240 282 L150 282 Z" />
-        <path d="M232 206 L322 232 L340 286 L240 282 Z" />
-      </g>
-      <path className="home-art-pick" d="M132 110 L224 104 L232 206 L140 196 Z" />
-      <circle className="home-art-pin" cx="184" cy="154" r="6" />
-    </svg>
+    <section className="check-hero" aria-labelledby="homeTitle">
+      <div className="check-hero-copy">
+        <h1 id="homeTitle">Check any plot before you pay.</h1>
+        <p className="home-lead">
+          Type the survey number. We read the government records and maps for you: who owns it, loans and court cases,
+          what you can build, and location risks.
+        </p>
+        <p className="check-free">Free. No login needed.</p>
+      </div>
+      <div className="check-hero-card">
+        <SearchCard />
+        <ul className="check-links">
+          <li>
+            <a
+              href="#map"
+              id="homeMapLink"
+              onClick={(e) => {
+                e.preventDefault();
+                openMapPage();
+              }}
+            >
+              Find it on the map instead
+            </a>
+          </li>
+          <li>
+            <a href={SAMPLE_HASH} id="homeSample">
+              See a sample report
+            </a>
+          </li>
+        </ul>
+        <Coverage />
+      </div>
+    </section>
   );
 }
 
 export default function Home() {
   return (
     <main className="home" id="home">
-      <HomeWorkspace>
+      <HomeWorkspace intro={<CheckHero />} title="Or get one record on its own">
         {(selectTool) => (
           <>
-            <section className="home-hero home-hero-below" aria-labelledby="homeTitle">
-              <div className="home-copy">
-                <p className="eyebrow">Tamil Nadu · land check by survey number</p>
-                <h1 id="homeTitle">
-                  Check a plot <em>before</em> you buy it.
-                </h1>
-                <p className="home-lead">
-                  Find a survey number on the map and get one land report from the government records and maps:
-                  ownership, loans, guideline value, flood risk and more.
-                </p>
-                <ul className="home-checks" aria-label="What the land report covers">
-                  {CHECKS.map((c) => (
-                    <li key={c.label}>
-                      <button
-                        type="button"
-                        className="home-check-btn"
-                        data-check-tool={c.tool}
-                        onClick={() => selectTool(c.tool)}
-                      >
-                        {c.label}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                <Coverage />
-              </div>
-              <PlotsArt />
+            <section className="home-services" aria-labelledby="homeChecksTitle">
+              <h3 id="homeChecksTitle">Most asked for</h3>
+              <ul className="home-checks" aria-label="Records you can get on their own">
+                {CHECKS.map((c) => (
+                  <li key={c.label}>
+                    <button type="button" className="home-check-btn" data-check-tool={c.tool} onClick={() => selectTool(c.tool)}>
+                      {c.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </section>
             <p className="home-foot">A guide to the public records, not legal advice. Confirm with the original documents.</p>
           </>

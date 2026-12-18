@@ -7,9 +7,11 @@ const { TOOLS } = await import("../docs/ToolsDialog.jsx");
 const { KINDS } = await import("../docs/DialogHost.jsx");
 const { goTo } = await import("../map/navigation.js");
 const { useStore } = await import("../store/useStore.js");
+const { DS } = await import("./dataSource.js");
 
 beforeEach(() => {
   history.replaceState(null, "", "/");
+  location.hash = "";
   useStore.setState({ dialog: null, mapApi: null, parcel: null });
   goTo.mockClear();
 });
@@ -87,7 +89,7 @@ describe("openLink", () => {
   });
 
   it("opens the map and goes to the plot once the map is ready", async () => {
-    history.replaceState(null, "", "/?village=630123&survey=45");
+    history.replaceState(null, "", "/?village=630123&survey=45&service=ec");
     const done = openLink();
     await Promise.resolve();
     expect(location.hash).toBe("#map");
@@ -96,6 +98,36 @@ describe("openLink", () => {
     await done;
     expect(goTo).toHaveBeenCalledWith("630123", "45");
     expect(location.search).toBe("");
+  });
+
+  it("opens the buyer report for a plot without a service", async () => {
+    history.replaceState(null, "", "/?village=630123&survey=12/3A");
+    await openLink();
+    expect(location.hash).toBe("#report/630123/12%2F3A");
+    expect(goTo).not.toHaveBeenCalled();
+    expect(location.search).toBe("");
+  });
+
+  it("finds the village by name and district", async () => {
+    const spy = vi.spyOn(DS, "searchVillages").mockResolvedValue([
+      { code: 629418, name: "Kelambakkam", district: "Chengalpattu" },
+      { code: 111, name: "Kelambakkam", district: "Vellore" },
+    ]);
+    history.replaceState(null, "", "/?village=Kelambakkam&district=Chengalpattu&survey=148");
+    await openLink();
+    expect(location.hash).toBe("#report/629418/148");
+    spy.mockRestore();
+  });
+
+  it("opens nothing when a village name is ambiguous or unknown", async () => {
+    const spy = vi.spyOn(DS, "searchVillages").mockResolvedValue([
+      { code: 629418, name: "Kelambakkam", district: "Chengalpattu" },
+      { code: 111, name: "Kelambakkam", district: "Vellore" },
+    ]);
+    history.replaceState(null, "", "/?village=Kelambakkam&survey=148");
+    await openLink();
+    expect(location.hash).toBe("");
+    spy.mockRestore();
   });
 
   it("does nothing without a link", async () => {

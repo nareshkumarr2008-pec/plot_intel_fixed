@@ -84,12 +84,15 @@ export const stepLabel = (chain) =>
  * begin a run over these steps: names (["ec", "tngis", "gv", "waqf", "patta", "areg", "tslr"]) for the selected plot,
  * or {k, id} for a survey of the group, which is shown in the panel before its step opens
  */
-export function startChain(steps) {
-  useStore.getState().setChain({ steps, i: -1 });
+export function startChain(steps, { stay = false } = {}) {
+  useStore.getState().setChain({ steps, i: -1, ...(stay && { stay: true }) });
   advance();
 }
 
-/** open the next step, or the report when there are none left (or no chain is running) */
+/**
+ * open the next step, or at the end the report (a run started with `stay`, from the buyer report screen, just closes:
+ * that screen already shows the new records)
+ */
 export function advance() {
   const s = useStore.getState();
   const chain = s.chain;
@@ -97,7 +100,7 @@ export function advance() {
   if (!chain || !next) {
     s.setChain(null);
     s.closeDialog();
-    openReport({ force: true });
+    if (!chain?.stay) openReport({ force: true });
     return;
   }
   s.setChain({ ...chain, i: chain.i + 1 });

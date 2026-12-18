@@ -10,6 +10,7 @@ import { InlineModalContext } from "../docs/Modal.jsx";
 import { openReport } from "../report/openReport.js";
 import { HOME_TOOLS, TOOL_GUIDE } from "./homeToolsData.js";
 import HomeManualForm from "./HomeManualForm.jsx";
+import ProductSwitch from "./ProductSwitch.jsx";
 import {
   burialCheck,
   quarryCheck,
@@ -330,19 +331,37 @@ function ActiveToolView({ tool, parcel }) {
   }
 }
 
-export default function HomeWorkspace({ children }) {
+// With an intro (the home page's search hero), the header keeps only the brand and the product switch, and the
+// tool title with "Start on the map" moves down to head the single-record tools, under `title`.
+export default function HomeWorkspace({ children, intro = null, title = "" }) {
   const [activeId, setActiveId] = useState("ec");
   const parcel = useStore((s) => s.parcel);
   const topRef = useRef(null);
+  const toolsRef = useRef(null);
   const activeTool = HOME_TOOLS.find((t) => t.id === activeId) || HOME_TOOLS[0];
   const selectTool = (id) => {
     setActiveId(id);
-    topRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    (intro ? toolsRef : topRef).current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
   };
+
+  const ToolTitle = intro ? "h3" : "h2";
+  const topbar = (
+    <div className="home-topbar">
+      <ToolTitle id="homeActiveToolTitle">{activeTool.headerTitle || activeTool.label}</ToolTitle>
+      <div className="home-topbar-actions">
+        <button type="button" className="home-start" id="homeStart" onClick={openMapPage}>
+          Start on the map
+          <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <div className="home-shell" ref={topRef}>
-      <div className="home-header">
+      <div className={`home-header${intro ? " solo" : ""}`}>
         <div className="home-brand-cell">
           <span className="home-mark">
             Plot<span>Choice</span>
@@ -355,20 +374,17 @@ export default function HomeWorkspace({ children }) {
               Back to PlotChoice
             </a>
           )}
+          <ProductSwitch />
         </div>
-        <div className="home-topbar">
-          <h2 id="homeActiveToolTitle">{activeTool.headerTitle || activeTool.label}</h2>
-          <div className="home-topbar-actions">
-            <button type="button" className="home-start" id="homeStart" onClick={openMapPage}>
-              Start on the map
-              <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M5 12h14M13 6l6 6-6 6" />
-              </svg>
-            </button>
-          </div>
-        </div>
+        {!intro && topbar}
       </div>
 
+      {intro}
+      {intro && title && (
+        <h2 className="home-services-title" id="homeServicesTitle" ref={toolsRef}>
+          {title}
+        </h2>
+      )}
       <div className="home-body">
         <aside className="home-side" aria-label="Property verification tools">
           <nav className="home-side-nav">
@@ -392,6 +408,7 @@ export default function HomeWorkspace({ children }) {
         </aside>
 
         <div className="home-main">
+          {intro && topbar}
           <div className="home-stage">
             <ToolGuideBox toolId={activeTool.id} />
 

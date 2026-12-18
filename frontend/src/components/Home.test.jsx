@@ -40,13 +40,15 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("home page", () => {
-  it("puts PlotChoice top-left, defaults to EC, keeps Start on the map top-right, and keeps the hero below", async () => {
+  it("puts PlotChoice top-left, defaults to EC, and puts the tool title with Start on the map under 'Or get one record on its own'", async () => {
     render(<Home />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Check a plot before you buy it.");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Check any plot before you pay.");
     expect(document.querySelector(".home-brand-cell").textContent).toBe("PlotChoice");
     expect(document.getElementById("homeActiveToolTitle").textContent).toBe("Online EC (Encumbrance Certificate)");
     expect(document.querySelector('[data-home-tool="ec"]').className).toContain("active");
-    expect(document.getElementById("homeStart").closest(".home-header")).toBeTruthy();
+    expect(document.getElementById("homeStart").closest(".home-header")).toBeNull();
+    expect(document.getElementById("homeStart").closest(".home-main")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Or get one record on its own" })).toBeTruthy();
     expect(document.getElementById("homeTools")).toBeNull();
     await screen.findByText(/1,23,456 survey plots · 210 villages · 2 districts/);
   });

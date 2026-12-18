@@ -1,7 +1,8 @@
 // Masthead: logo, demo tag, "Go to district", village and survey search, Upload EC / Patta.
 import { useEffect, useRef, useState } from "react";
-import { DS } from "../lib/dataSource.js";
 import { useStore } from "../store/useStore.js";
+import { useVillageSearch, useCloseOutside } from "../lib/useVillageSearch.js";
+import ProductSwitch from "./ProductSwitch.jsx";
 import { goTo } from "../map/navigation.js";
 import SurveyNotice from "./SurveyNotice.jsx";
 import { splitSurvey } from "./surveyNotice.js";
@@ -13,8 +14,6 @@ const goHome = (e) => {
   openHomePage();
 };
 
-const SEARCH_DELAY_MS = 200;
-const MIN_QUERY = 2;
 const VILLAGE_ZOOM = 15.5;
 
 function DistrictSelect() {
@@ -74,54 +73,22 @@ function VillageList({ list, onChoose }) {
 }
 
 function VillageSearch() {
-  const [text, setText] = useState("");
+  const vs = useVillageSearch();
+  const { text, list, close } = vs;
+  const sel = vs.chosen?.code ?? null;
   const [survey, setSurvey] = useState("");
-  const [list, setList] = useState(null); // null = closed
-  const [sel, setSel] = useState(null); // chosen village code
   const [parentHit, setParentHit] = useState(null); // ParcelInfo found by its parent survey
   const shownId = useStore((s) => s.parcel?.id);
-  const timer = useRef(null);
   const surveyRef = useRef(null);
   const formRef = useRef(null);
-  const seq = useRef(0);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useCloseOutside(formRef, !!list, close);
   useEffect(() => {
-    if (!list) return undefined;
-    const onOutside = (e) => {
-      if (!formRef.current?.contains(e.target)) setList(null);
-    };
-    document.addEventListener("pointerdown", onOutside, true);
-    document.addEventListener("mousedown", onOutside, true);
-    return () => {
-      document.removeEventListener("pointerdown", onOutside, true);
-      document.removeEventListener("mousedown", onOutside, true);
-    };
-  }, [list]);
-  useEffect(() => {
-    if (shownId) setList(null);
-  }, [shownId]);
+    if (shownId) close();
+  }, [shownId, close]);
 
-  const onInput = (e) => {
-    const v = e.target.value;
-    setText(v);
-    setSel(null);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(async () => {
-      const q = v.trim();
-      const id = ++seq.current;
-      if (q.length < MIN_QUERY) return setList(null);
-      try {
-        const res = await DS.searchVillages(q);
-        if (id === seq.current) setList(res);
-      } catch {
-        if (id === seq.current) setList(null);
-      }
-    }, SEARCH_DELAY_MS);
-  };
+  const onInput = (e) => vs.search(e.target.value);
   const choose = (v) => {
-    setSel(v.code);
-    setText(v.name);
-    setList(null);
+    vs.choose(v);
     useStore.getState().mapApi?.flyTo({ center: [+v.lng, +v.lat], zoom: VILLAGE_ZOOM });
     surveyRef.current?.focus();
   };
@@ -143,7 +110,7 @@ function VillageSearch() {
       id="searchForm"
       autoComplete="off"
       onSubmit={submit}
-      onKeyDown={(e) => e.key === "Escape" && setList(null)}
+      onKeyDown={(e) => e.key === "Escape" && close()}
     >
       <input
         id="qVillage"
@@ -207,6 +174,7 @@ export default function Header() {
         </a>
       </h1>
       <DemoTag />
+      <ProductSwitch />
       <DistrictSelect />
       <VillageSearch />
       <button

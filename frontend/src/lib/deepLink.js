@@ -1,12 +1,14 @@
-// Links into Plot Intel from outside (the PlotChoice website's service pages):
-//   ?village=<LGD code>&survey=<number>               opens the map at that survey
+// Links into Plot Intel from outside (the PlotChoice website's service pages and its "Check a plot" form):
+//   ?village=<LGD code>&survey=<number>               opens the buyer report of that survey
+//   ?village=<name>&district=<name>&survey=<number>   the same, with the village named (resolved to its LGD code)
 //   ?village=…&survey=…&service=ec                     …and then opens that service for it
 //   ?service=ec                                        opens the map; the service opens on the first plot chosen
 //   ?service=upload, ?tool=stamp                       open straight away, no plot needed
 // services: ec patta fmb areg tslr guideline waqf ecourts tngis rera cmda railway bus upload
 // tools:    stamp gains flat building area length price sro owner glossary
 // Read once on load, then removed from the address bar so a reload or Back does not open it again.
-import { openMapPage } from "./route.js";
+import { openMapPage, openReportPage } from "./route.js";
+import { DS } from "./dataSource.js";
 import { useStore } from "../store/useStore.js";
 import { goTo } from "../map/navigation.js";
 
@@ -40,7 +42,8 @@ export function parseLink(search) {
   const q = new URLSearchParams(search);
   const village = q.get("village")?.trim();
   const survey = q.get("survey")?.trim();
-  const plot = village && survey ? { village, survey } : null;
+  const district = q.get("district")?.trim();
+  const plot = village && survey ? { village, survey, ...(district && { district }) } : null;
   const service = q.get("service")?.trim().toLowerCase();
   const tool = q.get("tool")?.trim().toLowerCase();
   if (service && Object.hasOwn(SERVICES, service)) {
@@ -54,7 +57,7 @@ export function parseLink(search) {
 }
 
 /** resolves once the map has mounted and published its camera (mapApi) */
-function mapReady() {
+export function mapReady() {
   const now = useStore.getState().mapApi;
   if (now) return Promise.resolve(now);
   return new Promise((resolve) => {
@@ -66,7 +69,25 @@ function mapReady() {
   });
 }
 
-const LINK_KEYS = ["service", "tool", "village", "survey"];
+const LINK_KEYS = ["service", "tool", "village", "survey", "district"];
+
+const same = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+
+/**
+ * the LGD code of a village given by code or by name (and district, when several villages share the name);
+ * null when the name matches no village or more than one
+ */
+export async function villageCode(village, district = "") {
+  if (/^\d+$/.test(village)) return village;
+  let found = [];
+  try {
+    found = await DS.searchVillages(village);
+  } catch {
+    return null;
+  }
+  const named = found.filter((v) => same(v.name, village) && (!district || same(v.district, district)));
+  return named.length === 1 ? String(named[0].code) : null;
+}
 
 function clearLink() {
   const url = new URL(location.href);
@@ -92,9 +113,16 @@ export async function openLink() {
   clearLink();
   if (!link) return;
   if (link.standalone) return useStore.getState().openDialog(...link.dialog);
+  if (link.plot && !link.dialog) {
+    const code = await villageCode(link.plot.village, link.plot.district);
+    if (code) openReportPage(code, link.plot.survey);
+    return;
+  }
   openMapPage();
   await mapReady();
   if (!link.plot) return openOnFirstPlot(link);
-  const p = await goTo(link.plot.village, link.plot.survey);
+  const code = await villageCode(link.plot.village, link.plot.district);
+  if (!code) return useStore.getState().setHint(`Village ${link.plot.village} was not found. Search for it above.`);
+  const p = await goTo(code, link.plot.survey);
   if (p && link.dialog) useStore.getState().openDialog(...link.dialog);
 }
