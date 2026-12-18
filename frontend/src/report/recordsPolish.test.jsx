@@ -33,8 +33,8 @@ describe("extent", () => {
         ["146/2", "0.04.00", "1.50"],
       ],
     };
-    expect(pattaExtent(patta, { survey_no: "148", subdiv: "1" })).toEqual({ m2: 1200, text: "0 - 12.00", rows: 1 });
-    expect(pattaExtent(patta, { survey_no: "146", subdiv: "2" })).toEqual({ m2: 400, text: "0.04.00", rows: 1 });
+    expect(pattaExtent(patta, { survey_no: "148", subdiv: "1" })).toEqual({ m2: 1200, text: "0 - 12.00", rows: 1, kist: null });
+    expect(pattaExtent(patta, { survey_no: "146", subdiv: "2" })).toEqual({ m2: 400, text: "0.04.00", rows: 1, kist: 1.5 });
     expect(pattaExtent(patta, { survey_no: "148", subdiv: "" }).m2).toBe(2000);         // the whole survey
     expect(pattaExtent(patta, { survey_no: "99", subdiv: "" })).toBeNull();
     expect(pattaExtent({ rows: [] }, { survey_no: "148" })).toBeNull();

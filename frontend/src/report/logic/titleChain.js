@@ -5,7 +5,7 @@ const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7,
 
 /** Time (ms) of an EC entry. EC dates come as dd/mm/yyyy, dd-mm-yyyy, dd.mm.yyyy, dd-Mon-yyyy or ISO; the
  * document number's year ("123/2005") is the fallback. null when neither can be read. */
-function entryTime(e) {
+export function entryTime(e) {
   const d = String(e.date || "").trim();
   let m = d.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
   if (m) return Date.UTC(+m[3], +m[2] - 1, +m[1]);

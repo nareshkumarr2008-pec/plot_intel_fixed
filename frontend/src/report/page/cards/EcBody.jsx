@@ -2,6 +2,7 @@ import { aiLabel } from "../../../lib/names.js";
 import { NotChecked } from "../../bodies/ui/NotChecked.jsx";
 import { Tag } from "../../bodies/ui/Tag.jsx";
 import { dmy, years, ecSurveyMismatch } from "../../logic.js";
+import { EcYears } from "./EcYears.jsx";
 
 /** the documents that close a loan, each with its date from the EC entries: [{ doc, date }] */
 export function releases(l, L) {
@@ -106,6 +107,7 @@ export function EcBody({ p, ec, L }) {
           </table>
         </>
       ) : null}
+      <EcYears ec={ec} entries={docs} />
       {docs.length ? (
         <>
           <h4>Transaction details</h4>

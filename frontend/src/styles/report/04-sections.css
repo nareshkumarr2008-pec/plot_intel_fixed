@@ -121,6 +121,75 @@
   margin-top: 12px;
   line-height: 1.55;
 }
+/* Documents registered per year on the EC card: one thin bar a year, the count on hover */
+#landReport .yrs {
+  margin: 18px 0 8px;
+}
+/* 16px a year (set as --n years), so the first and last year sit under the first and last bar */
+#landReport .yrs-box {
+  width: min(100%, max(160px, calc(28px + var(--n) * 16px)));
+}
+#landReport .yrs-plot {
+  position: relative;
+  border-bottom: 1px solid var(--line);
+  padding-left: 28px;
+}
+#landReport .yrs-max {
+  position: absolute;
+  left: 0;
+  top: -0.7em;
+  font-size: var(--fs-label);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+#landReport .yrs-bars {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 96px;
+  border-top: 1px dashed var(--line);
+}
+#landReport .yr {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 2px;
+  display: flex;
+  align-items: flex-end;
+}
+#landReport .yr::before {
+  content: "";
+  width: 100%;
+  height: calc(var(--h) * 100%);
+  background: var(--blue);
+  border-radius: 4px 4px 0 0;
+}
+#landReport .yr:hover::before {
+  background: color-mix(in srgb, var(--blue) 80%, var(--ink));
+}
+#landReport .yr:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: var(--fs-label);
+  pointer-events: none;
+  z-index: 2;
+}
+#landReport .yrs-axis {
+  display: flex;
+  justify-content: space-between;
+  padding-left: 28px;
+  margin-top: 4px;
+  font-size: var(--fs-label);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
 #landReport .two {
   display: grid;
   grid-template-columns: 1fr 1fr;

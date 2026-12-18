@@ -36,6 +36,7 @@ export function AregBody({ f }) {
             "Land types found",
             (A.labels || []).length ? A.labels.join(", ") : "None of the watched types",
           ],
+          ["Old survey number", A.old_survey ? `${A.old_survey} (the number before the resurvey, used in older deeds)` : ""],
         ]}
       />
       <Src>

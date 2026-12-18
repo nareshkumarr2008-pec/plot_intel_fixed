@@ -44,7 +44,8 @@ def start_search(state: dict, payload: dict) -> dict:
           f"survey {payload['survey_no']!r} sub-div {payload.get('sub_division')!r}")
 
     captured: dict = {}
-    state.update(captured=captured, patta_no="", match_key=payload["survey_no"], dialogs=[])
+    state.update(captured=captured, patta_no="", match_key=payload["survey_no"], dialogs=[],
+                 areg_survey=(payload["survey_no"], payload.get("sub_division", "")))
     try:
         page = eservices_shared.open_eservices_form(state, A_REGISTER_LINK_TEXT, "a-register",
                                                     lambda r: view_patta_service._capture_result_asset(captured, r))
@@ -71,8 +72,7 @@ def submit_otp(state: dict, sid: str, otp_text: str) -> dict:
         state, sid, otp_text, record_label="A-Register", pdf_title="A-Register Extract"
     )
     if result.get("status") == "success":
-        result["land"] = classify(result.get("raw_text", ""))
-        print(f"[a-register] land reading: {result['land']['verdict']} flags={result['land']['flags']}")
+        _read_land(state, result)
     return result
 
 
@@ -81,9 +81,18 @@ def submit_captcha(state: dict, sid: str, captcha_text: str) -> dict:
         state, sid, captcha_text, record_label="A-Register", pdf_title="A-Register Extract"
     )
     if result.get("status") == "success":
-        result["land"] = classify(result.get("raw_text", ""))
-        print(f"[a-register] land reading: {result['land']['verdict']} flags={result['land']['flags']}")
+        _read_land(state, result)
     return result
+
+
+def _read_land(state: dict, result: dict) -> None:
+    """The land reading of a found extract, with the old survey number when the extract labels one."""
+    result["land"] = classify(result.get("raw_text", ""))
+    survey, sub = state.get("areg_survey") or ("", "")
+    old = old_survey(result.get("fields") or {}, result.get("rows") or [], result.get("raw_text", ""), survey, sub)
+    if old:
+        result["land"]["old_survey"] = old
+    print(f"[a-register] land reading: {result['land']['verdict']} flags={result['land']['flags']} old survey={old!r}")
 
 
 def download_path(sid: str) -> str:
@@ -141,3 +150,41 @@ def classify(text: str) -> dict:
         verdict = "unknown"
     return {"verdict": verdict, "private": private, "flags": flags,
             "labels": [LABELS[f] for f in flags], "words": {k: v for k, v in hits.items() if v}}
+
+
+# The A-Register gives the survey number from before the resurvey ("பழைய புல எண்", old S.No.), which old deeds
+# use. It is read only from a cell or field labelled that way; an unlabelled number is never taken for it.
+OLD_LABEL = re.compile(r"பழைய\s*(புல|சர்வே)\s*(எண்|என்)|\bold\s*(s\.?\s*no|survey\s*(no|number))|\bo\.?\s*s\.?\s*no\b", re.I)
+SURVEY_VALUE = re.compile(r"^\d{1,4}(?:\s*[/-]\s*[0-9A-Za-z]{1,6}){0,3}$")
+
+
+def _survey_value(v) -> str:
+    t = re.sub(r"\s+", " ", str(v or "")).strip(" :-")
+    return re.sub(r"\s*([/-])\s*", r"\1", t) if SURVEY_VALUE.match(t) else ""
+
+
+def _row_is(row: list, survey: str, sub: str) -> bool:
+    cells = [str(c or "").strip() for c in row]
+    if not survey or survey not in cells and not any(c.startswith(survey + "/") for c in cells):
+        return False
+    return not sub or sub in cells or any(c == f"{survey}/{sub}" for c in cells)
+
+
+def old_survey(fields: dict, rows: list, raw_text: str, survey: str = "", sub: str = "") -> str:
+    """The old survey number on an A-Register extract, or "" when it is not labelled."""
+    for k, v in (fields or {}).items():
+        if OLD_LABEL.search(str(k)) and _survey_value(v):
+            return _survey_value(v)
+    table = [r for r in (rows or []) if isinstance(r, list)]
+    for i, head in enumerate(table):
+        cols = [j for j, c in enumerate(head) if OLD_LABEL.search(str(c or ""))]
+        if not cols:
+            continue
+        body = [r for r in table[i + 1:] if len(r) == len(head)]
+        mine = [r for r in body if _row_is(r, survey, sub)] or (body if len(body) == 1 else [])
+        for r in mine:
+            v = _survey_value(r[cols[0]])
+            if v:
+                return v
+    m = re.search("(?:" + OLD_LABEL.pattern + ")" + r"[^\S\n]*[:.\-]?[^\S\n]*(\d{1,4}(?:[^\S\n]*/[^\S\n]*[0-9A-Za-z]{1,6}){0,3})(?![0-9A-Za-z.])", raw_text or "", re.I)
+    return _survey_value(m.group(m.lastindex)) if m else ""
