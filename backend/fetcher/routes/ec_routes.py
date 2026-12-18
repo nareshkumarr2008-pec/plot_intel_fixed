@@ -24,6 +24,12 @@ async def find_village(name: str, district_hint: str = ""):
     return await run_blocking(ec_service.find_village, name, district_hint)
 
 
+@router.get("/other-offices")
+async def other_offices(zone_code: str, district_code: str, sro_code: str, village_code: str = "", village: str = ""):
+    """Other offices that list the same village (an office split or a village moved): the rest of its EC is there."""
+    return await run_blocking(ec_service.other_offices, zone_code, district_code, sro_code, village_code, village)
+
+
 @router.get("/document-sros")
 async def document_sros():
     return ec_service.get_document_sros()
@@ -82,6 +88,22 @@ async def submit_captcha(payload: SubmitCaptchaRequest):
 async def loans(sid: str):
     """Loans (mortgages) in the fetched EC PDF and whether each was released."""
     return await run_blocking(ec_loans.analyse, ec_service.download_path(sid))
+
+
+class JoinedPart(BaseModel):
+    session_id: str = Field(pattern=r"^[0-9a-f-]{36}$")
+    office: str = Field(min_length=1, max_length=120)
+
+
+class JoinedLoansRequest(BaseModel):
+    parts: list[JoinedPart] = Field(min_length=1, max_length=4)
+
+
+@router.post("/loans-joined")
+async def loans_joined(payload: JoinedLoansRequest):
+    """One loan check over the ECs of the same survey from several offices (before and after an office change)."""
+    parts = [(ec_service.download_path(p.session_id), p.office) for p in payload.parts]
+    return await run_blocking(ec_loans.analyse_joined, parts)
 
 
 @router.get("/download/{sid}")

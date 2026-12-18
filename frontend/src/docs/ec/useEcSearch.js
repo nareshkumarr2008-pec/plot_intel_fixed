@@ -7,8 +7,9 @@ import { rememberSub, subFor } from "../shared.jsx";
 import { defaultPeriod, ecFact, ecFileName, jointEcFacts, loanView, loansUrl, nilLoans, startBody } from "../ecLogic.js";
 import { useCaptcha } from "./useCaptcha.js";
 
-/** `others`: the other surveys of the block searched in the same EC (a joint EC, one captcha); [] for one survey */
-export function useEcSearch({ p, st, mounted, later, target, putFacts, finishForReport, chosen, others = [] }) {
+/** `others`: the other surveys of the block searched in the same EC (a joint EC, one captcha); [] for one survey.
+ * `onStart` runs when a new search starts; `last` is the latest finished search: { sid, ec, pdf, nil }. */
+export function useEcSearch({ p, st, mounted, later, target, putFacts, finishForReport, chosen, others = [], onStart }) {
   const period = useRef(defaultPeriod()).current;
   const [from, setFromRaw] = useState(period.from);
   const [to, setToRaw] = useState(period.to);
@@ -25,6 +26,12 @@ export function useEcSearch({ p, st, mounted, later, target, putFacts, finishFor
   const otherRows = () => others.map((q) => ({ p: q, survey: String(q.survey_no ?? ""), subdiv: subFor(q) }));
   const sharers = useRef([]); // the other surveys whose facts get this EC: [{p, ec}]
   const putShared = (patch) => sharers.current.forEach(({ p: q }) => useStore.getState().setFact(q, patch));
+  const putAll = (patch) => {
+    putFacts(patch);
+    putShared(patch);
+  };
+  const last = useRef(null);
+  const query = () => ({ from, to, survey: sv, subdiv: sd, includeParents, others: otherRows() });
   const sdRef = useRef(null);
   const { cap, setCap, capRef, showCaptcha } = useCaptcha();
 
@@ -70,6 +77,8 @@ export function useEcSearch({ p, st, mounted, later, target, putFacts, finishFor
     if (!z || !d || !sr || !v) return st.err("Choose zone, district, SRO and village.");
     if (!sv.trim()) return st.err("Enter the survey number.");
     setResult(null);
+    last.current = null;
+    onStart?.();
     setGoDisabled(true);
     st.busy("Opening tnreginet.gov.in and filling in the EC form. This can take a minute.");
     try {
@@ -159,6 +168,7 @@ export function useEcSearch({ p, st, mounted, later, target, putFacts, finishFor
       const ec = { ...ecFact({ r, z: pz, d: pd, s: ps, v: pv, from: f, to: tt, survey: sv, subdiv: sd }), parent_surveys: parents.current };
       const J = jointEcFacts({ main: { ec }, others: target ? [] : otherRows(), searched: searched.current, sid: sid.current });
       sharers.current = J.others;
+      last.current = { sid: sid.current, ec: J.main, pdf: !!(r.pdf && r.download_url), nil: !!r.nil };
       const patch = { ec: J.main };
       if (r.nil) patch.loans = nilLoans();
       putFacts(patch);
@@ -204,7 +214,7 @@ export function useEcSearch({ p, st, mounted, later, target, putFacts, finishFor
 
   return {
     ...{ from, setFrom, to, setTo, sv, setSv, sd, setSd, sdRef, includeParents, setIncludeParents, withoutParents },
-    ...{ goDisabled, goLabel, result, resetSearch },
+    ...{ goDisabled, goLabel, result, resetSearch, last, putAll, query },
     ...{ cap, setCap, capRef, startSearch, submitCaptcha },
   };
 }

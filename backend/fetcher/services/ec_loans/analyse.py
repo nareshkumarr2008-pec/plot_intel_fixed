@@ -1,12 +1,13 @@
 """analyse: read an EC PDF and report its loans."""
 import os
+from datetime import datetime
 
 from core.errors import FetchError
 
 from .ai_config import PROVIDER_NAMES
 from .ai_order import first_reply
 from .ec_marks import section_47a
-from .find_loans import find_loans
+from .find_loans import _when, find_loans
 from .method_label import method_label
 from .pdf_text import pdf_text
 from .read_with_claude import read_with_claude
@@ -35,8 +36,8 @@ def _read_with_ai(text: str) -> tuple[list[dict] | None, str, str]:
     return None, "rules", note
 
 
-def analyse(pdf_path: str) -> dict:
-    """Loans in an EC PDF and whether each was released; read by AI when EC_USE_AI is on, else by rules."""
+def _read(pdf_path: str) -> tuple[list[dict], str, str, str]:
+    """(entries, method, note, text) of an EC PDF; read by AI when EC_USE_AI is on, else by rules."""
     if not os.path.exists(pdf_path):
         raise FetchError("The EC PDF is no longer available (fetched files are deleted after a while). "
                          "Fetch the EC again.", 404)
@@ -47,8 +48,39 @@ def analyse(pdf_path: str) -> dict:
     entries, method, note = _read_with_ai(text) if use_ai() else (None, "rules", "")
     if entries is None:
         entries = read_with_rules(text)
+    return entries, method, note, text
+
+
+def analyse(pdf_path: str) -> dict:
+    """Loans in an EC PDF and whether each was released."""
+    entries, method, note, text = _read(pdf_path)
     out = find_loans(entries)
     out.update(method=method, note=note, text_chars=len(text),
                stamp_47a=section_47a(text, [e["doc_no"] for e in entries]))
     print(f"[ec-loans] {method}: {len(entries)} documents, {out['open_loans']} open loan(s)", flush=True)
+    return out
+
+
+def analyse_joined(parts: list[tuple[str, str]]) -> dict:
+    """One loan check over the ECs of the same land from several offices: [(pdf path, office name)].
+
+    Each entry and Section 47-A remark is marked with its office. Loans are matched across all of them, so a
+    mortgage registered at the old office and released at the new one counts as released. Document numbers run per
+    office, so two offices could reuse one; a release is matched by the number it names, as in one EC. The entries
+    come out oldest first (each EC is in date order; the report takes the last transfer as the latest)."""
+    entries, methods, notes, stamps, chars = [], [], [], [], 0
+    for path, office in parts:
+        got, method, note, text = _read(path)
+        for e in got:
+            e["office"] = office
+        entries += got
+        stamps += [{**s, "office": office} for s in section_47a(text, [e["doc_no"] for e in got])]
+        methods.append(method)
+        notes += [note] if note and note not in notes else []
+        chars += len(text)
+    entries.sort(key=lambda e: _when(e) or datetime.max)
+    out = find_loans(entries)
+    out.update(method=" + ".join(dict.fromkeys(methods)), note=" ".join(notes), text_chars=chars, stamp_47a=stamps,
+               offices=[office for _, office in parts])
+    print(f"[ec-loans] joined {len(parts)} ECs: {len(entries)} documents, {out['open_loans']} open loan(s)", flush=True)
     return out

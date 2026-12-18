@@ -59,7 +59,8 @@ def test_whitelist_is_unchanged():
     assert bridge.ALLOWED["ecourts"] == {("POST", "start"), ("POST", "captcha"), ("POST", "search"), ("POST", "close")}
     assert bridge.ALLOWED["report"] == {("POST", "summary")}
     assert bridge.ALLOWED["ec"] == {("GET", "hierarchy"), ("GET", "villages"), ("GET", "document-sros"),
-                                    ("GET", "find-village"), ("POST", "start-search"), ("POST", "submit-captcha")}
+                                    ("GET", "find-village"), ("GET", "other-offices"), ("POST", "start-search"),
+                                    ("POST", "submit-captcha"), ("POST", "loans-joined")}
     otp_flow = {("GET", "hierarchy"), ("GET", "villages"), ("POST", "start-search"),
                 ("POST", "send-otp"), ("POST", "submit-otp")}
     assert bridge.ALLOWED["fmb"] == otp_flow
