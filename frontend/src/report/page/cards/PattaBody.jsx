@@ -2,7 +2,7 @@ import { Kv } from "../../bodies/ui/Kv.jsx";
 import { NotChecked } from "../../bodies/ui/NotChecked.jsx";
 import { pattaSurveyMismatch } from "../../logic.js";
 import { dateTime } from "../../logic/dates.js";
-import { extentUnits, landTypeWords, mapVsPatta, pattaExtent } from "../../logic/pattaExtent.js";
+import { extentUnits, landTypeWords, mapVsPatta, pattaExtent, rupees, tenureWords } from "../../logic/pattaExtent.js";
 
 export function PattaBody({ p, f }) {
   if (!f.patta) return <NotChecked what="the patta was not read from eservices.tn.gov.in or uploaded" />;
@@ -10,6 +10,7 @@ export function PattaBody({ p, f }) {
   const pm = pattaSurveyMismatch(f.patta, p);
   const ext = pattaExtent(f.patta, p),
     words = landTypeWords(f.patta.fields?.["Land type"]),
+    tenure = tenureWords(f.areg?.land),
     vsMap = ext ? mapVsPatta(p, ext.m2) : "";
   const prow = (f.patta.rows || []).filter((r) => Array.isArray(r) && r.length > 2).length
     ? f.patta.rows.filter((r) => r.length > 2)
@@ -35,11 +36,16 @@ export function PattaBody({ p, f }) {
         · checked {dateTime(f.patta.when)}
       </div>
       {fl.length ? <Kv rows={fl.map(([k, v]) => [k, String(v ?? "")])} /> : null}
-      {ext || words ? (
+      {ext || words || tenure ? (
         <Kv
           rows={[
             ["Extent of this survey", ext ? <>{ext.text} (hectare - are) = {extentUnits(ext.m2)}</> : ""],
             ["Land type, in plain words", words],
+            [
+              "Land revenue (kist)",
+              ext?.kist != null ? `${rupees(ext.kist)} a year, as assessed on the patta. Ask the seller for the latest kist receipt.` : "",
+            ],
+            ["Tenure", tenure ? `${tenure}, from the A-Register` : ""],
           ]}
         />
       ) : null}

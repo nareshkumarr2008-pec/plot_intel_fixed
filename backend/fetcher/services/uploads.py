@@ -152,6 +152,7 @@ def analyse_ec(sid: str, raw: bytes, mime: str, filename: str) -> dict:
 
 
 EXTENT_RE = re.compile(r"\b(\d{1,3})\s*[-.]\s*(\d{1,2}(?:\.\d{1,2})?)\b")      # hectare - ares (e.g. 0 - 38.50)
+KIST_RE = re.compile(r"\s+(\d{1,5}\.\d{2})(?![\d.])")                         # the land revenue after the extent: 1.50
 SURVEY_ROW_RE = re.compile(r"^\s*(\d{1,4}[A-Z]?)\s*[/ ]\s*(\d{1,3}[A-Z]?\d?|-)\s+(.*)$", re.M)
 LAND_WORDS = {"nanjai": "Nanjai (wet)", "நஞ்சை": "Nanjai (wet)", "punjai": "Punjai (dry)", "புஞ்சை": "Punjai (dry)",
               "manavari": "Manavari", "மானாவாரி": "Manavari", "natham": "Natham", "நத்தம்": "Natham"}
@@ -176,9 +177,11 @@ def read_patta_text(text: str) -> dict:
         if not ext:
             continue
         land = next((v for k, v in LAND_WORDS.items() if k in rest.lower()), "")
-        rows.append([m.group(1), m.group(2), f"{ext.group(1)} - {ext.group(2)}", land])
+        kist = KIST_RE.match(rest[ext.end():])
+        rows.append([m.group(1), m.group(2), f"{ext.group(1)} - {ext.group(2)}", land] + ([kist.group(1)] if kist else []))
     if rows:
-        rows.insert(0, ["Survey no", "Sub-division", "Extent (Hect - Are)", "Land type"])
+        head = ["Survey no", "Sub-division", "Extent (Hect - Are)", "Land type"]
+        rows.insert(0, head + (["Kist (Rs)"] if any(len(r) > 4 for r in rows) else []))
     types = sorted({r[3] for r in rows[1:] if r[3]}) or sorted({v for k, v in LAND_WORDS.items() if k in flat.lower()})
     if types and "Land type" not in fields:
         fields["Land type"] = ", ".join(types)
