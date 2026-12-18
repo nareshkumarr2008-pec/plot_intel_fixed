@@ -100,7 +100,7 @@ def test_docs_status_reports_reachable_fetcher(stack):
     got, want = json.loads(body), baseline("docs_status.json")
     assert code == 200
     assert got["reachable"] is True and want["reachable"] is True
-    assert got["fetcher_url"] == stack["fetcher"]
+    assert "fetcher_url" not in got
     assert set(got) == set(want)
 
 

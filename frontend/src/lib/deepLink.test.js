@@ -7,9 +7,11 @@ const { TOOLS } = await import("../docs/ToolsDialog.jsx");
 const { KINDS } = await import("../docs/DialogHost.jsx");
 const { goTo } = await import("../map/navigation.js");
 const { useStore } = await import("../store/useStore.js");
+const { DS } = await import("./dataSource.js");
 
 beforeEach(() => {
   history.replaceState(null, "", "/");
+  location.hash = "";
   useStore.setState({ dialog: null, mapApi: null, parcel: null });
   goTo.mockClear();
 });
@@ -31,6 +33,7 @@ describe("parseLink", () => {
     expect(parseLink("?village=630123&survey=12/3A&service=ec")).toEqual({
       plot: { village: "630123", survey: "12/3A" },
       dialog: ["ec", {}],
+      name: "EC",
     });
   });
 
@@ -87,7 +90,7 @@ describe("openLink", () => {
   });
 
   it("opens the map and goes to the plot once the map is ready", async () => {
-    history.replaceState(null, "", "/?village=630123&survey=45");
+    history.replaceState(null, "", "/?village=630123&survey=45&service=ec");
     const done = openLink();
     await Promise.resolve();
     expect(location.hash).toBe("#map");
@@ -96,6 +99,60 @@ describe("openLink", () => {
     await done;
     expect(goTo).toHaveBeenCalledWith("630123", "45");
     expect(location.search).toBe("");
+  });
+
+  it("opens the buyer report for a plot without a service", async () => {
+    history.replaceState(null, "", "/?village=630123&survey=12/3A");
+    await openLink();
+    expect(location.hash).toBe("#report/630123/12%2F3A");
+    expect(goTo).not.toHaveBeenCalled();
+    expect(location.search).toBe("");
+  });
+
+  it("finds the village by name and district", async () => {
+    const spy = vi.spyOn(DS, "searchVillages").mockResolvedValue([
+      { code: 629418, name: "Kelambakkam", district: "Chengalpattu" },
+      { code: 111, name: "Kelambakkam", district: "Vellore" },
+    ]);
+    history.replaceState(null, "", "/?village=Kelambakkam&district=Chengalpattu&survey=148");
+    await openLink();
+    expect(location.hash).toBe("#report/629418/148");
+    spy.mockRestore();
+  });
+
+  it("fills in the home search with the villages to pick from when the name fits several", async () => {
+    const both = [
+      { code: 629418, name: "Kelambakkam", district: "Chengalpattu" },
+      { code: 111, name: "Kelambakkam", district: "Vellore" },
+    ];
+    const spy = vi.spyOn(DS, "searchVillages").mockResolvedValue([...both, { code: 5, name: "Kelambakkam East", district: "Vellore" }]);
+    history.replaceState(null, "", "/?village=Kelambakkam&survey=148");
+    await openLink();
+    expect(location.hash).toBe("");
+    expect(useStore.getState().homeSearch).toEqual({ text: "Kelambakkam", district: "", survey: "148", matches: both });
+    useStore.setState({ homeSearch: null });
+    spy.mockRestore();
+  });
+
+  it("does the same for a service link, and keeps the service to open after the pick", async () => {
+    const both = [
+      { code: 629418, name: "Kelambakkam", district: "Chengalpattu" },
+      { code: 111, name: "Kelambakkam", district: "Vellore" },
+    ];
+    const spy = vi.spyOn(DS, "searchVillages").mockResolvedValue(both);
+    history.replaceState(null, "", "/?village=Kelambakkam&survey=148&service=ec");
+    await openLink();
+    expect(location.hash).toBe("");
+    expect(useStore.getState().homeSearch).toEqual({
+      text: "Kelambakkam",
+      district: "",
+      survey: "148",
+      matches: both,
+      service: { dialog: ["ec", {}], name: "EC" },
+    });
+    expect(useStore.getState().dialog).toBeNull();
+    useStore.setState({ homeSearch: null });
+    spy.mockRestore();
   });
 
   it("does nothing without a link", async () => {

@@ -42,7 +42,7 @@ export async function checkEservices(rev, requested, fetchImpl = fetch) {
 const LINES = {
   loading: "Checking eservices for the current sub-divisions.",
   rate_limited: "eservices is limiting requests from this connection. Try again in 30 to 60 minutes.",
-  fetcher_down: "The live eservices check is unavailable because the document service is not running.",
+  fetcher_down: "The live eservices check isn't available right now. Try again in a minute.",
   failed: "Live eservices check failed. Try again later.",
   no_codes: "",
 };
