@@ -3,7 +3,7 @@
 
 const cleanSro = (s) => String(s ?? "").replace(/_/g, " ").trim();
 
-/** the matches as table rows: the best match (in the hinted district if any, else the closest name) marked */
+/** the matches as table rows: the best match (exact/highest-tier in the hinted district if any, else closest name) marked */
 export function sroRows(res) {
   const matches = res?.matches || [];
   const seen = new Set();
@@ -12,9 +12,24 @@ export function sroRows(res) {
     const key = `${m.zone_code}|${m.district_code}|${m.sro_code}|${m.village_code}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    rows.push({ key, village: m.village, sro: cleanSro(m.sro), district: m.district, zone: m.zone, score: m.score, inDistrict: !!m.in_hint_district });
+    const districtRelevance = m.district_relevance ?? (m.in_hint_district ? 1 : 0);
+    rows.push({
+      key,
+      village: m.village,
+      sro: cleanSro(m.sro),
+      district: m.district,
+      zone: m.zone,
+      score: m.score,
+      inDistrict: !!m.in_hint_district,
+      districtRelevance,
+    });
   }
-  rows.sort((a, b) => Number(b.inDistrict) - Number(a.inDistrict) || b.score - a.score);
+  rows.sort(
+    (a, b) =>
+      Number((b.score ?? 0) >= 0.99) - Number((a.score ?? 0) >= 0.99) ||
+      b.districtRelevance - a.districtRelevance ||
+      b.score - a.score,
+  );
   if (rows.length) rows[0].best = true;
   return rows;
 }
