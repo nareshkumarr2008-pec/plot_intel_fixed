@@ -46,7 +46,8 @@ export function deedSchedule(p, f) {
   const office = f.ec?.sro ? ` within the ${f.ec.sro} Sub-Registrar Office${f.ec.reg_district ? ` (${f.ec.reg_district} registration district)` : ""}` : "";
   const extent = ext ? `${ext.text} (hectare - are), that is ${fmt(ext.m2)} m² or about ${fmt(ext.m2 * SQFT_PER_SQM)} sq ft` : "";
   const schedule =
-    `All that piece of land in ${place}${office}, comprised in S.No. ${recordsLabel(p, f)}${pn ? `, patta number ${pn}` : ""}` +
+    `All that piece of land in ${place}${office}, comprised in S.No. ${recordsLabel(p, f)}` +
+    `${f.areg?.land?.old_survey ? ` (old S.No. ${f.areg.land.old_survey})` : ""}${pn ? `, patta number ${pn}` : ""}` +
     `, measuring ${extent || "[extent as per the patta]"}.`;
   const B = p.boundaries;
   const boundaries = B

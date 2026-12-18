@@ -166,6 +166,7 @@
   #landReport tr,
   #landReport li,
   #landReport .stats,
+  #landReport .yrs,
   #landReport .sh,
   #landReport .sk {
     break-inside: avoid;
