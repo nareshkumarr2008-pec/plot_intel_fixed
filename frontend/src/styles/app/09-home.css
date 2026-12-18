@@ -449,37 +449,6 @@
   line-height: 1.55;
   color: var(--muted);
 }
-.home-checks {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 24px 0 0;
-  padding: 0;
-}
-.home-checks li {
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-.home-check-btn {
-  padding: 6px 14px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  font: 500 13px var(--sans);
-  color: var(--ink);
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    border-color 0.15s,
-    color 0.15s;
-  border-radius: var(--radius);
-}
-.home-check-btn:hover {
-  background: var(--tint);
-  border-color: var(--blue);
-  color: var(--blue-text);
-}
 .home-actions {
   display: flex;
   flex-wrap: wrap;
@@ -574,9 +543,6 @@
 .home-hero-below .home-lead {
   font-size: 15px;
   margin-top: 14px;
-}
-.home-hero-below .home-checks {
-  margin-top: 18px;
 }
 .home-hero-below .home-cover {
   margin-top: 20px;

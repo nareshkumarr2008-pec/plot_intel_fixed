@@ -10,6 +10,7 @@ import { InlineModalContext } from "../docs/Modal.jsx";
 import { openReport } from "../report/openReport.js";
 import { HOME_TOOLS, TOOL_GUIDE } from "./homeToolsData.js";
 import HomeManualForm from "./HomeManualForm.jsx";
+import ProductSwitch from "./ProductSwitch.jsx";
 import {
   burialCheck,
   quarryCheck,
@@ -330,19 +331,73 @@ function ActiveToolView({ tool, parcel }) {
   }
 }
 
-export default function HomeWorkspace({ children }) {
-  const [activeId, setActiveId] = useState("ec");
+// the short list under the home page's search: one link per record, each opening its tool here
+export const RECORD_LINKS = [
+  { group: "Records", ids: ["ec", "patta", "tngis", "fmb", "areg", "tslr", "guideline", "upload"] },
+  { group: "Courts and approvals", ids: ["ecourts", "waqf", "rera", "cmda"] },
+  { group: "Calculators", ids: ["calculators"] },
+];
+
+function RecordLinks({ onPick }) {
+  return (
+    <div className="record-links">
+      {RECORD_LINKS.map((g) => (
+        <section key={g.group} aria-label={g.group}>
+          <h3>{g.group}</h3>
+          <ul>
+            {g.ids.map((id) => {
+              const t = HOME_TOOLS.find((x) => x.id === id);
+              return (
+                <li key={id}>
+                  <button type="button" className="record-link" data-record-link={id} onClick={() => onPick(id)}>
+                    {t.label}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+// With an intro (the home page's search hero), the header keeps only the brand and the product switch; below the
+// intro, under `title`, comes a short list of records, and the tool workspace opens only once one is picked.
+export default function HomeWorkspace({ children, intro = null, title = "" }) {
+  const [activeId, setActiveId] = useState(intro ? null : "ec");
   const parcel = useStore((s) => s.parcel);
   const topRef = useRef(null);
+  const toolsRef = useRef(null);
   const activeTool = HOME_TOOLS.find((t) => t.id === activeId) || HOME_TOOLS[0];
   const selectTool = (id) => {
     setActiveId(id);
-    topRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    (intro ? toolsRef : topRef).current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
   };
+
+  const ToolTitle = intro ? "h3" : "h2";
+  const topbar = (
+    <div className="home-topbar">
+      <ToolTitle id="homeActiveToolTitle">{activeTool.headerTitle || activeTool.label}</ToolTitle>
+      <div className="home-topbar-actions">
+        {intro && (
+          <button type="button" className="home-all-records" id="homeAllRecords" onClick={() => setActiveId(null)}>
+            All records
+          </button>
+        )}
+        <button type="button" className="home-start" id="homeStart" onClick={openMapPage}>
+          Start on the map
+          <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <div className="home-shell" ref={topRef}>
-      <div className="home-header">
+      <div className={`home-header${intro ? " solo" : ""}`}>
         <div className="home-brand-cell">
           <span className="home-mark">
             Plot<span>Choice</span>
@@ -355,59 +410,64 @@ export default function HomeWorkspace({ children }) {
               Back to PlotChoice
             </a>
           )}
+          <ProductSwitch />
         </div>
-        <div className="home-topbar">
-          <h2 id="homeActiveToolTitle">{activeTool.headerTitle || activeTool.label}</h2>
-          <div className="home-topbar-actions">
-            <button type="button" className="home-start" id="homeStart" onClick={openMapPage}>
-              Start on the map
-              <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M5 12h14M13 6l6 6-6 6" />
-              </svg>
-            </button>
-          </div>
-        </div>
+        {!intro && topbar}
       </div>
 
-      <div className="home-body">
-        <aside className="home-side" aria-label="Property verification tools">
-          <nav className="home-side-nav">
-            {GROUPS.map((g) => (
-              <div key={g} className="home-side-group">
-                <div className="home-side-heading">{g}</div>
-                {HOME_TOOLS.filter((t) => t.group === g).map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    data-home-tool={t.id}
-                    className={`home-side-item${t.id === activeTool.id ? " active" : ""}`}
-                    onClick={() => setActiveId(t.id)}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-            ))}
-          </nav>
-        </aside>
+      {intro}
+      {intro && title && (
+        <h2 className="home-services-title" id="homeServicesTitle" ref={toolsRef}>
+          {title}
+        </h2>
+      )}
+      {intro && !activeId ? (
+        <div className="home-records">
+          <RecordLinks onPick={selectTool} />
+          {typeof children === "function" ? children(selectTool) : children}
+        </div>
+      ) : (
+        <div className="home-body">
+          <aside className="home-side" aria-label="Property verification tools">
+            <nav className="home-side-nav">
+              {GROUPS.map((g) => (
+                <div key={g} className="home-side-group">
+                  <div className="home-side-heading">{g}</div>
+                  {HOME_TOOLS.filter((t) => t.group === g).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      data-home-tool={t.id}
+                      className={`home-side-item${t.id === activeTool.id ? " active" : ""}`}
+                      onClick={() => setActiveId(t.id)}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </nav>
+          </aside>
 
-        <div className="home-main">
-          <div className="home-stage">
-            <ToolGuideBox toolId={activeTool.id} />
+          <div className="home-main">
+            {intro && topbar}
+            <div className="home-stage">
+              <ToolGuideBox toolId={activeTool.id} />
 
-            <section className="home-card" aria-label={activeTool.label}>
-              <QuickParcelFinder tool={activeTool} />
-              <InlineModalContext.Provider value={true}>
-                <Suspense fallback={<div className="dhint">Loading tool…</div>}>
-                  <ActiveToolView tool={activeTool} parcel={parcel} />
-                </Suspense>
-              </InlineModalContext.Provider>
-            </section>
+              <section className="home-card" aria-label={activeTool.label}>
+                <QuickParcelFinder tool={activeTool} />
+                <InlineModalContext.Provider value={true}>
+                  <Suspense fallback={<div className="dhint">Loading tool…</div>}>
+                    <ActiveToolView tool={activeTool} parcel={parcel} />
+                  </Suspense>
+                </InlineModalContext.Provider>
+              </section>
 
-            {typeof children === "function" ? children(selectTool) : children}
+              {typeof children === "function" ? children(selectTool) : children}
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

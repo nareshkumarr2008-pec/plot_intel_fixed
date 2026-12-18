@@ -12,6 +12,7 @@ import { localBodyName } from "./offices.js";
 import { authorityText, planningAuthority } from "./approvals.js";
 import { titleDocs } from "./ecMarks.js";
 import { NO_ACCESS_STEP, NO_ACCESS_TEXT, noRecordedAccess } from "./access.js";
+import { noticeName } from "./acquisitionCheck.js";
 
 const TOC_CHECKS = ["stamp_47a", "parent_only", "wet_land"];
 
@@ -97,6 +98,17 @@ export function ruleText(p, f, sc) {
     });
     steps.push("Ask NHAI or the Highways Department whether 3A, 3D or Section 15 notices cover this village.");
   } else if (rw) s.push(`No national-highway widening corridor touches this survey.${noticesLoaded(rw) ? "" : ` ${CORRIDOR_ONLY}`}`);
+  const AQ = p.acquisition,
+    aqNamed = (AQ?.named || []).filter((n) => n.kind !== "withdrawal");
+  if (aqNamed.length) {
+    s.push(`This survey is listed in ${noticeName(aqNamed[0])} in the Tamil Nadu Government Gazette.`);
+    toc.push({
+      title: "Land acquisition notice",
+      detail: `S.No. ${aqNamed[0].match} is in the schedule of ${noticeName(aqNamed[0])}${aqNamed[0].purpose ? ` for ${aqNamed[0].purpose}` : ""}. Part or all of the land may be taken.`,
+      source: "Tamil Nadu Government Gazette",
+    });
+    steps.push("Ask the Special Tahsildar (Land Acquisition) or the Collector's office, in writing, whether the acquisition of this survey went ahead, lapsed or was withdrawn.");
+  } else if (AQ?.village_total) s.push(`The state gazette has land acquisition notices for ${p.village} village, none of which lists this survey.`);
   if (noRecordedAccess(p)) {
     toc.push({ title: "No recorded access to the plot", detail: NO_ACCESS_TEXT, source: "TNGIS cadastral map" });
     steps.push(NO_ACCESS_STEP);

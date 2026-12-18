@@ -16,6 +16,7 @@ export const SECTIONS = [
   { id: "deed", label: "Draft deed schedule", group: "records" },
   { id: "shape", label: "Plot shape and facing", group: "site" },
   { id: "road", label: "Road access", group: "site" },
+  { id: "acquisition", label: "Land acquisition notices", group: "site" },
   { id: "water", label: "Water bodies", group: "site" },
   { id: "burial", label: "Burial grounds", group: "site" },
   { id: "power", label: "Power lines", group: "site" },

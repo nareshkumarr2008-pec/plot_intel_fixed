@@ -35,7 +35,7 @@ describe("liveLine", () => {
   it("unknown survey, rate limit, fetcher down and missing codes", () => {
     expect(liveLine("148/1A2", { state: "ok", known: false, subdivisions: [] })).toBe("Not listed on eservices.");
     expect(liveLine("148/1A2", { state: "rate_limited" })).toMatch(/limiting requests/);
-    expect(liveLine("148/1A2", { state: "fetcher_down" })).toMatch(/document service is not running/);
+    expect(liveLine("148/1A2", { state: "fetcher_down" })).toBe("The live eservices check isn't available right now. Try again in a minute.");
     expect(liveLine("148/1A2", { state: "no_codes" })).toBe("");
   });
   it("names the source and the time", () => {

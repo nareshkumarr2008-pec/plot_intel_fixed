@@ -7,6 +7,7 @@ import http.client
 import json
 import os
 import re
+import sys
 import urllib.error
 import urllib.request
 
@@ -40,12 +41,17 @@ TIMEOUT_S = int(os.environ.get("FETCHER_TIMEOUT", "210"))  # 3x60s portal load/r
 STATUS_TIMEOUT_S = 4
 
 
+UNAVAILABLE = "This service isn't available right now. Try again in a minute."
+
+
 def status() -> dict:
+    """{"reachable": bool} for /api/docs/status. The fetcher's address and errors stay in the server log."""
     try:
         with urllib.request.urlopen(f"{FETCHER_URL}{PREFIX['patta']}/hierarchy", timeout=STATUS_TIMEOUT_S) as r:
-            return {"fetcher_url": FETCHER_URL, "reachable": r.status == 200}
+            return {"reachable": r.status == 200}
     except NETWORK_ERRORS as e:
-        return {"fetcher_url": FETCHER_URL, "reachable": False, "error": str(getattr(e, "reason", e))}
+        print(f"[docs] fetcher {FETCHER_URL} not reachable: {getattr(e, 'reason', e)}", file=sys.stderr)
+        return {"reachable": False}
 
 
 def rejection(method: str, kind: str, rest: str) -> tuple[int, str] | None:
@@ -112,8 +118,8 @@ def handle(handler, method: str, kind: str, rest: str, query: str, body: bytes |
                 504,
             )
             return True
-        handler.send_json({"detail": f"The document fetcher at {FETCHER_URL} is not reachable "
-                                     f"({reason}). Start it, or set FETCHER_URL."}, 503)
+        print(f"[docs] fetcher {FETCHER_URL} not reachable ({reason}); set FETCHER_URL to change", file=sys.stderr)
+        handler.send_json({"detail": UNAVAILABLE}, 503)
         return True
 
     if "json" in ctype:

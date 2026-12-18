@@ -47,7 +47,7 @@ def page(site):
         pg.on("pageerror", lambda e: pg.errors.append(str(e)))
         pg.goto(site + "/")
         pg.wait_for_selector("#homeCover", timeout=30000)        # the home page, with the coverage from /api/meta
-        pg.click("#homeStart")
+        pg.click("#homeMapLink")                     # "Find it on the map instead"
         pg.wait_for_selector("#map canvas.maplibregl-canvas", timeout=30000)
         yield pg
         browser.close()

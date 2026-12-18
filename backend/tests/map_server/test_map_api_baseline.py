@@ -25,6 +25,7 @@ def fixture_layers() -> dict:
     from environment import (BurialGrounds, FloodHazard, Groundwater, LocalBodies, MappedZones, Nearby, PowerLines,
                              SoilType, TasmacShops, TngisZones, WaterBodies, HeritageZones)
     from approvals import Approvals
+    from acquisition import AcquisitionNotices
     d = str(LAYERS)
     return {"WATER": WaterBodies(d), "GW": Groundwater(d), "BURIAL": BurialGrounds(d), "POWER": PowerLines(d),
             "NEARBY": Nearby(d), "ZONES": MappedZones(d), "FLOOD": FloodHazard(d), "TASMAC": TasmacShops(d),
@@ -33,7 +34,8 @@ def fixture_layers() -> dict:
             "TNGIS_WATER": WaterBodies(d, "tngis_water.geojson", "TNGIS water bodies", "tools/build_tngis_layers.py"),
             "TNGIS_ZONES": TngisZones(d), "LOCAL_BODIES": LocalBodies(d),
             "APPROVALS": Approvals([d]),           # no RERA records among the fixtures: "not loaded"
-            "HERITAGE": HeritageZones(d)}          # no heritage fixture: "not loaded"
+            "HERITAGE": HeritageZones(d),          # no heritage fixture: "not loaded"
+            "ACQUISITION": AcquisitionNotices(d)}  # no gazette fixture: "not loaded"
 
 
 @pytest.fixture(scope="module")
@@ -100,7 +102,7 @@ def test_docs_status_reports_reachable_fetcher(stack):
     got, want = json.loads(body), baseline("docs_status.json")
     assert code == 200
     assert got["reachable"] is True and want["reachable"] is True
-    assert got["fetcher_url"] == stack["fetcher"]
+    assert "fetcher_url" not in got
     assert set(got) == set(want)
 
 
