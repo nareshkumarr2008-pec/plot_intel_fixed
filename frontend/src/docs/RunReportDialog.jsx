@@ -90,7 +90,7 @@ export default function RunReportDialog() {
       )}
       <div className="dhint">
         Always included, from the map: the survey details and the map checks (road widening, water bodies,
-        groundwater, power lines, burial grounds, flood hazard, TASMAC shops and others).
+        groundwater, power lines, burial grounds, TASMAC shops and others).
       </div>
       <div className="rprun">
         <b>Online checks</b> Untick any you do not need now. Each one asks you for a captcha or an OTP.

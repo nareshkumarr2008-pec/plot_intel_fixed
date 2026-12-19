@@ -169,11 +169,9 @@ const CHECKS = [
       <path d="M8 13h8" />
     </>,
   ],
-  ["flood", "actFlood", "Flood hazard", "Chennai flood hazard zone of this survey (map check)", <path d="M3 9c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0" />],
   ["railway", "actRailway", "Railway", "Railway track or railway land on or near this survey (map check, approximate)", <path d="M8 3 6 21M16 3l2 18M7 7h10M6.5 12h11M6 17h12" />],
   ["aerodrome", "actAerodrome", "Aerodrome", "Distance to the nearest aerodrome for height clearance (map check, approximate)", <path d="M12 3v7l8 4v2l-8-2v4l3 2v1l-3-1-3 1v-1l3-2v-4l-8 2v-2l8-4z" />],
   ["quarry", "actQuarry", "Quarry", "Quarry on or near this survey (map check, approximate)", <path d="M3 20h18L15 8l-3 4-2-3z" />],
-  ["defence", "actDefence", "Defence land", "Defence land on or near this survey (map check, approximate)", <path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z" />],
 ];
 
 /** `checks` = {key: check result | null}; `onJump(key)` scrolls to that check's details */

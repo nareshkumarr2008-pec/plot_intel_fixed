@@ -4,6 +4,22 @@ import { checklists } from "./checklists.js";
 import { ruleText } from "./ruleText.js";
 import { reportId } from "./reportId.js";
 
+export const REPORT_HIDDEN_CHECK_IDS = new Set([
+  "ec_offices",
+  "wet_land",
+  "acquisition",
+  "flood_zone",
+  "defence",
+  "reserve_forest",
+  "sanctuary",
+  "eco_zone",
+  "haca",
+  "sipcot",
+  "asi_monument",
+  "ramsar",
+  "facilities",
+]);
+
 export const NO_FACTS = Object.freeze({});
 
 let last = null;
@@ -23,7 +39,7 @@ export function reportModel(p, facts, now) {
 /** reportModel() without keeping the result (the multi-survey report builds one per survey) */
 export function buildModel(p, facts, now) {
   const f = facts || NO_FACTS;
-  const checks = resolveChecks(p, f, now);
+  const checks = resolveChecks(p, f, now).filter((c) => !REPORT_HIDDEN_CHECK_IDS.has(c.id));
   const sc = score(p, f, checks);
   const model = {
     f,

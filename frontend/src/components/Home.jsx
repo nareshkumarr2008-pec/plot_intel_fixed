@@ -76,7 +76,7 @@ function CheckHero() {
 export default function Home() {
   return (
     <main className="home" id="home">
-      <HomeWorkspace intro={<CheckHero />} title="Or get one record on its own">
+      <HomeWorkspace intro={<CheckHero />}>
         <p className="home-foot">A guide to the public records, not legal advice. Confirm with the original documents.</p>
       </HomeWorkspace>
     </main>

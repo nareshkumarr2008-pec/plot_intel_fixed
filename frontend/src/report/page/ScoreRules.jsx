@@ -1,4 +1,4 @@
-import { SCORE_RULES } from "../logic/scoreConfig.js";
+import { SCORE_RULES, CATEGORY_WEIGHTS } from "../logic/scoreConfig.js";
 import { VERDICT_RULES } from "../logic/verdict.js";
 
 const Rules = ({ rules }) => (
@@ -16,6 +16,14 @@ export function ScoreRules() {
   return (
     <section id="scoreRules">
       <h3>How this score is calculated</h3>
+      <div className="score-category-weights">
+        {Object.entries(CATEGORY_WEIGHTS).map(([id, category]) => (
+          <div key={id}>
+            <span>{category.name}</span>
+            <b>{category.weight}%</b>
+          </div>
+        ))}
+      </div>
       <p className="m">
         The score, the hard stops and the verdict are set by fixed rules from the records above. The summary wording
         cannot change them, and it is replaced by standard wording if it disagrees with them.

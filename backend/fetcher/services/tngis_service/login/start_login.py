@@ -82,7 +82,17 @@ def start_login():
     if _form_ready(page):
         print("[tngis] login form already prepared", flush=True)
     else:
-        _fill_form(page)
+        try:
+            _fill_form(page)
+        except Exception as e:  # Playwright can close the target while the kept browser is restarting
+            message = str(e).lower()
+            if "closed" not in message and "target" not in message:
+                raise
+            print("[tngis] browser target closed; reopening GI Viewer", flush=True)
+            from ..browser.close import _close
+            _close()
+            page = _ensure_browser()
+            _fill_form(page)
     img = _captcha_image(page)
     S["last_used"] = time.time()
     print(f"[tngis] captcha ready in {time.time() - t0:.1f} s", flush=True)

@@ -1,8 +1,8 @@
-import { CLEAR, ADVERSE, CONFIRM, NOT_CHECKED } from "./checkStatus.js";
+import { CLEAR, ADVERSE, CONFIRM, NOT_CHECKED, CRITICAL, MODERATE, MINOR } from "./checkStatus.js";
 import { resolveChecks, byId } from "./checks.js";
 import { hardStops } from "./hardStops.js";
 import { verdict } from "./verdict.js";
-import { THRESHOLDS, LEVEL_RANK } from "./scoreConfig.js";
+import { THRESHOLDS, LEVEL_RANK, CATEGORY_WEIGHTS } from "./scoreConfig.js";
 
 // Points per score part, read from the resolved checks. The rules are written out in scoreConfig.js.
 function encumbrancePart({ encumbrance: E }) {
@@ -75,6 +75,41 @@ const PARTS = [
   },
 ];
 
+const CATEGORY_CHECKS = {
+  legal: ["encumbrance", "ec_coverage", "ec_offices", "owner_match", "patta", "classification", "approvals", "waqf", "ecourts", "stamp_47a", "parent_only"],
+  records: ["patta", "boundary", "fmb", "wet_land", "classification", "stamp_47a", "parent_only"],
+  environment: ["water", "burial", "groundwater", "soil", "nuisance", "quarry"],
+  infrastructure: ["road", "ht_line", "railway", "aerodrome", "reserve_forest", "sanctuary", "eco_zone", "haca", "sipcot", "asi_monument", "ramsar"],
+  market: ["guideline", "tasmac", "nearby", "facilities"],
+};
+
+function checkRisk(check) {
+  if (!check || check.status === CLEAR) return 0;
+  if (check.status === CONFIRM) return check.severity === MINOR ? 35 : 50;
+  if (check.status === ADVERSE) {
+    if (check.severity === CRITICAL) return 100;
+    if (check.severity === MODERATE) return 75;
+    return 50;
+  }
+  return 40;
+}
+
+export function categoryScores(checks) {
+  const C = byId(checks);
+  return Object.fromEntries(Object.entries(CATEGORY_CHECKS).map(([id, ids]) => {
+    const present = ids.map((checkId) => C[checkId]).filter(Boolean);
+    const risk = present.length ? present.reduce((sum, check) => sum + checkRisk(check), 0) / present.length : 0;
+    return [id, { ...CATEGORY_WEIGHTS[id], risk: Math.round(risk) }];
+  }));
+}
+
+export function weightedRisk(categoryScoresById) {
+  return Math.round(Object.entries(categoryScoresById).reduce(
+    (sum, [id, category]) => sum + category.risk * CATEGORY_WEIGHTS[id].weight / 100,
+    0,
+  ));
+}
+
 /** The level of a point total, and the level after the hard stops raise it. */
 export function levelFor(total, stops) {
   const baseLevel = total >= THRESHOLDS.high ? "HIGH" : total >= THRESHOLDS.medium ? "MEDIUM" : "LOW";
@@ -86,12 +121,16 @@ export function score(p, f, checks = resolveChecks(p, f)) {
   const C = byId(checks);
   const cats = PARTS.map(({ name, max, src, part, done }) => ({ name, max, ...part(C), src, done: !!done(C) }));
   const total = cats.reduce((a, c) => a + c.pts, 0);
+  const categories = categoryScores(checks);
+  const weightedTotal = weightedRisk(categories);
   const stops = hardStops(checks);
   const { baseLevel, level } = levelFor(total, stops);
   const checksDone = cats.filter((c) => c.done).length;
   return {
     cats,
     total,
+    categories,
+    weightedTotal,
     level,
     baseLevel,
     hardStops: stops,

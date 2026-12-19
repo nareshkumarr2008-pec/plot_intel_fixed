@@ -17,6 +17,11 @@ async def _run(fn, *args):
         return await asyncio.get_running_loop().run_in_executor(T.EXEC, fn, *args)
     except FetchError as e:
         raise to_http_exception(e)
+    except Exception as e:
+        message = str(e)
+        if "closed" in message.lower() or "target" in message.lower():
+            raise to_http_exception(FetchError("The GI Viewer browser closed unexpectedly. Please try again.", 502))
+        raise
 
 
 class CaptchaIn(BaseModel):

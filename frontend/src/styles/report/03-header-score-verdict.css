@@ -158,6 +158,11 @@
 #landReport .bk div.na {
   background: repeating-linear-gradient(90deg, var(--na) 0 4px, transparent 4px 7px);
 }
+#landReport .category-risk {
+  margin-top: 6px;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
 
 /* verdict panel, tinted by its status */
 #landReport .verdict {

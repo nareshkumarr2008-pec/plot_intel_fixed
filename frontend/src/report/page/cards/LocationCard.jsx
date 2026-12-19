@@ -3,11 +3,11 @@ import { zoneWhere } from "../../logic/locationChecks.js";
 import { StatusTag } from "../StatusTag.jsx";
 import { dateTime } from "../../logic/dates.js";
 
-export const LOCATION_IDS = ["flood_zone", "railway", "aerodrome", "quarry", "defence"];
+export const LOCATION_IDS = ["railway", "aerodrome", "quarry"];
 export const ZONE_IDS = ["reserve_forest", "sanctuary", "eco_zone", "haca", "sipcot", "asi_monument", "ramsar"];
 export const ZONE_SUB =
   "Reserve forests, wildlife sanctuaries, eco-sensitive zones, the HACA area and SIPCOT estates (TNGIS), ASI protected monuments and Ramsar wetlands";
-const LOCATION_SUB = "Flood hazard zones and mapped railway, aerodrome, quarry and defence land";
+const LOCATION_SUB = "Mapped railway, aerodrome and quarry land";
 const LAYER = { flood_zone: "flood" };
 
 function Items({ z }) {

@@ -1,6 +1,7 @@
 from ..browser.click_text import _click_text
 from ..config import MAP_URL, MAP_WAIT_S
 from ..state import S
+from .close_popups import _close_popups
 from .map_ready import _map_ready
 
 KNOWN_MAP_WAIT_S = 20   # the map object was found before: it is only loading, so wait for it longer
@@ -14,14 +15,19 @@ def map_wait_s(hint) -> float:
 
 def _open_viewer(page):
     """Get to the map page after login without reloading it, because a reload can drop the GI Viewer login."""
+    _close_popups(page)
     on_map_page = "map-viewer" in (page.url or "")
     if on_map_page and S.get("map_mode") == "locate":
         return                                          # the map object is hidden here; "my location" works
     if _map_ready(page):
         return
     if "map-viewer" not in (page.url or ""):
-        if not _click_text(page, "Launch Viewer") and MAP_URL.startswith("http"):
+        _close_popups(page)
+        if not _click_text(page, "Launch Viewer"):
+            _close_popups(page)
+        if "map-viewer" not in (page.url or "") and MAP_URL.startswith("http"):
             page.goto(MAP_URL, timeout=60000, wait_until="domcontentloaded")
+            _close_popups(page)
     polls = int(map_wait_s(S.get("map_hint")) * 1000 / 250)
     for _ in range(polls):
         page.wait_for_timeout(250)

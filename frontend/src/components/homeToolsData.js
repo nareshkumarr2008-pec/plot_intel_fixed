@@ -19,16 +19,13 @@ export const HOME_TOOLS = [
   { id: "road_widening", group: "Proximity & Site Checks", label: "Road Widening", headerTitle: "National Highway & Road Widening Check", needsParcel: true },
   { id: "water", group: "Proximity & Site Checks", label: "Water Bodies & Canals", headerTitle: "Water Body, Lake & Canal Check", needsParcel: true },
   { id: "power", group: "Proximity & Site Checks", label: "HT Power Line", headerTitle: "HT Power Line Corridor Check", needsParcel: true },
-  { id: "flood", group: "Proximity & Site Checks", label: "Flood Risk", headerTitle: "Flood Zone & Inundation Check", needsParcel: true },
   { id: "groundwater", group: "Proximity & Site Checks", label: "Groundwater Depth", headerTitle: "Groundwater Depth (CGWB Wells)", needsParcel: true },
   { id: "shape", group: "Proximity & Site Checks", label: "Plot Shape & Facing", headerTitle: "Plot Geometry, Road Side & Facing", needsParcel: true },
   { id: "burial", group: "Proximity & Site Checks", label: "Burial Ground", headerTitle: "Burial Ground Proximity Check", needsParcel: true },
   { id: "quarry", group: "Proximity & Site Checks", label: "Quarry Check", headerTitle: "Quarry & Mining Proximity Check", needsParcel: true },
   { id: "aerodrome", group: "Proximity & Site Checks", label: "Airport Height (NOCAS)", headerTitle: "Aerodrome Funnel & Height Zone (NOCAS)", needsParcel: true },
-  { id: "defence", group: "Proximity & Site Checks", label: "Defence Perimeter", headerTitle: "Defence Land Perimeter Check", needsParcel: true },
   { id: "tasmac", group: "Proximity & Site Checks", label: "TASMAC Proximity", headerTitle: "TASMAC Outlet Distance Check", needsParcel: true },
   { id: "nearby", group: "Proximity & Site Checks", label: "Nearby Facilities", headerTitle: "Nearby Schools, Hospitals & Amenities", needsParcel: true },
-  { id: "calculators", group: "Calculators & Lookups", label: "Stamp Duty, Converters & Lookups", headerTitle: "Calculators, Unit Converters & Glossary", needsParcel: false },
 ];
 
 export const TOOL_GUIDE = {
@@ -327,21 +324,6 @@ export const TOOL_GUIDE = {
       ["HT Corridor / Right of Way", "Horizontal clearance band on both sides of an overhead high-voltage line restricting permanent structures."],
     ],
   },
-  flood: {
-    question: "Flood Risk Check — Check Official Flood Hazard Zones",
-    lead: "Evaluates whether the plot sits inside High, Moderate, or Low flood hazard zones based on mapped inundation datasets.",
-    sourceTag: "Tamil Nadu Flood Hazard Overlay",
-    steps: [
-      "Load your plot above by village and survey number.",
-      "Check whether the parcel maps to High, Moderate, Low, or Unmapped flood hazard.",
-      "Cross-reference adjacent lakes, marshland, or stormwater channels on the interactive map.",
-      "Ask long-time neighbours and local Panchayat/Corporation engineers about historic monsoon water-logging.",
-    ],
-    note: "Hazard maps capture regional terrain susceptibility; verify street-level drainage and plinth height locally.",
-    glossary: [
-      ["Plinth Level", "Height of the building ground floor above finished road level to prevent seasonal stormwater entry."],
-    ],
-  },
   groundwater: {
     question: "Groundwater Depth — Check Nearest CGWB Observation Wells",
     lead: "Finds nearby Central Ground Water Board (CGWB) monitoring wells to report average water-table depth (metres below ground) and multi-year rise or fall trends.",
@@ -374,7 +356,7 @@ export const TOOL_GUIDE = {
   },
   aerodrome: {
     question: "Airport Height Zone (NOCAS) — Check Aviation Height Ceilings",
-    lead: "Checks whether the plot falls inside civil/defence aerodrome obstacle limitation funnels where permissible building elevation is capped.",
+    lead: "Checks whether the plot falls inside aerodrome obstacle limitation funnels where permissible building elevation is capped.",
     sourceTag: "AAI / NOCAS Aerodrome Colour-Coded Zoning",
     steps: [
       "Load your parcel above by village and survey number.",
@@ -382,24 +364,9 @@ export const TOOL_GUIDE = {
       "Inspect permissible maximum elevation / storey restrictions for multi-storey construction.",
       "Obtain formal AAI NOCAS colour-coded / site-elevation clearance before planning high-rise builds.",
     ],
-    note: "Affects apartment and commercial height approvals near Chennai, Coimbatore, Madurai, Trichy, Salem, and Defence airfields.",
+    note: "Affects apartment and commercial height approvals near Chennai, Coimbatore, Madurai, Trichy, and Salem airfields.",
     glossary: [
       ["NOCAS", "No Objection Certificate Application System run by Airports Authority of India for height clearances."],
-    ],
-  },
-  defence: {
-    question: "Defence Perimeter Check — Check Proximity to Military Establishments",
-    lead: "Checks whether your parcel sits inside restricted defence / cantonment perimeter buffers around airbases, firing ranges, or military stations.",
-    sourceTag: "Defence Perimeter Buffer Overlay",
-    steps: [
-      "Load the village and survey plot above.",
-      "Review whether the parcel falls within 100 m / 500 m defence boundary restriction zones.",
-      "Read any mandatory Defence Local Military Authority (LMA) No Objection Certificate notes.",
-      "Verify municipal/DTCP building eligibility before committing advances near cantonments.",
-    ],
-    note: "Constructions near notified defence boundaries often require formal Local Military Authority clearance under MoD guidelines.",
-    glossary: [
-      ["Defence NOC", "Prior permission required from armed forces authorities for construction within notified perimeter bands."],
     ],
   },
   tasmac: {

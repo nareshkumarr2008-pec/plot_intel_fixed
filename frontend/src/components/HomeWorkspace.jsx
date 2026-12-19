@@ -22,9 +22,7 @@ import {
   powerCheck,
   nearbyCheck,
   tasmacCheck,
-  floodCheck,
   aerodromeCheck,
-  defenceCheck,
 } from "../panel/checks.jsx";
 
 const EcDialog = lazy(() => import("../docs/EcDialog.jsx"));
@@ -39,7 +37,21 @@ const TransitDialog = lazy(() => import("../docs/TransitDialog.jsx"));
 const UploadDialog = lazy(() => import("../docs/UploadDialog.jsx"));
 const ToolsDialog = lazy(() => import("../docs/ToolsDialog.jsx"));
 
-const GROUPS = [...new Set(HOME_TOOLS.map((t) => t.group))];
+const CALCULATOR_TOOLS = [
+  { id: "stamp", group: "Calculators", label: "Stamp duty & registration fee", headerTitle: "Stamp duty & registration fee", needsParcel: false },
+  { id: "gains", group: "Calculators", label: "Capital gains", headerTitle: "Capital gains", needsParcel: false },
+  { id: "flat", group: "Calculators", label: "Flat (apartment) value", headerTitle: "Flat (apartment) value", needsParcel: false },
+  { id: "building", group: "Calculators", label: "Building value", headerTitle: "Building value", needsParcel: false },
+  { id: "area", group: "Converters", label: "Area units", headerTitle: "Area units", needsParcel: false },
+  { id: "length", group: "Converters", label: "Length units", headerTitle: "Length units", needsParcel: false },
+  { id: "price", group: "Converters", label: "Land price", headerTitle: "Land price", needsParcel: false },
+  { id: "sro", group: "Lookups", label: "Find your SRO", headerTitle: "Find your SRO", needsParcel: false },
+  { id: "owner", group: "Lookups", label: "Find property owner", headerTitle: "Find property owner", needsParcel: false },
+  { id: "glossary", group: "Reference", label: "Land words glossary", headerTitle: "Land words glossary", needsParcel: false },
+];
+
+const ALL_SIDEBAR_TOOLS = [...HOME_TOOLS, ...CALCULATOR_TOOLS];
+const GROUPS = [...new Set(ALL_SIDEBAR_TOOLS.map((t) => t.group))];
 
 function ToolGuideBox({ toolId }) {
   const [open, setOpen] = useState(false);
@@ -98,13 +110,11 @@ const SITE_CHECKS = {
   road_widening: (p) => ["rw", rwCheck(p.road_widening)],
   water: (p) => ["water", waterCheck(p.water)],
   power: (p) => ["power", powerCheck(p.power)],
-  flood: (p) => ["flood", floodCheck(p.flood)],
   groundwater: (p) => ["gw", gwCheck(p.groundwater)],
   shape: (p) => ["shape", shapeCheck(p.shape)],
   burial: (p) => ["burial", burialCheck(p.burial)],
   quarry: (p) => ["quarry", quarryCheck(p.quarry)],
   aerodrome: (p) => ["aerodrome", aerodromeCheck(p.aerodrome)],
-  defence: (p) => ["defence", defenceCheck(p.defence)],
   tasmac: (p) => ["tasmac", tasmacCheck(p.tasmac)],
   nearby: (p) => ["nearby", nearbyCheck(p.nearby)],
 };
@@ -323,8 +333,17 @@ function ActiveToolView({ tool, parcel }) {
       return <TransitDialog key={key} mode="railway" />;
     case "bus":
       return <TransitDialog key={key} mode="bus" />;
-    case "calculators":
-      return <ToolsDialog key="tools-inline" />;
+    case "stamp":
+    case "gains":
+    case "flat":
+    case "building":
+    case "area":
+    case "length":
+    case "price":
+    case "sro":
+    case "owner":
+    case "glossary":
+      return <ToolsDialog key={`tools-${tool.id}`} tool={tool.id} />;
     default:
       if (SITE_CHECKS[tool.id]) return <SiteChecksView parcel={parcel} tool={tool} />;
       return <EcDialog key={key} />;
@@ -335,7 +354,6 @@ function ActiveToolView({ tool, parcel }) {
 export const RECORD_LINKS = [
   { group: "Records", ids: ["ec", "patta", "tngis", "fmb", "areg", "tslr", "guideline", "upload"] },
   { group: "Courts and approvals", ids: ["ecourts", "waqf", "rera", "cmda"] },
-  { group: "Calculators", ids: ["calculators"] },
 ];
 
 function RecordLinks({ onPick }) {
@@ -365,14 +383,14 @@ function RecordLinks({ onPick }) {
 // With an intro (the home page's search hero), the header keeps only the brand and the product switch; below the
 // intro, under `title`, comes a short list of records, and the tool workspace opens only once one is picked.
 export default function HomeWorkspace({ children, intro = null, title = "" }) {
-  const [activeId, setActiveId] = useState(intro ? null : "ec");
+  const [activeId, setActiveId] = useState("ec");
   const parcel = useStore((s) => s.parcel);
   const topRef = useRef(null);
   const toolsRef = useRef(null);
-  const activeTool = HOME_TOOLS.find((t) => t.id === activeId) || HOME_TOOLS[0];
+  const activeTool = ALL_SIDEBAR_TOOLS.find((t) => t.id === activeId) || ALL_SIDEBAR_TOOLS[0];
   const selectTool = (id) => {
     setActiveId(id);
-    (intro ? toolsRef : topRef).current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
   };
 
   const ToolTitle = intro ? "h3" : "h2";
@@ -380,11 +398,6 @@ export default function HomeWorkspace({ children, intro = null, title = "" }) {
     <div className="home-topbar">
       <ToolTitle id="homeActiveToolTitle">{activeTool.headerTitle || activeTool.label}</ToolTitle>
       <div className="home-topbar-actions">
-        {intro && (
-          <button type="button" className="home-all-records" id="homeAllRecords" onClick={() => setActiveId(null)}>
-            All records
-          </button>
-        )}
         <button type="button" className="home-start" id="homeStart" onClick={openMapPage}>
           Start on the map
           <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -415,31 +428,24 @@ export default function HomeWorkspace({ children, intro = null, title = "" }) {
         {!intro && topbar}
       </div>
 
-      {intro}
       {intro && title && (
         <h2 className="home-services-title" id="homeServicesTitle" ref={toolsRef}>
           {title}
         </h2>
       )}
-      {intro && !activeId ? (
-        <div className="home-records">
-          <RecordLinks onPick={selectTool} />
-          {typeof children === "function" ? children(selectTool) : children}
-        </div>
-      ) : (
-        <div className="home-body">
+      <div className="home-body">
           <aside className="home-side" aria-label="Property verification tools">
             <nav className="home-side-nav">
               {GROUPS.map((g) => (
                 <div key={g} className="home-side-group">
                   <div className="home-side-heading">{g}</div>
-                  {HOME_TOOLS.filter((t) => t.group === g).map((t) => (
+                  {ALL_SIDEBAR_TOOLS.filter((t) => t.group === g).map((t) => (
                     <button
                       key={t.id}
                       type="button"
                       data-home-tool={t.id}
                       className={`home-side-item${t.id === activeTool.id ? " active" : ""}`}
-                      onClick={() => setActiveId(t.id)}
+                      onClick={() => selectTool(t.id)}
                     >
                       {t.label}
                     </button>
@@ -467,7 +473,7 @@ export default function HomeWorkspace({ children, intro = null, title = "" }) {
             </div>
           </div>
         </div>
-      )}
+      {intro}
     </div>
   );
 }

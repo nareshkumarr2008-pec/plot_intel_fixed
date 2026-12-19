@@ -14,17 +14,15 @@ import {
   burialCheck,
   nearbyCheck,
   tasmacCheck,
-  floodCheck,
   soilCheck,
   shapeCheck,
   railwayCheck,
   aerodromeCheck,
   quarryCheck,
-  defenceCheck,
 } from "./checks.jsx";
 
 /** the details boxes, in the order shown */
-const BOXES = "shape rw water gw soil power burial flood railway aerodrome quarry defence nearby tasmac".split(" ");
+const BOXES = "shape rw water gw soil power burial railway aerodrome quarry nearby tasmac".split(" ");
 const PANEL_WIDTH = 470;
 
 /** fit the plot and its nearest TASMAC shop on screen, clear of the plot panel */
@@ -50,11 +48,9 @@ export function plotChecks(p) {
     burial: burialCheck(p.burial),
     nearby: nearbyCheck(p.nearby),
     tasmac: tasmacCheck(p.tasmac, (shop) => showTasmac(p, shop)),
-    flood: floodCheck(p.flood),
     railway: railwayCheck(p.railway),
     aerodrome: aerodromeCheck(p.aerodrome),
     quarry: quarryCheck(p.quarry),
-    defence: defenceCheck(p.defence),
   };
 }
 

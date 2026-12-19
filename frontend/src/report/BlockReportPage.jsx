@@ -21,7 +21,6 @@ import { CheckLines } from "./page/CheckLines.jsx";
 import { PropertyCard } from "./page/cards/PropertyCard.jsx";
 import { EcCard } from "./page/cards/EcCard.jsx";
 import { RoadCard } from "./page/cards/RoadCard.jsx";
-import { AcquisitionCard } from "./page/cards/AcquisitionCard.jsx";
 import { OwnershipCard } from "./page/cards/OwnershipCard.jsx";
 import { PattaCard } from "./page/cards/PattaCard.jsx";
 import { AregCard } from "./page/cards/AregCard.jsx";
@@ -30,7 +29,6 @@ import { GvCard } from "./page/cards/GvCard.jsx";
 import { WaqfCard } from "./page/cards/WaqfCard.jsx";
 import { PowerCard } from "./page/cards/PowerCard.jsx";
 import { BurialCard } from "./page/cards/BurialCard.jsx";
-import { FacilitiesCard } from "./page/cards/FacilitiesCard.jsx";
 import { NearbyCard } from "./page/cards/NearbyCard.jsx";
 import { NuisanceCard } from "./page/cards/NuisanceCard.jsx";
 import { TasmacCard } from "./page/cards/TasmacCard.jsx";
@@ -41,7 +39,7 @@ import { FmbCard } from "./page/cards/FmbCard.jsx";
 import { EcourtsCard } from "./page/cards/EcourtsCard.jsx";
 import { ApprovalsCard } from "./page/cards/ApprovalsCard.jsx";
 import { DeedCard } from "./page/cards/DeedCard.jsx";
-import { LocationCard, LOCATION_IDS, ZONE_IDS, ZONE_SUB } from "./page/cards/LocationCard.jsx";
+import { LocationCard, LOCATION_IDS } from "./page/cards/LocationCard.jsx";
 import { Sec } from "./page/SecContext.jsx";
 
 const plotsFor = (ids, from) => Object.fromEntries(ids.map((id) => [id, from(id).p]));
@@ -49,7 +47,7 @@ const plotsFor = (ids, from) => Object.fromEntries(ids.map((id) => [id, from(id)
 /** the EC card of a survey: its own EC, the joint EC at its lead survey, or a pointer to that survey */
 function SurveyEc({ m, i, share, checks }) {
   const at = (id) => checks.find((c) => c.id === `${id}@${i}`);
-  const more = [at("ec_offices"), at("stamp_47a"), at("parent_only")];
+  const more = [at("stamp_47a"), at("parent_only")];
   if (!share) return <EcCard p={m.p} f={m.f} c={at("encumbrance")} more={more} />;
   if (share.lead !== i)
     return (
@@ -85,7 +83,7 @@ function SurveyRecords({ m, i, n, share, checks }) {
       </div>
       <Sec id="property"><PropertyCard p={p} f={f} onMap={!!p.geometry} c={C.boundary} /></Sec>
       <Sec id="owner"><OwnershipCard f={f} c={C.owner_match} /></Sec>
-      <Sec id="patta"><PattaCard p={p} f={f} c={C.patta} more={[C.wet_land]} /></Sec>
+      <Sec id="patta"><PattaCard p={p} f={f} c={C.patta} /></Sec>
       <Sec id="areg"><AregCard f={f} C={C} /></Sec>
       <Sec id="fmb"><FmbCard f={f} c={C.fmb} /></Sec>
       <Sec id="ec"><SurveyEc m={m} i={i} share={share} checks={checks} /></Sec>
@@ -129,7 +127,7 @@ export default function BlockReportPage({ group, now, ai = null, onPrint }) {
         />
         <BlockSummary model={model} />
         <RedFlags flags={lists.issues} />
-        <ScoreBars cats={sc.cats} />
+        <ScoreBars categories={sc.categories} />
         <ScoreNotes sc={sc} />
         <LandAnalysis
           summary={txt.summary}
@@ -149,24 +147,17 @@ export default function BlockReportPage({ group, now, ai = null, onPrint }) {
           <p>Each check shows the survey with the worst result; the line under it gives every survey.</p>
         </div>
         <Site sec="road" c={S.road}><RoadCard p={from("road").p} c={S.road} /></Site>
-        <Site sec="acquisition" c={S.acquisition}><AcquisitionCard p={from("acquisition").p} c={S.acquisition} /></Site>
         <Site sec="water" c={S.water}><WaterCard p={from("water").p} c={S.water} /></Site>
         <Site sec="burial" c={S.burial}><BurialCard p={from("burial").p} c={S.burial} /></Site>
         <Site sec="power" c={S.ht_line}><PowerCard p={from("ht_line").p} c={S.ht_line} /></Site>
         <Sec id="location">
           <LocationCard p={p0} C={S} P={plotsFor(LOCATION_IDS, from)} />
         </Sec>
-        <Sec id="zones">
-          <LocationCard p={p0} C={S} P={plotsFor(ZONE_IDS, from)} ids={ZONE_IDS} title="Protected and regulated areas" sub={ZONE_SUB} />
-        </Sec>
         <Site sec="nuisance" c={S.nuisance}><NuisanceCard p={from("nuisance").p} c={S.nuisance} /></Site>
         <Site sec="tasmac" c={S.tasmac}><TasmacCard p={from("tasmac").p} c={S.tasmac} /></Site>
         <Site sec="groundwater" c={S.groundwater}><GwCard p={from("groundwater").p} c={S.groundwater} /></Site>
         <Site sec="soil" c={S.soil}><SoilCard p={from("soil").p} c={S.soil} /></Site>
         <Site sec="nearby" c={S.nearby}><NearbyCard p={from("nearby").p} c={S.nearby} /></Site>
-        <Site sec="facilities" c={S.facilities}>
-          <FacilitiesCard p={from("facilities").p} f={from("facilities").f} c={S.facilities} />
-        </Site>
         <NextSteps steps={txt.nextSteps} />
         <ScoreRules />
         <Disclaimer by={txt.by} />

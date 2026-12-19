@@ -7,6 +7,7 @@ from ..state import S
 
 def _save_view(page, kind):
     """The newest captured PDF (or newest image), else a screenshot of the panel that just opened."""
+    os.makedirs(DOWNLOAD_DIR, exist_ok=True)
     stamp = f"{kind}_{int(time.time() * 1000)}"
     if S["captured"]:
         # Prefer PDF documents over stray viewer images if both arrived during the same action.

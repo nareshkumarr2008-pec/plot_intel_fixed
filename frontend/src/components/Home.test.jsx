@@ -40,24 +40,16 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("home page", () => {
-  it("puts PlotChoice top-left, defaults to EC, lists one link per record under 'Or get one record on its own', each opening its tool", async () => {
+  it("puts PlotChoice top-left and defaults to EC", async () => {
     render(<Home />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Check any plot before you pay.");
     expect(document.querySelector(".home-brand-cell").textContent).toBe("PlotChoice");
-    expect(screen.getByRole("heading", { level: 2, name: "Or get one record on its own" })).toBeTruthy();
-    expect([...document.querySelectorAll("[data-record-link]")].map((b) => b.dataset.recordLink)).toEqual([
-      "ec", "patta", "tngis", "fmb", "areg", "tslr", "guideline", "upload", "ecourts", "waqf", "rera", "cmda", "calculators",
-    ]);
-    expect(document.getElementById("homeActiveToolTitle")).toBeNull();
-    expect(document.querySelector(".home-card")).toBeNull();
-    fireEvent.click($('[data-record-link="ec"]'));
     expect(document.getElementById("homeActiveToolTitle").textContent).toBe("Online EC (Encumbrance Certificate)");
     expect(document.querySelector('[data-home-tool="ec"]').className).toContain("active");
+    expect(document.querySelector(".home-card")).toBeTruthy();
     expect(document.getElementById("homeStart").closest(".home-header")).toBeNull();
     expect(document.getElementById("homeStart").closest(".home-main")).toBeTruthy();
-    fireEvent.click($("#homeAllRecords"));
-    expect(document.querySelector(".home-card")).toBeNull();
-    expect($('[data-record-link="ec"]')).toBeTruthy();
+    expect($("#homeAllRecords")).toBeNull();
     expect(document.getElementById("homeTools")).toBeNull();
     await screen.findByText(/1,23,456 survey plots · 210 villages · 2 districts/);
   });
@@ -71,14 +63,20 @@ describe("home page", () => {
   });
   it("Start opens the map page", () => {
     render(<Home />);
-    fireEvent.click($('[data-record-link="ec"]'));
     fireEvent.click($("#homeStart"));
     expect(location.hash).toBe("#map");
   });
 
+  it("sidebar tool selection scrolls to the top", () => {
+    render(<Home />);
+    const scrollTo = vi.fn();
+    window.scrollTo = scrollTo;
+    fireEvent.click(document.querySelector('[data-home-tool="patta"]'));
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, left: 0, behavior: "auto" });
+  });
+
   it("shows distinct 4-step guide and glossary per tool, and manual selection without duplicate map buttons", async () => {
     render(<Home />);
-    fireEvent.click($('[data-record-link="ec"]'));
     expect(screen.queryByText(/Key terms & glossary/)).toBeNull();
     fireEvent.click(screen.getByText(/Full guide & 4 steps/));
     expect(document.querySelectorAll(".home-guide-steps li").length).toBe(4);
@@ -112,7 +110,7 @@ describe("home page", () => {
     expect(document.querySelector('[data-home-tool="tngis"]').className).toContain("active");
 
     expect(document.querySelector('[data-home-tool="site"]')).toBeNull();
-    for (const id of ["soil", "road_widening", "power", "water", "flood", "groundwater", "shape", "aerodrome", "defence", "tasmac", "nearby"]) {
+    for (const id of ["soil", "road_widening", "power", "water", "groundwater", "shape", "aerodrome", "tasmac", "nearby"]) {
       expect(document.querySelector(`[data-home-tool="${id}"]`)).toBeTruthy();
     }
     fireEvent.click(document.querySelector('[data-home-tool="soil"]'));
@@ -120,12 +118,6 @@ describe("home page", () => {
     expect(document.getElementById("homeActiveToolTitle").textContent).toBe("Soil Type & Foundation Characteristics");
   });
 
-  it("Calculators opens Tools inline without leaving the home page", async () => {
-    render(<Home />);
-    fireEvent.click(document.querySelector('[data-record-link="calculators"]'));
-    expect(document.getElementById("homeActiveToolTitle").textContent).toBe("Calculators, Unit Converters & Glossary");
-    expect(location.hash).toBe("");
-  });
   it("does not ask for the coverage again when it is known, and hides it when the server is down", async () => {
     useStore.setState({ meta: { parcels: 5, villages: 1, districts: [] } });
     render(<Home />);

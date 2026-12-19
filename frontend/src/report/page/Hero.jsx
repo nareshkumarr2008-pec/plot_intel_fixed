@@ -56,7 +56,7 @@ export function Hero({ p, onMap, now, rid, sc, fresh, block }) {
         </div>
         <Freshness items={fresh} />
       </div>
-      <ScoreBlock n={sc.total} level={sc.level} />
+      <ScoreBlock n={sc.weightedTotal} level={sc.level} />
     </div>
   );
 }

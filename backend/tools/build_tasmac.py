@@ -113,8 +113,12 @@ def harvest_official(refresh, offline):
     for d in districts:
         did = d["revenue_district_id"]
         print(f"  district {did:>2} {d['revenue_district_name']} ...", end=" ", flush=True)
-        resp, at = _cached(f"official_district_{did}.json", refresh, offline,
-                           lambda did=did: json.loads(_call(API_DISTRICT, {"i_DistrictId": did})))
+        try:
+            resp, at = _cached(f"official_district_{did}.json", refresh, offline,
+                               lambda did=did: json.loads(_call(API_DISTRICT, {"i_DistrictId": did})))
+        except (RuntimeError, SystemExit) as e:
+            print(f" unavailable ({e}); using mirror fallback")
+            break
         rows = _data(resp, f"district {did}")
         for r in rows:
             r["_district_name"] = d["revenue_district_name"]

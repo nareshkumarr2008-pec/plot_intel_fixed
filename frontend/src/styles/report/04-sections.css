@@ -225,6 +225,18 @@
   font-size: 20px;
   margin: 8px 0 4px;
 }
+#landReport #scoreRules .score-category-weights {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+#landReport #scoreRules .score-category-weights div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
 #landReport #scoreRules ul {
   list-style: none;
   margin: 12px 0 0;
