@@ -20,10 +20,12 @@ export const HOME_TOOLS = [
   { id: "water", group: "Proximity & Site Checks", label: "Water Bodies & Canals", headerTitle: "Water Body, Lake & Canal Check", needsParcel: true },
   { id: "power", group: "Proximity & Site Checks", label: "HT Power Line", headerTitle: "HT Power Line Corridor Check", needsParcel: true },
   { id: "groundwater", group: "Proximity & Site Checks", label: "Groundwater Depth", headerTitle: "Groundwater Depth (CGWB Wells)", needsParcel: true },
+  { id: "borewell", group: "Proximity & Site Checks", label: "Borewell (Bhuvan-Bhujal)", headerTitle: "Borewell & Groundwater Prospects (ISRO Bhuvan-Bhujal)", needsParcel: true },
   { id: "shape", group: "Proximity & Site Checks", label: "Plot Shape & Facing", headerTitle: "Plot Geometry, Road Side & Facing", needsParcel: true },
   { id: "burial", group: "Proximity & Site Checks", label: "Burial Ground", headerTitle: "Burial Ground Proximity Check", needsParcel: true },
   { id: "quarry", group: "Proximity & Site Checks", label: "Quarry Check", headerTitle: "Quarry & Mining Proximity Check", needsParcel: true },
   { id: "aerodrome", group: "Proximity & Site Checks", label: "Airport Height (NOCAS)", headerTitle: "Aerodrome Funnel & Height Zone (NOCAS)", needsParcel: true },
+  { id: "defence", group: "Proximity & Site Checks", label: "Defence Perimeter", headerTitle: "Defence Land Perimeter Check", needsParcel: true },
   { id: "tasmac", group: "Proximity & Site Checks", label: "TASMAC Proximity", headerTitle: "TASMAC Outlet Distance Check", needsParcel: true },
   { id: "nearby", group: "Proximity & Site Checks", label: "Nearby Facilities", headerTitle: "Nearby Schools, Hospitals & Amenities", needsParcel: true },
 ];
@@ -49,12 +51,12 @@ export const TOOL_GUIDE = {
   patta: {
     question: "Patta / Chitta — Confirm Current Revenue Owner & Extent",
     lead: "Patta / Chitta is the Revenue Department proof of possession showing registered owners, Patta number, land extent in Ares/Hectares, and wet (Nanjai) or dry (Punjai) status.",
-    sourceTag: "Live from Tamil Nilam eServices · SMS OTP verified",
+    sourceTag: "Live from TNGIS GI Viewer · Optional signed eservices PDF upload",
     steps: [
-      "Load your plot by village + survey above (or select District, Taluk and Village below) to fill revenue details.",
-      "Verify whether to search by Survey number + Sub-division or by Patta number, and edit if needed.",
-      "Enter any 10-digit mobile number for the eservices SMS OTP (not saved to browser storage) and click Get OTP.",
-      "Submit the OTP (and portal captcha if prompted) to view owner rows and download the verified extract.",
+      "Load your plot by village + survey above to pre-fill the Survey number and Sub-division.",
+      "Solve the TNGIS GI Viewer login captcha once (reused across plots in this session).",
+      "Click Fetch Patta / Chitta to pull owner names, Patta number, extent, and ULPIN directly.",
+      "Need the signed eservices PDF too? Click Signed PDF (eservices), open eservices.tn.gov.in in your normal browser, and drop the PDF there.",
     ],
     note: "Always verify that the seller's name on the Sale Deed matches the latest Patta owner(s) and check whether it is an Individual Patta or Joint Patta.",
     glossary: [
@@ -324,6 +326,21 @@ export const TOOL_GUIDE = {
       ["HT Corridor / Right of Way", "Horizontal clearance band on both sides of an overhead high-voltage line restricting permanent structures."],
     ],
   },
+  flood: {
+    question: "Flood Risk Check — Check Official Flood Hazard Zones",
+    lead: "Evaluates whether the plot sits inside High, Moderate, or Low flood hazard zones based on mapped inundation datasets.",
+    sourceTag: "Tamil Nadu Flood Hazard Overlay",
+    steps: [
+      "Load your plot above by village and survey number.",
+      "Check whether the parcel maps to High, Moderate, Low, or Unmapped flood hazard.",
+      "Cross-reference adjacent lakes, marshland, or stormwater channels on the interactive map.",
+      "Ask long-time neighbours and local Panchayat/Corporation engineers about historic monsoon water-logging.",
+    ],
+    note: "Hazard maps capture regional terrain susceptibility; verify street-level drainage and plinth height locally.",
+    glossary: [
+      ["Plinth Level", "Height of the building ground floor above finished road level to prevent seasonal stormwater entry."],
+    ],
+  },
   groundwater: {
     question: "Groundwater Depth — Check Nearest CGWB Observation Wells",
     lead: "Finds nearby Central Ground Water Board (CGWB) monitoring wells to report average water-table depth (metres below ground) and multi-year rise or fall trends.",
@@ -337,6 +354,21 @@ export const TOOL_GUIDE = {
     note: "Seasonal post-monsoon and pre-monsoon groundwater depths can vary substantially by aquifer rock type.",
     glossary: [
       ["m bgl (Metres Below Ground Level)", "Standard hydrogeological measurement of depth from ground surface down to the static water table."],
+    ],
+  },
+  borewell: {
+    question: "Borewell / Groundwater Prospects — ISRO Bhuvan-Bhujal (GWIS)",
+    lead: "Shows CGWB observation wells near the plot and links to official ISRO/NRSC groundwater prospect datasets for borewell feasibility research.",
+    sourceTag: "ISRO / NRSC Bhuvan-Bhujal GWIS",
+    steps: [
+      "Load the village + survey plot above.",
+      "Review nearby CGWB observation wells and average groundwater depth.",
+      "Open the official Bhuvan-Bhujal GWIS viewer for prospect zones and hydro-geomorphology.",
+      "Consult a qualified hydrogeologist and obtain required permissions before drilling.",
+    ],
+    note: "Regional prospect maps are indicative — they are not confirmed borewell locations, yields, success probabilities, or plot-level readings.",
+    glossary: [
+      ["Groundwater Prospects", "Regional hydro-geomorphological assessment used to identify favourable zones, not a guaranteed borewell result."],
     ],
   },
   shape: {
@@ -367,6 +399,21 @@ export const TOOL_GUIDE = {
     note: "Affects apartment and commercial height approvals near Chennai, Coimbatore, Madurai, Trichy, and Salem airfields.",
     glossary: [
       ["NOCAS", "No Objection Certificate Application System run by Airports Authority of India for height clearances."],
+    ],
+  },
+  defence: {
+    question: "Defence Perimeter Check — Check Proximity to Military Establishments",
+    lead: "Checks whether your parcel sits inside restricted defence / cantonment perimeter buffers around airbases, firing ranges, or military stations.",
+    sourceTag: "Defence Perimeter Buffer Overlay",
+    steps: [
+      "Load the village and survey plot above.",
+      "Review whether the parcel falls within 100 m / 500 m defence boundary restriction zones.",
+      "Read any mandatory Defence Local Military Authority (LMA) No Objection Certificate notes.",
+      "Verify municipal/DTCP building eligibility before committing advances near cantonments.",
+    ],
+    note: "Constructions near notified defence boundaries often require formal Local Military Authority clearance under MoD guidelines.",
+    glossary: [
+      ["Defence NOC", "Prior permission required from armed forces authorities for construction within notified perimeter bands."],
     ],
   },
   tasmac: {

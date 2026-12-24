@@ -44,11 +44,21 @@ def login_confirmed(st: dict, gone: int, resp, sent_at: float) -> bool:
     return bool(st["out"]) or gone >= GONE_POLLS
 
 
+def _captcha_input(page):
+    try:
+        vis = page.locator("input[placeholder*='captcha' i]:visible").first
+        if vis.count():
+            return vis
+    except Exception:
+        pass
+    return page.get_by_placeholder(re.compile(r"captcha", re.I)).first
+
+
 def submit_login(captcha_text):
     page = _ensure_browser()
     if not captcha_text.strip():
         raise FetchError("Type the captcha shown.", 400)
-    box = page.get_by_placeholder(re.compile(r"captcha", re.I)).first
+    box = _captcha_input(page)
     box.fill(captcha_text.strip())
     S["dialogs"] = []
     sent_at = time.time()

@@ -12,7 +12,7 @@ export const VERDICTS = {
 /** Written rules, printed in "How this score is calculated". */
 export const VERDICT_RULES = [
   { name: VERDICTS.stop.label, text: "Any critical issue: notified for road acquisition, listed as Waqf land, classified as restricted land (poramboke, government, temple, water body, burial ground or Bhoodan), or a pending court case naming a party who is likely the same person." },
-  { name: VERDICTS.resolve.label, text: "Any other issue found (for example an open loan, an owner who differs from the EC, an HT line, a large map overlap, or mapped railway land on the plot), or any hard stop." },
+  { name: VERDICTS.resolve.label, text: "Any other issue found (for example an open loan, an owner who differs from the EC, an HT line, a large map overlap, a high flood hazard, or mapped railway or defence land on the plot), or any hard stop." },
   { name: VERDICTS.inconclusive.label, text: "No issue found, but a key record is missing or incomplete: the EC with its loans read, an EC period of 30 years or more, or a patta owner who matches the latest EC buyer." },
   { name: `${VERDICTS.resolve.label} (open points)`, text: "Key records are complete, but a point marked “Confirm” of moderate severity remains, or the score level is MEDIUM or HIGH." },
   { name: VERDICTS.clear.label, text: "Only when the EC covers 30 years or more with its loans read, the patta owner matches the latest EC buyer, no check found an issue, no hard stop applies, no moderate point is open, and the score level is LOW. Checks not done are listed as not checked; this verdict says nothing about them." },

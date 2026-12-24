@@ -5,7 +5,7 @@ from ..browser.click_text import _click_text
 from ..browser.debug import _debug
 from ..files.save_view import _save_view
 from ..parse.visible_lines import _visible_lines
-from .read_patta import _close_submodals
+from .read_patta import _close_submodals, _portal_alert_message
 from ..state import S
 
 
@@ -68,7 +68,7 @@ def _gvalue_steps(page, out, before):
         print(f"[tngis] G-Value: {len(new)} new line(s) on screen{' + a file' if out.get('guideline_file') else ''}; "
               f"first: {(igr_text.splitlines()[:4] if igr_text else new[:4])!r}", flush=True)
         if not out["guideline_text"] and not out.get("guideline_file"):
-            out["guideline_error"] = f"The GI Viewer's G-Value showed nothing readable. Debug: {_debug('gvalue')}"
+            out["guideline_error"] = _portal_alert_message(page) or f"The GI Viewer's G-Value showed nothing readable. Debug: {_debug('gvalue')}"
     else:
         print("[tngis] G-Value icon not found", flush=True)
         out["guideline_error"] = "The G-Value icon was not found in the GI Viewer."

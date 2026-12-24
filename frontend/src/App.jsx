@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import Header from "./components/Header.jsx";
 import Home from "./components/Home.jsx";
+import LoginPage from "./components/LoginPage.jsx";
 import ToolsPanel from "./components/ToolsPanel.jsx";
 import Footer from "./components/Footer.jsx";
 import MapView from "./map/MapView.jsx";
@@ -59,6 +60,7 @@ export default function App() {
   return (
     <>
       {route.page === "home" && <Home />}
+      {route.page === "login" && <LoginPage />}
       {onReport && (
         <Suspense fallback={null}>
           <ReportScreen route={route} />

@@ -6,7 +6,7 @@ from core.errors import FetchError
 
 from .ai_config import PROVIDER_NAMES
 from .ai_order import first_reply
-from .ec_marks import section_47a
+from .ec_marks import english_party, section_47a
 from .find_loans import _when, find_loans
 from .method_label import method_label
 from .pdf_text import pdf_text
@@ -24,13 +24,20 @@ def use_ai() -> bool:
     return os.environ.get("EC_USE_AI", "false").strip().lower() in ("1", "true", "yes")
 
 
+def _short_ai_error(errors: list[str]) -> str:
+    joined = "; ".join(errors)
+    if "401" in joined or "invalid x-api-key" in joined.lower() or "authentication_error" in joined.lower():
+        return "AI key invalid (401)"
+    return joined[:120]
+
+
 def _read_with_ai(text: str) -> tuple[list[dict] | None, str, str]:
     """(entries or None, method, note) from the first AI reader that succeeds."""
     entries, model, prov, errors = first_reply(lambda p, key: READERS[p](text, key))
     if entries is not None:
         print(f"[ec-loans] read by {PROVIDER_NAMES[prov]} ({model})", flush=True)
         return entries, method_label(prov, model), ""
-    note = (f"AI unavailable ({'; '.join(errors)[:200]}); read by rules instead, so names were not read."
+    note = (f"AI unavailable ({_short_ai_error(errors)}); read by rules instead, so names were not read."
             if errors else NO_KEY_NOTE)
     print(f"[ec-loans] {note}", flush=True)
     return None, "rules", note
@@ -48,6 +55,11 @@ def _read(pdf_path: str) -> tuple[list[dict], str, str, str]:
     entries, method, note = _read_with_ai(text) if use_ai() else (None, "rules", "")
     if entries is None:
         entries = read_with_rules(text)
+        if note and any(e.get("executant") or e.get("claimant") for e in entries):
+            note = note.replace("so names were not read.", "names were read from the document.")
+    for e in entries:
+        e.setdefault("executant_en", english_party(e.get("executant", "")))
+        e.setdefault("claimant_en", english_party(e.get("claimant", "")))
     return entries, method, note, text
 
 

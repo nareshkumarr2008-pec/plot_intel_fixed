@@ -1,7 +1,7 @@
 /* layers & tools */
 #tools {
   position: absolute;
-  top: calc(var(--hh) + 14px);
+  top: calc(var(--header-h, var(--hh)) + 14px);
   right: 14px;
   width: 262px;
   background: var(--surface);

@@ -7,7 +7,7 @@ from core.config import BROWSER_UA, ESERVICES_IGNORE_TLS, PLAYWRIGHT_HEADLESS
 from core.errors import FetchError
 
 from .be_gentle import be_gentle
-from .browser import launch_browser
+from .browser import launch_browser, set_window_state
 from .constants import ESERVICES_URL
 from .open_form import check_portal_maintenance, open_form
 from .send_otp import send_otp
@@ -33,11 +33,21 @@ def dialog_recorder(dialogs: list, tag: str) -> Callable:
     return on_dialog
 
 
-def open_eservices_form(state: dict, link_text: str, tag: str, on_response: Callable | None = None):
+def open_eservices_form(
+    state: dict,
+    link_text: str,
+    tag: str,
+    on_response: Callable | None = None,
+    headless: bool | None = None,
+    start_minimized: bool = False,
+):
     """Launch the session browser, open the eservices form behind link_text and return its page."""
-    open_session_browser(state, lambda pw: launch_browser(pw, PLAYWRIGHT_HEADLESS),
+    use_headless = PLAYWRIGHT_HEADLESS if headless is None else headless
+    open_session_browser(state, lambda pw: launch_browser(pw, use_headless),
                          ignore_https_errors=ESERVICES_IGNORE_TLS, user_agent=BROWSER_UA)
     context, page = state["context"], state["page"]
+    if not use_headless and start_minimized:
+        set_window_state(page, "minimized")
     be_gentle(context)
     if on_response is not None:
         context.on("response", on_response)
@@ -66,6 +76,8 @@ def open_eservices_form(state: dict, link_text: str, tag: str, on_response: Call
     form = open_form(context, page, link_text)
     if form is not page:
         form.on("dialog", on_dialog)
+        if not use_headless and start_minimized:
+            set_window_state(form, "minimized")
     state["page"] = form
     return form
 

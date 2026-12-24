@@ -18,6 +18,8 @@ Plot Intel (by PlotChoice) shows Tamil Nadu survey plots on a map. For any plot 
 >
 > Tests: `cd backend && python -m pytest` (Python) and `cd frontend && npm test` (React).
 >
+> **Subdivision map:** at zoom 16.5 and above, the map batches requests for visible surveys and draws only genuine Polygon/MultiPolygon geometry returned by the authenticated TNGIS GI Viewer. The Land Parcel panel lets you select an available subdivision or **All**; when an exact geometry exists, its centroid and area are calculated from that geometry. Missing geometry is reported rather than estimated. Previously cached geometries can be served before login; new geometry requires the normal TNGIS login and CAPTCHA flow. No additional frontend or Python packages are needed for this feature.
+>
 > **EC2 server:** `bash deploy/ec2.sh` installs Docker, builds the map data, creates the demo login and starts everything. The commands for after deployment are in [deploy/README.md](deploy/README.md).
 >
 > **Map data is not in git.** On a new machine or server (for example a fresh EC2 instance) run `cd backend && python tools/build_all.py` once. It builds whatever is missing and skips the rest (`--list` shows the state). Details, sources and timings: `backend/data/README.md`. It replaces the separate data commands in sections 5, 10 and 10b for a full setup; those commands still work for single steps.

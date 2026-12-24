@@ -78,8 +78,8 @@ const PARTS = [
 const CATEGORY_CHECKS = {
   legal: ["encumbrance", "ec_coverage", "ec_offices", "owner_match", "patta", "classification", "approvals", "waqf", "ecourts", "stamp_47a", "parent_only"],
   records: ["patta", "boundary", "fmb", "wet_land", "classification", "stamp_47a", "parent_only"],
-  environment: ["water", "burial", "groundwater", "soil", "nuisance", "quarry"],
-  infrastructure: ["road", "ht_line", "railway", "aerodrome", "reserve_forest", "sanctuary", "eco_zone", "haca", "sipcot", "asi_monument", "ramsar"],
+  environment: ["water", "burial", "flood_zone", "groundwater", "soil", "nuisance", "quarry"],
+  infrastructure: ["road", "ht_line", "railway", "aerodrome", "defence", "reserve_forest", "sanctuary", "eco_zone", "haca", "sipcot", "asi_monument", "ramsar"],
   market: ["guideline", "tasmac", "nearby", "facilities"],
 };
 

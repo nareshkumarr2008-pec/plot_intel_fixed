@@ -45,6 +45,7 @@ def _open_ec_combos(page):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--zone", default="", help="Only fetch this zone code")
+    ap.add_argument("--district", default="", help="Only fetch this district code")
     args = ap.parse_args()
 
     os.makedirs(VILLAGE_CACHE_DIR, exist_ok=True)
@@ -54,6 +55,8 @@ def main():
         if args.zone and zc != args.zone:
             continue
         for dc, d in z.get("districts", {}).items():
+            if args.district and dc != args.district:
+                continue
             for sc, s in d.get("sros", {}).items():
                 if sc.endswith(":0") or "closed" in (s.get("label") or "").lower():
                     continue
@@ -69,7 +72,11 @@ def main():
     t_start = time.time()
     with sync_playwright() as pw:
         host = urlparse(TNREGINET_ORIGIN).hostname or "tnreginet.gov.in"
-        browser = pw.chromium.launch(headless=True, args=chromium_launch_args(host))
+        launch_args = chromium_launch_args(host)
+        try:
+            browser = pw.chromium.launch(headless=True, args=launch_args)
+        except Exception:
+            browser = pw.chromium.launch(channel="chrome", headless=True, args=launch_args)
         page = browser.new_page()
         _open_ec_combos(page)
         cur_z, cur_d = None, None

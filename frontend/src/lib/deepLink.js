@@ -23,7 +23,7 @@ export const SERVICES = {
   ec: ["ec", {}, "EC"],
   patta: ["eservices", { kind: "patta" }, "Patta"],
   fmb: ["eservices", { kind: "fmb" }, "FMB"],
-  areg: ["eservices", { kind: "areg" }, "A-Register"],
+  areg: ["tngis", { recordKind: "areg" }, "A-Register"],
   tslr: ["tslr", {}, "TSLR"],
   guideline: ["guideline", {}, "Guideline value"],
   waqf: ["waqf", {}, "Waqf lands"],

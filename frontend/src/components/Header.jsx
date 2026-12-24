@@ -6,8 +6,9 @@ import ProductSwitch from "./ProductSwitch.jsx";
 import { goTo } from "../map/navigation.js";
 import SurveyNotice from "./SurveyNotice.jsx";
 import { splitSurvey } from "./surveyNotice.js";
-import { rememberSub } from "../lib/subdiv.js";
+import { chooseAllSubdivisions, rememberSub } from "../lib/subdiv.js";
 import { openHomePage } from "../lib/route.js";
+import TngisAccountButtons from "./TngisAccountButtons.jsx";
 
 const goHome = (e) => {
   e.preventDefault();
@@ -16,7 +17,7 @@ const goHome = (e) => {
 
 const VILLAGE_ZOOM = 15.5;
 
-function DistrictSelect() {
+function DistrictSelect({ onDistrictChange }) {
   const districts = useStore((s) => s.meta?.districts);
   const ds = districts || [];
   const [selected, setSelected] = useState("");
@@ -29,6 +30,7 @@ function DistrictSelect() {
         const val = e.target.value;
         setSelected(val);
         const d = ds[val];
+        onDistrictChange?.(d ? d.name : "");
         if (d)
           useStore.getState().mapApi?.fitBounds(
             [
@@ -55,11 +57,11 @@ function VillageList({ list, onChoose }) {
     <div id="vList">
       {list.length ? (
         list.map((v) => (
-          <button type="button" key={v.code} onClick={() => onChoose(v)}>
+          <button type="button" key={`${v.code}-${v.district || ""}-${v.taluk || ""}`} onClick={() => onChoose(v)}>
             {v.name}{" "}
             <small>
               · {v.taluk}
-              {v.district ? ", " + v.district : ""} · LGD {v.code}
+              {v.district ? ", " + v.district : ""} · {v.n === 0 ? "Urban / directory" : `LGD ${v.code}`}
             </small>
           </button>
         ))
@@ -72,9 +74,9 @@ function VillageList({ list, onChoose }) {
   );
 }
 
-function VillageSearch() {
-  const vs = useVillageSearch();
-  const { text, list, close } = vs;
+function VillageSearch({ district = "" }) {
+  const vs = useVillageSearch({ district });
+  const { text, list, close, reset } = vs;
   const sel = vs.chosen?.code ?? null;
   const [survey, setSurvey] = useState("");
   const [parentHit, setParentHit] = useState(null); // ParcelInfo found by its parent survey
@@ -85,6 +87,9 @@ function VillageSearch() {
   useEffect(() => {
     if (shownId) close();
   }, [shownId, close]);
+  useEffect(() => {
+    reset();
+  }, [district, reset]);
 
   const onInput = (e) => vs.search(e.target.value);
   const choose = (v) => {
@@ -94,12 +99,28 @@ function VillageSearch() {
   };
   const submit = async (ev) => {
     ev.preventDefault();
-    if (!sel) return useStore.getState().setHint("Choose a village from the list first.");
-    if (!survey.trim()) return;
+    const picked = vs.chosen || (list?.length === 1 ? list[0] : null);
+    const code = sel || picked?.code;
+    if (!code) return useStore.getState().setHint("Choose a village from the list first.");
+    if (!sel && picked) choose(picked);
+    if (picked?.n === 0) {
+      useStore.getState().mapApi?.flyTo({ center: [+picked.lng, +picked.lat], zoom: VILLAGE_ZOOM });
+      useStore.getState().setHint(
+        `No survey polygons are mapped for ${picked.name} — zoomed to location. Use Home tools (EC / TSLR / Patta) for records.`,
+      );
+      return;
+    }
+    if (!survey.trim()) {
+      surveyRef.current?.focus();
+      return;
+    }
     setParentHit(null);
-    const p = await goTo(sel, survey.trim());
-    if (p?.match !== "parent") return;
-    rememberSub(p, splitSurvey(p.requested).sub);
+    const p = await goTo(code, survey.trim());
+    if (!p) return;
+    const requestedSub = splitSurvey(survey.trim()).sub;
+    if (requestedSub) rememberSub(p, requestedSub);
+    else chooseAllSubdivisions(p);
+    if (p.match !== "parent") return;
     setParentHit(p);
   };
 
@@ -116,7 +137,6 @@ function VillageSearch() {
         id="qVillage"
         placeholder="Village"
         aria-label="Village"
-        style={{ width: 250 }}
         value={text}
         onChange={onInput}
       />
@@ -126,7 +146,6 @@ function VillageSearch() {
         ref={surveyRef}
         placeholder="Survey number"
         aria-label="Survey number"
-        style={{ width: 120 }}
         value={survey}
         onChange={(e) => setSurvey(e.target.value)}
       />
@@ -165,6 +184,7 @@ function useHeaderHeight(ref) {
 
 export default function Header() {
   const ref = useRef(null);
+  const [district, setDistrict] = useState("");
   useHeaderHeight(ref);
   return (
     <header ref={ref}>
@@ -175,8 +195,8 @@ export default function Header() {
       </h1>
       <DemoTag />
       <ProductSwitch />
-      <DistrictSelect />
-      <VillageSearch />
+      <DistrictSelect onDistrictChange={setDistrict} />
+      <VillageSearch district={district} />
       <button
         type="button"
         className="hd-up hd-tools"
@@ -201,6 +221,13 @@ export default function Header() {
         </svg>
         Upload EC / Patta
       </button>
+      <TngisAccountButtons
+        loginId="hdLogin"
+        logoutId="hdLogout"
+        loginClassName="hd-up"
+        logoutClassName="hd-up"
+        loginText="Login"
+      />
     </header>
   );
 }

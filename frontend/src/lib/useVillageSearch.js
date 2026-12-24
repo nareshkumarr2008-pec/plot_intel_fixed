@@ -41,9 +41,9 @@ export function useVillageSearch({ district = "" } = {}) {
       const id = ++seq.current;
       if (q.length < MIN_QUERY) return setList(null);
       try {
-        const res = await DS.searchVillages(q);
+        const res = await DS.searchVillages(q, district);
         if (id !== seq.current) return;
-        setList(district ? res.filter((v) => sameName(v.district, district)) : res);
+        setList(district ? res.filter((v) => !v.district || sameName(v.district, district)) : res);
       } catch {
         if (id === seq.current) setList(null);
       }
@@ -56,13 +56,13 @@ export function useVillageSearch({ district = "" } = {}) {
     setList(null);
   };
 
-  const reset = () => {
+  const reset = useCallback(() => {
     clearTimeout(timer.current);
     seq.current++;
     setText("");
     setChosen(null);
     setList(null);
-  };
+  }, []);
 
   /** show `value` in the box with `found` already listed (a link's village that needs a pick) */
   const prefill = useCallback((value, found) => {

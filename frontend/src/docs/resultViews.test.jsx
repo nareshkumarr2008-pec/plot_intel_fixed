@@ -24,6 +24,37 @@ describe("result views", () => {
     expect(html).toContain("Download Patta / Chitta");
     expect(html).toContain('href="/api/docs/tngis/file/patta_1.png"');
     expect(html).toContain("Download FMB sketch");
+    expect(html).not.toContain("tngisEservicesFallback");
+  });
+
+  it("TngisResult prompts user to go to eservices portal with Patta link when Patta or FMB is unavailable", () => {
+    const htmlFmbMissing = renderToStaticMarkup(
+      <TngisResult
+        r={{
+          info: { survey: "102", subdiv: "2A" },
+          record_kind: "fmb",
+          fmb_error: "The GI Viewer did not finish loading the official FMB sketch.",
+        }}
+        p={{ survey_no: "102", subdiv: "2A" }}
+      />,
+    );
+    expect(htmlFmbMissing).toContain("FMB sketch could not be fetched from the GI Viewer.");
+    expect(htmlFmbMissing).toContain('href="https://eservices.tn.gov.in/"');
+    expect(htmlFmbMissing).toContain('href="https://eservices.tn.gov.in/login/ViewChitta.html"');
+
+    const htmlPattaMissing = renderToStaticMarkup(
+      <TngisResult
+        r={{
+          info: { survey: "108", subdiv: "2" },
+          record_kind: "patta",
+          patta_error: "no record found",
+        }}
+        p={{ survey_no: "108", subdiv: "2" }}
+      />,
+    );
+    expect(htmlPattaMissing).toContain("Patta / Chitta could not be fetched from the GI Viewer.");
+    expect(htmlPattaMissing).toContain('href="https://eservices.tn.gov.in/"');
+    expect(htmlPattaMissing).toContain('href="https://eservices.tn.gov.in/login/ViewChitta.html"');
   });
   it("GuidelineResult", () => {
     expect(renderToStaticMarkup(<GuidelineResult r={{ status: "x", message: "m" }} />)).toContain("m");

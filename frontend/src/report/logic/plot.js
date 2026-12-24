@@ -5,7 +5,10 @@ const SQM_PER_ACRE = 4046.86;
 export const surveyLabel = (p) => `${p.survey_no}${p.subdiv ? "/" + p.subdiv : ""}`;
 
 /** the survey the records were fetched for: the sub-division picked or typed in, else the map's */
-export const recordsLabel = (p, f) => surveyLabel(f?.subdiv_used ? { ...p, subdiv: f.subdiv_used } : p);
+export const recordsLabel = (p, f) => {
+  if (f?.subdiv_choice === "All") return surveyLabel({ ...p, subdiv: "" });
+  return surveyLabel(f?.subdiv_used ? { ...p, subdiv: f.subdiv_used } : p);
+};
 
 /** "Survey 12/3, Village" (modal header and PDF file name). */
 export const reportTitle = (p, f) => `Survey ${recordsLabel(p, f)}, ${p.village}`;

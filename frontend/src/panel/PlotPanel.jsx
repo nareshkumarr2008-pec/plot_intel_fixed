@@ -10,10 +10,13 @@ import {
   rwCheck,
   waterCheck,
   gwCheck,
+  borewellCheck,
   powerCheck,
   burialCheck,
   nearbyCheck,
   tasmacCheck,
+  floodCheck,
+  defenceCheck,
   soilCheck,
   shapeCheck,
   railwayCheck,
@@ -22,7 +25,7 @@ import {
 } from "./checks.jsx";
 
 /** the details boxes, in the order shown */
-const BOXES = "shape rw water gw soil power burial railway aerodrome quarry nearby tasmac".split(" ");
+const BOXES = "shape rw water gw borewell soil power burial railway aerodrome quarry defence nearby tasmac".split(" ");
 const PANEL_WIDTH = 470;
 
 /** fit the plot and its nearest TASMAC shop on screen, clear of the plot panel */
@@ -42,6 +45,7 @@ export function plotChecks(p) {
     rw: rwCheck(p.road_widening),
     water: waterCheck(p.water),
     gw: gwCheck(p.groundwater),
+    borewell: borewellCheck(p.groundwater),
     soil: soilCheck(p.soil),
     shape: shapeCheck(p.shape),
     power: powerCheck(p.power),
@@ -51,6 +55,8 @@ export function plotChecks(p) {
     railway: railwayCheck(p.railway),
     aerodrome: aerodromeCheck(p.aerodrome),
     quarry: quarryCheck(p.quarry),
+    flood: floodCheck(p.flood),
+    defence: defenceCheck(p.defence),
   };
 }
 

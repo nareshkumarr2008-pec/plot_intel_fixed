@@ -65,5 +65,5 @@ em {
 }
 #map {
   position: absolute;
-  inset: var(--hh) 0 var(--fh) 0;
+  inset: var(--header-h, var(--hh)) 0 var(--fh) 0;
 }

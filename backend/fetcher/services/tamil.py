@@ -47,6 +47,39 @@ def to_latin(s: str) -> str:
     return "".join(out)
 
 
+_INIT_MAP = {
+    "அ": "A", "ஆ": "A", "இ": "I", "ஈ": "E", "உ": "U", "ஊ": "U", "எ": "E", "ஏ": "E",
+    "ஐ": "I", "ஒ": "O", "ஓ": "O", "ஔ": "A", "க": "K", "ங": "N", "ச": "S", "ஞ": "G",
+    "ட": "D", "ண": "N", "த": "T", "ந": "N", "ப": "P", "ம": "M", "ய": "Y", "ர": "R",
+    "ல": "L", "வ": "V", "ழ": "Z", "ள": "L", "ற": "R", "ன": "N", "ஜ": "J", "ஷ": "S",
+    "ஸ": "S", "ஹ": "H",
+}
+
+
+def to_english_name(s: str) -> str:
+    """Transliterate Tamil person name to English preserving single-letter initials (ச->S, சி->C, க->K)."""
+    txt = re.sub(r"\s*\.\s*", ". ", re.sub(r"\s+", " ", (s or "").strip())).strip()
+    if not txt:
+        return ""
+
+    def _conv(tok: str) -> str:
+        dot = tok.endswith(".")
+        core = tok[:-1] if dot else tok
+        if re.fullmatch(r"[A-Za-z]", core):
+            return core.upper() + ("." if dot else "")
+        if has_tamil(core):
+            if re.fullmatch(r"[\u0B85-\u0BB9][\u0BBE-\u0BCD]?", core):
+                ch, sign = core[0], core[1:2]
+                letter = "C" if (ch == "ச" and sign in ("ி", "ீ")) else _INIT_MAP.get(ch, "")
+                if letter:
+                    return letter + ("." if dot else "")
+            word = to_latin(core).capitalize()
+            return word + ("." if dot else "")
+        return tok
+
+    return " ".join(_conv(w) for w in txt.split(" ") if w)
+
+
 def match_key(s: str) -> str:
     """Sound-alike key: 'Thoothukudi', 'Thuthukudi' and 'துத்துக்குடி' all give the same key."""
     s = to_latin(s) if has_tamil(s) else (s or "")

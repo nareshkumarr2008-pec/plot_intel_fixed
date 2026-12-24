@@ -104,3 +104,22 @@ Suggested: GitHub Actions builds the images, pushes to GHCR, then deploys over S
 5. Is AI enabled in production? If so, which provider keys, and where are they stored?
 6. Is x86 or ARM preferred (ARM saves about 20%, but images must be built for it)?
 7. Who gets access (basic auth now), and is something stronger needed?
+
+## 9. Interactive subdivision geometry
+
+At map zoom 16.5 and above, the React map requests geometry for visible parent surveys in center-first batches of six. Requests stop when the view changes or TNGIS reports rate limiting. The frontend calls `POST /api/docs/tngis/survey-subdivisions-geom`; the fetcher reuses its authorized GI Viewer session and caches successful Polygon/MultiPolygon responses in memory and in `backend/fetcher/data/subdiv_geom_cache.sqlite`.
+
+The map uses no generated or estimated parcels. Exact subdivision selection replaces the parent highlight, moves the marker to the geometry centroid, and reports area and centroid from that geometry. Selecting **All** clears the subdivision highlight and requests parent-survey records. If TNGIS returns no matching polygon, the UI clears the previous selection and says that the exact boundary is unavailable. Cached geometry may be returned before login; fetching uncached geometry uses the normal manual login/CAPTCHA flow.
+
+The SQLite file is runtime data, not an application asset. Exclude it, `.env` files, browser profiles, and session data from source or release archives. No new packages are required for this feature.
+
+Focused verification on the current checkout:
+
+| Check | Result |
+|---|---|
+| `cd frontend && npm test -- src/map/subdivisionShapes.test.js src/panel/PlotPanel.test.jsx` | 2 files, 12 tests passed |
+| `cd frontend && npm test -- src/panel/SubdivPicker.test.jsx src/map/interaction.test.js` | 2 files, 24 tests passed |
+| `cd frontend && npm test -- src/components/Header.test.jsx src/store/useStore.test.js src/report/page/cards/PropertyOnMap.test.jsx` | 3 files, 26 tests passed |
+| `cd backend && python -m pytest tests/fetcher/test_tngis_subdivision_geometry.py -q` | 4 tests passed |
+
+The production frontend build and the seven live TNGIS/browser scenarios in the feature requirements have not been verified. In particular, validate uncached survey loading, portal rate limits, CAPTCHA/login expiry, dense subdivision rendering, and real-world areas before production use.

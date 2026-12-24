@@ -85,18 +85,85 @@ def load_json(name: str):
 REG = Registry(DATA)
 NAMES = load_json("names.json")
 
+_CORRUPT_META_RE = re.compile(r"[\r\n:]|\b(?:is_fmb|is_active|view_cadastral|kide|survey_number|lgd_|taluk_code)\b", re.I)
+
+
+def _clean_taluk(t: str) -> str:
+    s = str(t or "").strip()
+    if not s or s == "99999" or _CORRUPT_META_RE.search(s):
+        return ""
+    return s
+
+
+def _is_corrupt_name(name: str) -> bool:
+    s = str(name or "").strip()
+    return not s or bool(_CORRUPT_META_RE.search(s))
+
+
 if REG.mode == "single":
     VILLAGE_PROPS = [f["properties"] for f in REG.villages_all.features]
     VILLAGE_TALUK = {}
     for _r in REG.single.rows:
-        VILLAGE_TALUK.setdefault(_r["lgd_village_code"], NAMES["taluk"].get(_r["lgd_taluk_code"], ""))
+        VILLAGE_TALUK.setdefault(_r["lgd_village_code"], _clean_taluk(NAMES["taluk"].get(_r["lgd_taluk_code"], "")))
+    _BEST_PROPS = VILLAGE_PROPS
 else:
     VILLAGE_PROPS = REG.village_index
-    VILLAGE_TALUK = {v["code"]: v.get("t", "") for v in VILLAGE_PROPS}
-VILLAGE_DISTRICT = {p["code"]: NAMES["district"].get(p.get("d"), "") for p in VILLAGE_PROPS}
+    _BEST_PROPS = REG.clean_villages
+    VILLAGE_TALUK = {v["code"]: _clean_taluk(v.get("t", "")) for v in _BEST_PROPS}
+VILLAGE_DISTRICT = {p["code"]: NAMES["district"].get(p.get("d"), "") for p in _BEST_PROPS}
 # Lower-cased search keys, built once instead of on every keystroke.
-VILLAGE_KEYS = [(p["name"].lower(), p["code"].lower(), VILLAGE_TALUK.get(p["code"], "").lower(), p)
+VILLAGE_KEYS = [(p["name"].lower(), p["code"].lower(),
+                 (_clean_taluk(p.get("t", "")) or VILLAGE_TALUK.get(p["code"], "")).lower(),
+                 (NAMES["district"].get(p.get("d"), "") or VILLAGE_DISTRICT.get(p["code"], "")).lower(), p)
                 for p in VILLAGE_PROPS]
+
+_PHON_SUBS = (("zh", "l"), ("sh", "s"), ("th", "d"), ("dh", "d"), ("kh", "k"), ("gh", "g"),
+              ("bh", "b"), ("ph", "p"), ("ee", "i"), ("oo", "u"), ("aa", "a"))
+
+
+def _norm_key(s: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", re.sub(r"\([^)]*\)", "", str(s or "").lower()))
+
+
+def _phonetic_key(s: str) -> str:
+    s = _norm_key(s)
+    for src, dst in _PHON_SUBS:
+        s = s.replace(src, dst)
+    s = s.replace("p", "b").replace("t", "d").replace("y", "i")
+    return re.sub(r"(.)\1+", r"\1", s)
+
+
+def _relaxed_key(s: str) -> str:
+    low = re.sub(r"\bst\b\.?", "saint", re.sub(r"\([^)]*\)", "", str(s or "").lower()))
+    low = re.sub(r"(?:ai|a)?pettai\b", "pet", low)
+    k = _phonetic_key(low)
+    return re.sub(r"(.)\1+", r"\1", k.replace("o", "u").replace("ai", "e").replace("z", "l"))
+
+
+PLACE_RESULTS = 80
+_EXTRA_PATH = os.path.join(DATA, "places_extra.json")
+_RAW_EXTRA = load_json("places_extra.json") if (REG.mode == "statewide" and os.path.exists(_EXTRA_PATH)) else []
+_ALL_SEARCH_KEYS = []
+for _nl, _cl, _tl, _dl, _p in VILLAGE_KEYS:
+    if _is_corrupt_name(_p.get("name", "")) or _is_corrupt_name(_cl):
+        continue
+    _tk = VILLAGE_TALUK.get(_p["code"], _clean_taluk(_p.get("t", "")))
+    _out = {**_p, "t": _tk, "taluk": _tk, "district": VILLAGE_DISTRICT.get(_p["code"], "")}
+    _blob = f"{_nl} {_tl} {_dl}"
+    _ALL_SEARCH_KEYS.append((_nl, _cl, _tl, _dl, _norm_key(_nl), _phonetic_key(_nl), _relaxed_key(_nl),
+                             _blob, _relaxed_key(_blob), "· village " in _nl, False, _out))
+for _p in _RAW_EXTRA:
+    if _is_corrupt_name(_p.get("name", "")):
+        continue
+    _nl = _p["name"].lower()
+    _tl = _clean_taluk(_p.get("t", "")).lower()
+    _dl = (_p.get("district") or NAMES["district"].get(_p.get("d"), "")).lower()
+    _out = {**_p, "taluk": _clean_taluk(_p.get("t", "")),
+            "district": _p.get("district") or NAMES["district"].get(_p.get("d"), "")}
+    _blob = f"{_nl} {_tl} {_dl}"
+    _ALL_SEARCH_KEYS.append((_nl, _p["code"].lower(), _tl, _dl,
+                             _norm_key(_nl), _phonetic_key(_nl), _relaxed_key(_nl),
+                             _blob, _relaxed_key(_blob), False, True, _out))
 
 
 def _district_extents() -> list[dict]:
@@ -189,9 +256,17 @@ def round_geom(g) -> dict:
     return round_geoms([g])[0]
 
 
+def _point_in_plot(g):
+    """Centroid of g, falling back to representative_point() when g is concave so points inside never miss."""
+    c = g.centroid
+    if g.area > 0 and not g.covers(c):
+        return g.representative_point()
+    return c
+
+
 def info(st: Store, i: int) -> dict:
     r, g = st.rows[i], st.geoms[i]
-    c = g.centroid
+    c = _point_in_plot(g)
     district = NAMES["district"].get(r["lgd_district_code"], r["lgd_district_code"])
     named = [(st.rows[j]["survey_number"], st.geoms[j]) for j in st.tree.query(g, predicate="touches")
              if j != i and st.rows[j]["lgd_village_code"] == r["lgd_village_code"]]
@@ -243,7 +318,16 @@ def _js(x) -> str:
     return _js_str(x) if isinstance(x, str) else json.dumps(x)
 
 
-def parcels_in(bbox: list[float], limit: int = PARCEL_LIMIT) -> RawJSON:
+def _parcel_label(sn, sd) -> str:
+    """Display label for a survey polygon: flags missing/zero parent survey numbers clearly."""
+    s = str(sn or "").strip()
+    d = str(sd or "").strip()
+    if not s or s == "0":
+        return f"Subdiv {d}" if d else "No survey #"
+    return f"{s}/{d}" if d else s
+
+
+def parcels_in(bbox: list[float], limit: int = PARCEL_LIMIT, labels: bool = False) -> RawJSON:
     """Plots in view as GeoJSON text. Each shape's GeoJSON from GEOS goes into the answer as it is: parsing it
     into Python objects and writing it out again took two thirds of the time of a 9,000-plot view."""
     parts, n, truncated = [], 0, False
@@ -259,8 +343,16 @@ def parcels_in(bbox: list[float], limit: int = PARCEL_LIMIT) -> RawJSON:
             shapes = shapely.to_geojson(shapely.transform(st.geoms[idx], _round6))
             val = st.rows.value if hasattr(st.rows, "value") else (lambda i, k: st.rows[i][k])
             for i, shp in zip(idx.tolist(), shapes.tolist()):
-                parts.append(f'{{"type":"Feature","id":{st.gid(i)},"properties":{{"s":{_js(val(i, "survey_number"))},'
-                             f'"v":{_js(val(i, "lgd_village_code"))},"rw":{st.rw.flag(i)}}},"geometry":{shp}}}')
+                raw_sn = val(i, "survey_number")
+                sv = _js(raw_sn)
+                if labels:
+                    raw_sd = val(i, "sub_division") or ""
+                    lbl_txt = _parcel_label(raw_sn, raw_sd)
+                    extra = f',"sd":{_js(raw_sd)},"lbl":{_js(lbl_txt)}'
+                else:
+                    extra = ""
+                parts.append(f'{{"type":"Feature","id":{st.gid(i)},"properties":{{"s":{sv},'
+                             f'"v":{_js(val(i, "lgd_village_code"))},"rw":{st.rw.flag(i)}{extra}}},"geometry":{shp}}}')
             n += len(idx)
         if n >= limit:
             break
@@ -278,22 +370,53 @@ def parcel_at(lng: float, lat: float) -> dict | None:
         if not len(hits):
             hits = st.tree.query(pt, predicate="intersects")
         if len(hits):
-            return info(st, int(min(hits, key=lambda j: st.geoms[j].area)))      # smallest of overlapping plots
+            best = min(hits, key=lambda j: (st.geoms[j].area <= 0, st.geoms[j].area))
+            return info(st, int(best))      # smallest real plot of overlapping plots
     return None
+
+
+def _match_summary(st: Store, ids: list[int]) -> list[dict]:
+    items = []
+    for j in ids[:50]:
+        r, g = st.rows[j], st.geoms[j]
+        c = _point_in_plot(g)
+        sn, sd = r["survey_number"], r["sub_division"] or ""
+        items.append({
+            "id": st.gid(j),
+            "survey_no": sn,
+            "subdiv": sd,
+            "display_label": _parcel_label(sn, sd),
+            "area_sqm": round(area_m2(g), 1),
+            "centroid": [round(c.y, 6), round(c.x, 6)],
+        })
+    items.sort(key=lambda x: (str(x["survey_no"]), str(x["subdiv"]), x["id"]))
+    return items
 
 
 def find(village: str, survey: str) -> dict | None:
     """The survey asked for, else its nearest parent in the snapshot (148/1A2 -> 148/1A, 148/1, 148)."""
-    code = "all" if REG.mode == "single" else REG.village_district.get(village)
-    st = REG.store(code) if code else None
-    if st is None:
-        return None
+    vd_all = getattr(REG, "village_districts", None) or {}
+    codes = ["all"] if REG.mode == "single" else vd_all.get(village) or (
+        [REG.village_district[village]] if village in REG.village_district else []
+    )
     lineage = survey_lineage(survey)
-    for shown in lineage:
-        ids = st.by_vs.get((village, shown))
-        if ids:
-            return {**info(st, ids[0]), "match": "exact" if shown == lineage[0] else "parent",
-                    "requested": lineage[0], "shown": shown}
+    for code in codes:
+        st = REG.store(code)
+        if st is None:
+            continue
+        for shown in lineage:
+            ids = st.by_vs.get((village, shown))
+            if ids:
+                geoms = getattr(st, "geoms", None)
+                pick = min(ids, key=lambda j: (geoms[j].area <= 0, -geoms[j].area)) if geoms is not None else ids[0]
+                out = {**info(st, pick), "match": "exact" if shown == lineage[0] else "parent",
+                       "requested": lineage[0], "shown": shown}
+                if len(ids) > 1:
+                    distinct = {(st.rows[j]["survey_number"], st.rows[j]["sub_division"] or "") for j in ids}
+                    out["ambiguous"] = len(distinct) > 1
+                    out["match_count"] = len(ids)
+                    out["matches"] = _match_summary(st, ids)
+                return out
     return None
 
 
@@ -305,22 +428,65 @@ def outlines_body() -> bytes:
 
 def villages_geo(bbox: list[float], zoom: float) -> dict:
     if REG.mode == "statewide" and zoom < 9:
-        return REG.outlines
+        return {**REG.outlines, "complete": True, "truncated": False}
+    all_codes = REG.codes_for_bbox(bbox)
+    complete = len(all_codes) <= OUTLINE_DISTRICTS
     feats = []
-    for code in REG.codes_for_bbox(bbox)[:OUTLINE_DISTRICTS]:
+    for code in all_codes[:OUTLINE_DISTRICTS]:
         feats += REG.villages(code).in_bbox(bbox)
         if len(feats) > OUTLINE_FEATURES:
+            feats = feats[:OUTLINE_FEATURES]
+            complete = False
             break
-    return {"type": "FeatureCollection", "features": feats}
+    return {"type": "FeatureCollection", "features": feats, "complete": complete, "truncated": not complete}
 
 
-def search_villages(text: str) -> list[dict]:
+def search_villages(text: str, district: str = "") -> list[dict]:
     """Villages whose name or taluk contains the text, or whose LGD code equals it; name prefix matches first."""
     s = text.strip().lower()
-    hits = (k for k in VILLAGE_KEYS if not s or s in k[0] or s == k[1] or s in k[2])
-    top = heapq.nsmallest(VILLAGE_RESULTS, hits, key=lambda k: (s not in k[0], not k[0].startswith(s), k[3]["name"]))
+    d = district.strip().lower()
+    hits = (k for k in VILLAGE_KEYS if (not d or k[3] == d) and (not s or s in k[0] or s == k[1] or s in k[2]))
+    top = heapq.nsmallest(VILLAGE_RESULTS, hits, key=lambda k: (s not in k[0], not k[0].startswith(s), k[4]["name"]))
     return [{**p, "taluk": VILLAGE_TALUK.get(p["code"], ""), "district": VILLAGE_DISTRICT.get(p["code"], "")}
             for *_, p in top]
+
+
+def search_places(text: str, district: str = "") -> list[dict]:
+    """Extended search across cadastral villages, LGD villages/localbodies, urban suburbs/hamlets, multi-word queries, and Tamil-English spelling variants."""
+    s = text.strip().lower()
+    d = district.strip().lower()
+    nk_s = _norm_key(s)
+    sp = _phonetic_key(s)
+    sr = _relaxed_key(s)
+    words = [w for w in re.split(r"[\s,]+", s) if w]
+    multi = [(_norm_key(w), _relaxed_key(w), w) for w in words] if len(words) >= 2 else []
+    use_phon = len(sp) >= 3
+    scored = []
+    for nl, cl, tl, dl, nkn, pkn, rkn, blob, rblob, is_ph, is_extra, out in _ALL_SEARCH_KEYS:
+        if d and dl != d:
+            continue
+        if not s:
+            tier = 1
+        elif nkn == nk_s or s == cl or rkn == sr:
+            tier = 0
+        elif nl.startswith(s) or (nk_s and nkn.startswith(nk_s)):
+            tier = 1
+        elif s in nl or (nk_s and nk_s in nkn):
+            tier = 2
+        elif use_phon and sp in pkn:
+            tier = 3 if pkn.startswith(sp) else 4
+        elif len(sr) >= 4 and sr in rkn:
+            tier = 4 if rkn.startswith(sr) else 5
+        elif multi and all((rw in blob or (rkw and rkw in rblob) or (nkw and nkw in nkn)) for nkw, rkw, rw in multi):
+            # Prefer when the first word matches the place name itself rather than taluk/district alone
+            tier = 3 if (multi[0][2] in nl or (multi[0][1] and multi[0][1] in rkn)) else 5
+        elif s in tl:
+            tier = 6
+        else:
+            continue
+        scored.append(((tier, is_ph, is_extra, out["name"]), out))
+    top = heapq.nsmallest(PLACE_RESULTS, scored, key=lambda item: item[0])
+    return [out for _, out in top]
 
 
 def _encode(obj) -> bytes:
@@ -385,11 +551,13 @@ def _bbox(q: dict) -> list[float]:
 ROUTES = {
     "/api/meta": lambda q: meta(),
     "/api/villagegeo": lambda q: villages_geo(_bbox(q), _number(q, "z", 12.0)),
-    "/api/parcels": lambda q: parcels_in(_bbox(q)),
+    "/api/parcels": lambda q: parcels_in(_bbox(q), labels=q.get("labels", "").lower() in ("1", "true", "yes")),
     "/api/tasmac": lambda q: TASMAC.in_bbox(_bbox(q)),
     "/api/parcel": lambda q: parcel_at(_number(q, "lng"), _number(q, "lat")),
     "/api/find": lambda q: find(q.get("village", ""), q.get("survey", "")),
-    "/api/villages": lambda q: search_villages(q.get("q", "")),
+    "/api/villages": lambda q: (search_places if q.get("all", "").lower() in ("1", "true", "yes") else search_villages)(
+        q.get("q", ""), q.get("district", "")
+    ),
     "/api/nearby-railway": lambda q: railway_db.nearby_railway(
         _number(q, "lat"), _number(q, "lng"), q.get("district", "")
     ),
@@ -473,7 +641,12 @@ class H(SimpleHTTPRequestHandler):
         return fetcher_bridge.handle(self, method, m.group(1), m.group(2), u.query, body)
 
     def do_POST(self):
-        n = int(self.headers.get("Content-Length") or 0)
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return self.send_json({"detail": "Invalid Content-Length header."}, 400)
+        if n < 0:
+            return self.send_json({"detail": "Invalid Content-Length header."}, 400)
         limit = UPLOAD_LIMIT if self.path.startswith("/api/docs/upload/") else POST_LIMIT
         if n > limit:
             return self.send_json({"detail": "Request body too large."}, 413)
@@ -499,6 +672,8 @@ class H(SimpleHTTPRequestHandler):
                 return self.send_json({"detail": bad_request_detail(e)}, 400)
         route = ROUTES.get(u.path)
         if route is None:
+            if u.path.startswith("/api/"):
+                return self.send_json({"detail": f"Unknown API endpoint: {u.path}"}, 404)
             return self._static()
         if u.path in SKIP_IF_GONE and self._client_gone():
             self.close_connection = True
@@ -524,6 +699,9 @@ class H(SimpleHTTPRequestHandler):
 class PooledHTTPServer(ThreadingHTTPServer):
     """Requests run on a fixed pool of WORKERS threads; ThreadingHTTPServer starts a new thread for every request,
     without a limit, so a fast pan could pile up dozens of threads computing views nobody waits for."""
+
+    # On Windows, SO_REUSEADDR allows two processes to bind the same port simultaneously and split connections.
+    allow_reuse_address = os.name != "nt"
 
     def __init__(self, address, handler, workers: int = WORKERS):
         super().__init__(address, handler)

@@ -47,6 +47,17 @@ def lookup(district, taluk, village, survey, clock=time.monotonic):
         if e.status_code == 503:                     # eservices_ajax reports the portal's 429 as 503
             _state["blocked_until"] = clock() + COOLDOWN_S
             raise FetchError(str(e), 429)
+        if "HTTP 400" in str(e) or e.status_code == 404:
+            # Rural Chitta rejects some urban/split village/taluk combinations (HTTP 400/404); report cleanly.
+            result = {
+                "survey_no": key[3],
+                "known": False,
+                "subdivisions": [],
+                "source": f"{SOURCE} (not listed for this village code)",
+                "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            }
+            _cache.put(key, result)
+            return result
         raise
     result = {"survey_no": key[3], "known": known, "subdivisions": codes, "source": SOURCE,
               "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}

@@ -44,8 +44,19 @@ def start_search(state: dict, payload: dict) -> dict:
           f"survey {payload['survey_no']!r} sub-div {payload.get('sub_division')!r}")
 
     captured: dict = {}
-    state.update(captured=captured, patta_no="", match_key=payload["survey_no"], dialogs=[],
-                 areg_survey=(payload["survey_no"], payload.get("sub_division", "")))
+    state.update(
+        captured=captured,
+        patta_no="",
+        match_key=payload["survey_no"],
+        dialogs=[],
+        district=payload.get("district", ""),
+        taluk=payload.get("taluk", ""),
+        village=payload.get("village", ""),
+        survey_no=payload["survey_no"],
+        sub_division=payload.get("sub_division", ""),
+        search_by="survey",
+        areg_survey=(payload["survey_no"], payload.get("sub_division", "")),
+    )
     try:
         page = eservices_shared.open_eservices_form(state, A_REGISTER_LINK_TEXT, "a-register",
                                                     lambda r: view_patta_service._capture_result_asset(captured, r))
@@ -99,6 +110,10 @@ def download_path(sid: str) -> str:
     return view_patta_service.download_path(sid)
 
 
+def verify_download_sha256(sid: str) -> str:
+    return view_patta_service.verify_download_sha256(sid)
+
+
 # Words seen in A-Register classification, owner and remarks columns. They are matched on the whole
 # text, so a hit is a flag to confirm on the extract, not a legal finding.
 FLAG_WORDS = {
@@ -106,13 +121,13 @@ FLAG_WORDS = {
     "water_body": ["ஏரி", "குளம்", "குட்டை", "கண்மாய்", "கண்மாய", "ஊருணி", "ஓடை", "வாய்க்கால்", "தாங்கல்", "நீர்நிலை", "ஆற்றுப்",
                    "eri", "kulam", "kuttai", "kanmoi", "kanmai", "oorani", "odai", "vaikkal", "thangal", "tank poramboke", "water body", "river"],
     "poramboke": ["புறம்போக்கு", "poramboke", "porambokku", "purambokku"],
-    "government": ["அரசு நிலம்", "அரசு புறம்போக்கு", "அனாதீனம்", "அநாதீனம்", "government land", "anadheenam", "anatheenam"],
+    "government": ["அரசு நிலம்", "அரசு புறம்போக்கு", "அரசு", "அனாதீனம்", "அநாதீனம்", "government land", "government", "anadheenam", "anatheenam"],
     "natham": ["நத்தம்", "natham"],
     "burial": ["மயானம்", "சுடுகாடு", "இடுகாடு", "burial", "mayanam", "cremation"],
     "road": ["சாலை புறம்போக்கு", "வண்டிப்பாதை", "பாதை புறம்போக்கு", "road poramboke", "cart track"],
     "inam": ["இனாம்", "inam"],
 }
-PRIVATE_WORDS = ["ரயத்துவாரி", "ரையத்துவாரி", "ryotwari", "rayatwari", "patta land"]
+PRIVATE_WORDS = ["ரயத்துவாரி", "ரையத்துவாரி", "தனியார்", "பட்டா நிலம்", "ryotwari", "rayatwari", "rayathuvari", "patta land", "private"]
 # The irrigation-source field names the tank that waters the field, not the land itself; cut it and the footer.
 _IRRIGATION = re.compile(r"(பாசன\s*ஆதாரம்|source of irrigation|irrigation source)[^\n]*?(?=\s\d{1,2}\s*\.|\n|$)", re.I)
 _FOOTER = re.compile(r"(மேற்கண்ட\s*தகவல்|the above information|computer[- ]generated).*", re.I | re.S)
@@ -150,6 +165,152 @@ def classify(text: str) -> dict:
         verdict = "unknown"
     return {"verdict": verdict, "private": private, "flags": flags,
             "labels": [LABELS[f] for f in flags], "words": {k: v for k, v in hits.items() if v}}
+
+
+_EMPTY_VALS = {"", "-", "--", "---", "nil", "null", "none", "n/a", "na", "no"}
+_POS_VALS = {"yes", "y", "true", "1"}
+_PORAMBOKE_KEY = re.compile(r"poramboke|புறம்போக்கு", re.I)
+_PATTA_KEY = re.compile(r"^patta\s*(no|number)?$|பட்டா\s*(எண்)?", re.I)
+_GOVT_PRI_KEY = re.compile(r"govt|government|land\s*type$|landtype|classification|tenure|வகை", re.I)
+_EXCLUDED_SCAN_KEY = re.compile(
+    r"poramboke|புறம்போக்கு|irrigation|irr\s*source|பாசன|district|taluk|village|survey|subdiv|ulpin|lgd|form\d*no|remarks?|part\s*ind|dept\s*name|patta|பட்டா",
+    re.I,
+)
+
+
+def _is_empty_val(v) -> bool:
+    return re.sub(r"\s+", " ", str(v or "")).strip().lower() in _EMPTY_VALS
+
+
+def classify_land_details(rows: list, fields: dict | None = None, raw_text: str = "") -> dict | None:
+    """Classify structured GI Viewer A-Register rows/fields without misreading empty labels like 'Poramboke: -'."""
+    kv: dict[str, str] = {}
+    for k, v in (fields or {}).items():
+        if k is not None and str(k).strip():
+            kv[str(k).strip()] = str(v or "").strip()
+    for r in rows or []:
+        if isinstance(r, list) and len(r) >= 2 and str(r[0] or "").strip():
+            k = str(r[0]).strip()
+            if k.lower() != "field":
+                kv.setdefault(k, str(r[1] or "").strip())
+
+    if not kv and not (raw_text or "").strip():
+        return None
+    if not kv:
+        return classify(raw_text)
+
+    # Scan only safe value strings (never label names like 'Poramboke' when value is '-').
+    value_parts = []
+    poramboke_text = ""
+    poramboke_desc = ""
+    poramboke_positive = False
+    patta_no = ""
+    land_type_en = ""
+    land_type_ta = ""
+    land_type = ""
+
+    for k, v in kv.items():
+        kl = k.lower()
+        vl = v.strip().lower()
+        if kl in ("land type eng", "landtypeeng"):
+            land_type_en = "" if _is_empty_val(v) else v
+        elif kl in ("land type tamil", "landtypetamil"):
+            land_type_ta = "" if _is_empty_val(v) else v
+        elif kl in ("land type", "landtype"):
+            land_type = "" if _is_empty_val(v) else v
+        elif _PATTA_KEY.search(k):
+            if not _is_empty_val(v) and v != "0":
+                patta_no = v
+
+        if _PORAMBOKE_KEY.search(k):
+            if kl in ("poramboke", "புறம்போக்கு"):
+                poramboke_text = v
+            else:
+                poramboke_desc = v
+            if not _is_empty_val(v):
+                if vl in _POS_VALS or "poramboke" in vl or "புறம்போக்கு" in v:
+                    poramboke_positive = True
+                elif kl != "poramboke":
+                    # Non-empty Poramboke Desc carries actual poramboke description
+                    poramboke_positive = True
+                value_parts.append(v)
+            continue
+
+        if _EXCLUDED_SCAN_KEY.search(k):
+            # Only scan Govt/Private/Classification keys if matched below
+            if not _GOVT_PRI_KEY.search(k):
+                continue
+        if not _is_empty_val(v):
+            value_parts.append(v)
+
+    base = classify(" ".join(value_parts))
+    flags = list(base["flags"])
+    words = dict(base["words"])
+    if poramboke_positive and "poramboke" not in flags:
+        flags.append("poramboke")
+        words["poramboke"] = [p for p in (poramboke_text, poramboke_desc) if not _is_empty_val(p)] or ["Yes"]
+
+    restricted = [f for f in flags if f in RESTRICTED]
+    # Strict rule: never infer private ownership merely from a Patta number or owner table.
+    private = bool(base["private"] and not restricted)
+
+    if restricted:
+        verdict = "restricted"
+    elif private:
+        verdict = "private"
+    elif flags:
+        verdict = "check"
+    else:
+        verdict = "unknown"
+
+    lt_combined = " / ".join(x for x in (land_type_en, land_type_ta) if x)
+    tenure_disp = land_type
+    if verdict == "restricted":
+        cls_label = ", ".join(LABELS[f] for f in restricted)
+        if tenure_disp and tenure_disp.lower() not in cls_label.lower():
+            cls_label = f"{cls_label} · {tenure_disp}"
+        if lt_combined:
+            cls_label = f"{cls_label} · {lt_combined}"
+    elif verdict == "private":
+        parts = ["Private / Patta land"]
+        if tenure_disp:
+            parts.append(tenure_disp)
+        if lt_combined:
+            parts.append(lt_combined)
+        cls_label = " · ".join(parts)
+    elif verdict == "check":
+        cls_label = ", ".join(LABELS[f] for f in flags)
+        if lt_combined:
+            cls_label = f"{cls_label} · {lt_combined}"
+    elif lt_combined:
+        cls_label = f"Classification unavailable ({lt_combined} recorded; tenure not specified)"
+    else:
+        cls_label = "Classification unavailable"
+
+    ext_hect = next((kv[k] for k in kv if k.lower() in ("ext hect", "exthect") and not _is_empty_val(kv[k])), "")
+    ext_ares = next((kv[k] for k in kv if k.lower() in ("ext ares", "extares") and not _is_empty_val(kv[k])), "")
+    extent_parts = []
+    if ext_hect:
+        extent_parts.append(f"{ext_hect} Hect")
+    if ext_ares:
+        extent_parts.append(f"{ext_ares} Ares")
+
+    return {
+        "verdict": verdict,
+        "private": private,
+        "flags": flags,
+        "labels": [LABELS[f] for f in flags],
+        "words": words,
+        "patta_no": patta_no,
+        "tenure": tenure_disp,
+        "land_type": lt_combined or tenure_disp,
+        "land_type_en": land_type_en,
+        "land_type_ta": land_type_ta,
+        "poramboke": poramboke_text,
+        "poramboke_desc": poramboke_desc,
+        "extent": " ".join(extent_parts),
+        "classification_label": cls_label,
+    }
 
 
 # The A-Register gives the survey number from before the resurvey ("பழைய புல எண்", old S.No.), which old deeds

@@ -6,10 +6,9 @@ import { reportId } from "./reportId.js";
 
 export const REPORT_HIDDEN_CHECK_IDS = new Set([
   "ec_offices",
+  "flood_zone",
   "wet_land",
   "acquisition",
-  "flood_zone",
-  "defence",
   "reserve_forest",
   "sanctuary",
   "eco_zone",

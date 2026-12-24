@@ -181,6 +181,9 @@ describe("loan table", () => {
       date: "d",
       nature: "Mortgage",
       claimant: "Bank",
+      claimantTa: "",
+      executant: "",
+      executantTa: "",
       amount: "₹5,00,000",
       cls: "open",
       status: "OPEN",
@@ -210,7 +213,9 @@ describe("loan table", () => {
     expect(v.note).toBe("n");
     expect(v.unmatched).toBe("7, 8");
     expect(v.loans).toHaveLength(1);
-    expect(v.all).toEqual([{ docNo: "1", date: "d", nature: "Mortgage", kind: "loan" }]);
+    expect(v.all).toEqual([
+      { docNo: "1", date: "d", nature: "Mortgage", kind: "loan", executant: "", executantTa: "", claimant: "", claimantTa: "", amount: "" },
+    ]);
   });
   it("view without loans", () => {
     const v = loanView({ verdict: "No loans", method: "rules" });

@@ -48,7 +48,11 @@ describe("<PlotPanel>", () => {
     expect(document.getElementById("actLoan").className).toContain("bad");
     expect(document.getElementById("actWaqf").textContent).toBe("Waqf land");
     fireEvent.click(document.getElementById("actPatta"));
-    expect(useStore.getState().dialog).toMatchObject({ kind: "eservices", props: { kind: "patta" } });
+    expect(useStore.getState().dialog).toMatchObject({ kind: "tngis", props: { recordKind: "patta" } });
+    fireEvent.click(document.getElementById("actFMB"));
+    expect(useStore.getState().dialog).toMatchObject({ kind: "tngis", props: { recordKind: "fmb" } });
+    fireEvent.click(document.getElementById("actAReg"));
+    expect(useStore.getState().dialog).toMatchObject({ kind: "tngis", props: { recordKind: "areg" } });
   });
 
   it("adjoining surveys and the close control are buttons", () => {

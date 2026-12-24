@@ -35,9 +35,29 @@ export function useEservicesFlow({ p, kind, forReport }) {
   const [captchaImg, setCaptchaImg] = useState("");
   const [captchaText, setCaptchaText] = useState("");
   const [goLabel, setGoLabel] = useState("Get OTP");
+  const [humanVerify, setHumanVerify] = useState(false);
   const [result, setResult] = useState(null); // {r, sid}
 
+  const pollTimer = useRef(null);
+  const pollSeq = useRef(0);
+  const pollingRef = useRef(false);
+
+  const stopPoll = () => {
+    pollSeq.current += 1;
+    pollingRef.current = false;
+    clearTimeout(pollTimer.current);
+    pollTimer.current = null;
+    if (alive.current) setHumanVerify(false);
+  };
+
+  const cancelSession = (oldSid) => {
+    if (!oldSid || kind !== "patta") return;
+    api(`/api/docs/${kind}/cancel`, { session_id: oldSid }).catch(() => {});
+  };
+
   const resetPortalSession = () => {
+    stopPoll();
+    cancelSession(sid.current);
     sid.current = null;
     filled.current = null;
     setOtpShown(false);
@@ -58,7 +78,15 @@ export function useEservicesFlow({ p, kind, forReport }) {
   const [otpFocus, setOtpFocus] = useState(0);
   const [capFocus, setCapFocus] = useState(0);
 
-  useEffect(() => () => clearTimeout(timer.current), []); // closing the dialog stops the "next step" timer
+  useEffect(() => () => {
+    clearTimeout(timer.current);
+    clearTimeout(pollTimer.current);
+    pollSeq.current += 1;
+    if (pollingRef.current && sid.current && kind === "patta") {
+      api(`/api/docs/${kind}/cancel`, { session_id: sid.current }).catch(() => {});
+    }
+    pollingRef.current = false;
+  }, []); // closing the dialog stops timers and polling
   useEffect(() => {
     if (otpFocus) otpInput.current?.focus();
   }, [otpFocus]);
@@ -98,6 +126,66 @@ export function useEservicesFlow({ p, kind, forReport }) {
     startFill();
   };
 
+  const startHumanVerifyPoll = (sessionId, mob = "") => {
+    if (!sessionId) return;
+    stopPoll();
+    const mySeq = pollSeq.current;
+    pollingRef.current = true;
+    if (alive.current) {
+      setHumanVerify(true);
+      setLocking(false);
+    }
+    S.busy("Patta details filled. Complete 'I'm a human' in the opened browser window…");
+
+    const tick = async () => {
+      if (!alive.current || mySeq !== pollSeq.current) return;
+      try {
+        const r = await api(`/api/docs/${kind}/poll`, { session_id: sessionId });
+        if (!alive.current || mySeq !== pollSeq.current) return;
+        if (r.status === "waiting") {
+          pollTimer.current = setTimeout(tick, 1200);
+          return;
+        }
+        pollingRef.current = false;
+        setHumanVerify(false);
+        setLocking(false);
+        if (r.status === "filled") {
+          S.ok(r.message || "Human verification complete. Enter your mobile number and press Get OTP.");
+          return;
+        }
+        if (r.status === "otp_sent") {
+          otpAsked(mob || vref.current.mobile.trim(), r);
+          return;
+        }
+        if (r.status === "captcha") {
+          setCaptchaImg(r.captcha_image_base64 || "");
+          setCaptchaText("");
+          setCapFocus((n) => n + 1);
+          S.ok(r.message || "Enter the captcha value shown above and click Submit.");
+          return;
+        }
+        if (r.status === "success") {
+          finishSuccess(r);
+          return;
+        }
+        sid.current = null;
+        filled.current = null;
+        setGoLabel("Get OTP");
+        S.err(r.message || "Verification did not complete.");
+      } catch (e) {
+        if (!alive.current || mySeq !== pollSeq.current) return;
+        pollingRef.current = false;
+        setHumanVerify(false);
+        setLocking(false);
+        sid.current = null;
+        filled.current = null;
+        setGoLabel("Get OTP");
+        S.err(e.message);
+      }
+    };
+    pollTimer.current = setTimeout(tick, 1000);
+  };
+
   // The form is filled on eservices straight away; only Get OTP needs the mobile number.
   const startFill = () => {
     if (!p.district || !p.taluk || !p.village) {
@@ -109,6 +197,8 @@ export function useEservicesFlow({ p, kind, forReport }) {
       return null;
     }
     if (by() === "survey" && !vref.current.survey.trim()) return null;
+    stopPoll();
+    cancelSession(sid.current);
     sid.current = null;
     setCaptchaImg("");
     setCaptchaText("");
@@ -120,6 +210,10 @@ export function useEservicesFlow({ p, kind, forReport }) {
       .then((r) => {
         if (stale()) return filled.current;
         sid.current = r.session_id;
+        if (r.status === "human_verify") {
+          startHumanVerifyPoll(r.session_id);
+          return false;
+        }
         S.ok("The eservices form is filled. Enter your mobile number and press Get OTP.");
         return true;
       })
@@ -132,6 +226,41 @@ export function useEservicesFlow({ p, kind, forReport }) {
       });
     filled.current = pr;
     return pr;
+  };
+
+  const onFillAndVerify = async () => {
+    if (!p.district || !p.taluk || !p.village) return S.err("This plot has no district, taluk or village on the map.");
+    if (isCoreChennaiUrban(p)) return showUrbanRedirect();
+    if (by() === "survey" && !vref.current.survey.trim()) return S.err("Enter the survey number.");
+    if (by() === "patta" && !vref.current.patta.trim()) return S.err("Enter the patta number.");
+    const mob = vref.current.mobile.trim();
+    if (mob && !isMobile(mob)) return S.err("Enter a 10-digit mobile number, or leave it blank.");
+    if (mob) saveMobile(mob);
+    stopPoll();
+    cancelSession(sid.current);
+    sid.current = null;
+    filled.current = null;
+    if (alive.current) setLocking(true);
+    S.busy("Opening eservices.tn.gov.in and filling Patta details…");
+    try {
+      const res = await api(`/api/docs/${kind}/start-search`, body(mob));
+      sid.current = res.session_id;
+      if (res.status === "human_verify") {
+        startHumanVerifyPoll(res.session_id, mob);
+        return;
+      }
+      if (res.status === "otp_sent") {
+        otpAsked(mob, res);
+        return;
+      }
+      S.ok("The eservices form is filled. Enter your mobile number and press Get OTP.");
+    } catch (e) {
+      sid.current = null;
+      S.err(e.message);
+      offerSubdivs(e.message);
+    } finally {
+      if (alive.current && !pollingRef.current) setLocking(false);
+    }
   };
 
   const onGo = async () => {
@@ -155,6 +284,10 @@ export function useEservicesFlow({ p, kind, forReport }) {
         res = await api(`/api/docs/${kind}/start-search`, body(mob));
         sid.current = res.session_id;
       }
+      if (res.status === "human_verify") {
+        startHumanVerifyPoll(sid.current, mob);
+        return;
+      }
       otpAsked(mob, res);
     } catch (e) {
       if (/session.*expired|not found/i.test(e.message) && sid.current) {
@@ -165,6 +298,10 @@ export function useEservicesFlow({ p, kind, forReport }) {
           S.busy("The earlier eservices session has closed. Opening a new one and requesting the OTP…");
           const res = await api(`/api/docs/${kind}/start-search`, body(mob));
           sid.current = res.session_id;
+          if (res.status === "human_verify") {
+            startHumanVerifyPoll(sid.current, mob);
+            return;
+          }
           otpAsked(mob, res);
           return;
         } catch (e2) {
@@ -176,7 +313,7 @@ export function useEservicesFlow({ p, kind, forReport }) {
       S.err(e.message);
       offerSubdivs(e.message);
     } finally {
-      if (alive.current) setLocking(false);
+      if (alive.current && !pollingRef.current) setLocking(false);
     }
   };
 
@@ -273,6 +410,8 @@ export function useEservicesFlow({ p, kind, forReport }) {
   };
 
   const onRefresh = () => {
+    stopPoll();
+    cancelSession(sid.current);
     sid.current = null;
     filled.current = null;
     setV("otp", "");
@@ -308,8 +447,8 @@ export function useEservicesFlow({ p, kind, forReport }) {
 
   const urbanOnly = isCoreChennaiUrban(p) || rich?.kind === "urban";
   return {
-    ...{ isFmb, isAreg, surveyOnly, urbanOnly, st, rich },
+    ...{ isFmb, isAreg, surveyOnly, urbanOnly, st, rich, humanVerify },
     ...{ vals, setV, changeProps, otpShown, locking, captchaImg, captchaText, setCaptchaText, goLabel, result },
-    ...{ otpInput, capInput, onGo, onRefresh, startFill, resetPortalSession, onOtpGo, onCaptchaGo, onPickSub },
+    ...{ otpInput, capInput, onGo, onFillAndVerify, onRefresh, startFill, resetPortalSession, onOtpGo, onCaptchaGo, onPickSub },
   };
 }

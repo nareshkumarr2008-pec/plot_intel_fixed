@@ -21,10 +21,10 @@ export const TASMAC_MIN_ZOOM = 11;
 export const LAYER_COLORS = {
   village: "#c6ff00",
   district: "#b71c1c",
-  survey: "#ff1493",
+  survey: "#e91e63",
   corridor: "#ff6d00",
   tasmac: "#7b1fa2",
-  surveyLabel: "#d50000",
+  surveyLabel: "#ffffff",
 };
 
 export const BASEMAPS = {
@@ -36,7 +36,9 @@ export const BASEMAPS = {
   Satellite: {
     tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
     attribution: "Imagery © Esri, Maxar, Earthstar Geographics",
-    maxzoom: 19,
+    // Esri serves grey "Map data not yet available" placeholders past z=17 in rural Tamil Nadu;
+    // capping maxzoom makes MapLibre smoothly overzoom real imagery at z=18-20.
+    maxzoom: 17,
   },
   Terrain: {
     tiles: ["https://a.tile.opentopomap.org/{z}/{x}/{y}.png"],
@@ -56,7 +58,7 @@ export const MAP_STYLE = {
 /** layer ids switched by each "Layers" checkbox */
 export const LAYER_GROUPS = {
   village: ["village-line"],
-  survey: ["survey-line"],
+  survey: ["survey-line", "subdivision-fill", "subdivision-outline-contrast", "subdivision-outline", "subdivision-label"],
   labels: ["survey-label", "village-label", "highway-label"],
   tasmac: ["tasmac-dot", "tasmac-label"],
   roads: ["corridor-fill", "corridor-line", "highway-line", "rw-parcel-fill"],
@@ -86,6 +88,8 @@ export function addBaseLayers(map) {
   map.addSource("survey-labels", { type: "geojson", data: EMPTY });
   map.addSource("village-labels", { type: "geojson", data: EMPTY });
   map.addSource("selected", { type: "geojson", data: EMPTY });
+  map.addSource("subdivisions", { type: "geojson", data: EMPTY });
+  map.addSource("subdivision-labels", { type: "geojson", data: EMPTY });
 
   map.addLayer({
     id: "village-fill",
@@ -100,7 +104,7 @@ export function addBaseLayers(map) {
     minzoom: SURVEY_MIN_ZOOM,
     paint: {
       "line-color": LAYER_COLORS.survey,
-      "line-width": ["interpolate", ["linear"], ["zoom"], 13, 0.4, 14.5, 0.8, 18, 2.2],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 13, 0.35, 14.5, 0.65, 18, 1.2],
     },
   });
   map.addLayer({
@@ -124,16 +128,37 @@ export function addBaseLayers(map) {
     },
   });
   map.addLayer({
+    id: "subdivision-fill",
+    type: "fill",
+    source: "subdivisions",
+    minzoom: 16.5,
+    paint: { "fill-color": "#ffffff", "fill-opacity": 0.02 },
+  });
+  map.addLayer({
     id: "selected-fill",
     type: "fill",
     source: "selected",
-    paint: { "fill-color": "#00e5ff", "fill-opacity": 0.18 },
+    paint: { "fill-color": "#2563eb", "fill-opacity": 0.22 },
+  });
+  map.addLayer({
+    id: "subdivision-outline-contrast",
+    type: "line",
+    source: "subdivisions",
+    minzoom: 16.5,
+    paint: { "line-color": "#17212b", "line-width": 3, "line-opacity": 0.8 },
+  });
+  map.addLayer({
+    id: "subdivision-outline",
+    type: "line",
+    source: "subdivisions",
+    minzoom: 16.5,
+    paint: { "line-color": "#ffffff", "line-width": 1.4, "line-opacity": 0.95 },
   });
   map.addLayer({
     id: "selected-line",
     type: "line",
     source: "selected",
-    paint: { "line-color": "#00e5ff", "line-width": ["case", ["boolean", ["get", "focus"], false], 4, 2.5] },
+    paint: { "line-color": "#2563eb", "line-width": 2.8 },
   });
   map.addLayer({
     id: "survey-label",
@@ -141,11 +166,11 @@ export function addBaseLayers(map) {
     source: "survey-labels",
     minzoom: SURVEY_LABEL_ZOOM,
     layout: {
-      "text-field": ["get", "s"],
+      "text-field": ["coalesce", ["get", "lbl"], ["get", "s"]],
       "text-font": ["Open Sans Bold"],
       "text-size": ["interpolate", ["linear"], ["zoom"], SURVEY_LABEL_ZOOM, 11, 19, 18],
     },
-    paint: { "text-color": LAYER_COLORS.surveyLabel, "text-halo-color": "#ffeb3b", "text-halo-width": 1.4 },
+    paint: { "text-color": LAYER_COLORS.surveyLabel, "text-halo-color": "#17212b", "text-halo-width": 1.6 },
   });
   map.addLayer({
     id: "village-label",
@@ -154,6 +179,19 @@ export function addBaseLayers(map) {
     maxzoom: SURVEY_LABEL_ZOOM,
     layout: { "text-field": ["get", "name"], "text-font": ["Open Sans Bold"], "text-size": 13 },
     paint: { "text-color": "#ffffff", "text-halo-color": "#1b5e20", "text-halo-width": 1.6 },
+  });
+  map.addLayer({
+    id: "subdivision-label",
+    type: "symbol",
+    source: "subdivision-labels",
+    minzoom: 16.5,
+    layout: {
+      "text-field": ["get", "label"],
+      "text-font": ["Open Sans Bold"],
+      "text-size": ["interpolate", ["linear"], ["zoom"], 16.5, 10, 19, 13],
+      "text-allow-overlap": false,
+    },
+    paint: { "text-color": "#ffffff", "text-halo-color": "#17212b", "text-halo-width": 1.8 },
   });
 }
 

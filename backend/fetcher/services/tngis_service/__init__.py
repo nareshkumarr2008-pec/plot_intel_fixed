@@ -33,6 +33,16 @@ from .login.captcha_image import _captcha_image
 from .login.js import _LOGGED_IN_JS
 from .login.login_form_open import _login_form_open
 from .login.new_captcha import new_captcha
+from .login.register import (
+    complete_register,
+    refresh_register_captcha,
+    register_back,
+    send_register_otp,
+    start_register,
+    submit_register_step1,
+    submit_register_step2,
+    verify_register_otp,
+)
 from .login.safe_captcha import _safe_captcha
 from .login.session_lost import _session_lost
 from .login.start_login import start_login
@@ -47,6 +57,7 @@ from .parse.visible_table import _visible_table
 
 from .plot_lookup.lookup import lookup
 from .plot_lookup.open_parcel import _CENTRE_JS
+from .plot_lookup.survey_subdivisions import survey_subdivisions_geom
 
 from .viewer.close_popups import _close_popups
 from .viewer.map_ready import _FIND_MAP_JS, _map_ready
@@ -60,7 +71,9 @@ __all__ = [
     "file_path", "logout", "_save_view", "status", "_status",
     "_captcha_image", "_LOGGED_IN_JS", "_login_form_open", "new_captcha", "_safe_captcha", "_session_lost",
     "start_login", "_SUBMIT_JS", "submit_login", "_visible_message", "keep_alive", "warm_up", "warm_up_wanted",
+    "start_register", "refresh_register_captcha", "submit_register_step1", "submit_register_step2",
+    "register_back", "send_register_otp", "verify_register_otp", "complete_register",
     "_panel_text", "_parse_info", "_visible_lines", "_visible_table",
-    "lookup", "_CENTRE_JS",
+    "lookup", "_CENTRE_JS", "survey_subdivisions_geom",
     "_close_popups", "_FIND_MAP_JS", "_map_ready", "_MAP_BOX_JS", "_via_my_location", "_open_viewer",
 ]

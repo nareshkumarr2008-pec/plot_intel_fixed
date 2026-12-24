@@ -6,7 +6,10 @@ import { downloadable } from "./recordDownloads.js";
 export default function RecordDownloads({ p, facts }) {
   const docs = downloadable(facts);
   if (!docs.length) return null;
-  const plot = { ...p, subdiv: facts.subdiv_used || p.subdiv };
+  const plot = {
+    ...p,
+    subdiv: facts.subdiv_choice === "All" ? "" : facts.subdiv_used || p.subdiv,
+  };
   return (
     <div id="iDownloads">
       <div className="actions-title">Download records</div>

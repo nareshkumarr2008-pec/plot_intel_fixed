@@ -25,6 +25,12 @@ const boundaryRows = (p) =>
 
 function SurveyNumber({ p, f }) {
   const tngisSub = f.tngis?.info?.subdiv;
+  if (f.subdiv_choice === "All")
+    return (
+      <>
+        {recordsLabel(p, f)} <small>(records requested for the parent survey; map value {surveyLabel(p)})</small>
+      </>
+    );
   if (tngisSub)
     return (
       <>

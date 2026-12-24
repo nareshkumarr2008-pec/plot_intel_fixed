@@ -3,6 +3,7 @@ import { createPicker, perFrame } from "./interaction.js";
 import { useStore } from "../store/useStore.js";
 import { createLoaders } from "./loaders.js";
 import { DS } from "../lib/dataSource.js";
+import { subFor } from "../lib/subdiv.js";
 
 const deferred = () => {
   let resolve, reject;
@@ -54,6 +55,16 @@ describe("createPicker", () => {
       throw new Error("502 /api/parcel");
     })(0, 0);
     expect(useStore.getState().status).toBe("This plot could not be loaded: 502 /api/parcel");
+  });
+
+  it("a parent-survey click clears a remembered subdivision selection", async () => {
+    const p = { id: 2, survey_no: "2", subdiv: "1" };
+    useStore.setState({ facts: { 2: { subdiv_used: "1", subdiv_choice: "1", subdiv_geom: { sub: "1" } } } });
+
+    await createPicker(async () => p)(0, 0);
+
+    expect(useStore.getState().getFacts(p).subdiv_choice).toBe("All");
+    expect(subFor(p)).toBe("");
   });
 });
 

@@ -22,7 +22,11 @@ def entries_from(items: list) -> list[dict]:
         if isinstance(surveys, str):
             surveys = re.split(r"\s*[,;]\s*", surveys)
         surveys = [re.sub(r"\s+", "", str(x)).upper() for x in surveys if str(x).strip()]
-        out.append({k: str(e.get(k) or "") for k in _FIELDS} | {"refers_to": [str(x) for x in refs], "surveys": surveys})
+        row = {k: str(e.get(k) or "") for k in _FIELDS} | {"refers_to": [str(x) for x in refs], "surveys": surveys}
+        for k in ("executant_en", "claimant_en"):
+            if e.get(k):
+                row[k] = str(e.get(k))
+        out.append(row)
     return out
 
 

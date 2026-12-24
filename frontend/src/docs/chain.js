@@ -26,7 +26,7 @@ export const STEP_INFO = {
   gv: ["Guideline value + registration cost", "tnreginet.gov.in (used if TNGIS has none)", "nothing to type", true],
   waqf: ["Waqf Board lands", "tnwb.tn.gov.in", "captcha", true],
   patta: ["Patta / Chitta (owner, extent)", "eservices", "OTP", false],
-  areg: ["A-Register (temple / water body / poramboke)", "eservices", "OTP", false],
+  areg: ["A-Register (temple / water body / poramboke)", "tngis.tn.gov.in", "login captcha once, no OTP", false],
   tslr: ["TSLR (town land record)", "eservices", "OTP", false],
 };
 export const RUN_KEY = "pc_report_steps";
@@ -41,6 +41,7 @@ export function stepDone(k, F, p) {
   if (k === "tslr") return !!(F.tslr || (isUrban(p) && F.patta));
   if (k === "tngis") return !!F.tngis;
   if (k === "gv") return !!(F.guideline?.status === "success" || F.tngis?.guideline);
+  if (k === "areg") return !!(F.areg || F.tngis?.land?.verdict);
   return !!F[k];
 }
 
@@ -110,7 +111,8 @@ export function advance() {
   if (step === "gv" && s.getFacts(p).tngis?.guideline) return advance(); // TNGIS already gave the value
   const props = { forReport: true };
   if (step === "gv") s.openDialog("guideline", props);
-  else if (step === "patta" || step === "areg") s.openDialog("eservices", { ...props, kind: step });
+  else if (step === "patta") s.openDialog("eservices", { ...props, kind: "patta" });
+  else if (step === "areg") s.openDialog("tngis", { ...props, recordKind: "areg" });
   else if (step === "ec" && next.with?.length) s.openDialog("ec", { ...props, joint: next.with });
   else s.openDialog(step, props);
 }

@@ -29,32 +29,32 @@ const RECORDS = [
   [
     "actPatta",
     "Patta / Chitta",
-    "Patta / Chitta from eservices (OTP)",
+    "Patta / Chitta from the TNGIS GI Viewer (or upload signed eservices PDF)",
     <>
       <path d="M7 3h7l4 4v14H7z" />
       <path d="M14 3v4h4M10 12h5M10 16h5" />
     </>,
-    open("eservices", { kind: "patta" }),
+    open("tngis", { recordKind: "patta" }),
   ],
   [
     "actFMB",
     "FMB sketch",
-    "FMB sketch from eservices (OTP)",
+    "FMB sketch from the TNGIS GI Viewer (login captcha, no OTP)",
     <>
       <path d="M4 16 16 4l4 4L8 20z" />
       <path d="M8 12l2 2M11 9l2 2M14 6l2 2" />
     </>,
-    open("eservices", { kind: "fmb" }),
+    open("tngis", { recordKind: "fmb" }),
   ],
   [
     "actAReg",
     aregTile,
-    "A-Register: private, government, temple or water-body land (OTP)",
+    "A-Register from the TNGIS GI Viewer (login captcha, no OTP): private, government, temple or water-body land",
     <>
       <path d="M4 5h16v14H4z" />
       <path d="M4 9h16M9 9v10M12 13h5M12 16h5" />
     </>,
-    open("eservices", { kind: "areg" }),
+    open("tngis", { recordKind: "areg" }),
   ],
   [
     "actTslr",
@@ -169,9 +169,11 @@ const CHECKS = [
       <path d="M8 13h8" />
     </>,
   ],
+  ["borewell", "actBorewell", "Borewell", "ISRO/NRSC Bhuvan-Bhujal (GWIS) groundwater prospects viewer", <><circle cx="12" cy="12" r="9" /><path d="M12 3v12M9 12l3 3 3-3" /></>],
   ["railway", "actRailway", "Railway", "Railway track or railway land on or near this survey (map check, approximate)", <path d="M8 3 6 21M16 3l2 18M7 7h10M6.5 12h11M6 17h12" />],
   ["aerodrome", "actAerodrome", "Aerodrome", "Distance to the nearest aerodrome for height clearance (map check, approximate)", <path d="M12 3v7l8 4v2l-8-2v4l3 2v1l-3-1-3 1v-1l3-2v-4l-8 2v-2l8-4z" />],
   ["quarry", "actQuarry", "Quarry", "Quarry on or near this survey (map check, approximate)", <path d="M3 20h18L15 8l-3 4-2-3z" />],
+  ["defence", "actDefence", "Defence land", "Defence land on or near this survey (map check, approximate)", <path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z" />],
 ];
 
 /** `checks` = {key: check result | null}; `onJump(key)` scrolls to that check's details */

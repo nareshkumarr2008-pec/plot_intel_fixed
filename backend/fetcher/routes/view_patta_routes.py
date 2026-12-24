@@ -37,6 +37,10 @@ class SubmitCaptchaRequest(BaseModel):
     captcha_text: str = ""
 
 
+class SessionRequest(BaseModel):
+    session_id: str
+
+
 @router.get("/hierarchy")
 async def hierarchy():
     return view_patta_service.get_hierarchy()
@@ -91,6 +95,27 @@ async def submit_captcha(payload: SubmitCaptchaRequest):
         except Exception as e:  # noqa: BLE001
             print(f"[view-patta] summary for the report failed (record still shown): {e}")
     return result
+
+
+@router.post("/poll")
+async def poll(payload: SessionRequest):
+    result = await run_step(payload.session_id, view_patta_service.poll, payload.session_id)
+    status = result.get("status")
+    if status in ("waiting", "filled", "otp_sent", "captcha", "human_verify"):
+        return result
+    session_store.close_session(payload.session_id)
+    if status == "success":
+        try:
+            result["summary"] = uploads.patta_summary(result.get("raw_text", ""), result.get("rows") or [])
+        except Exception as e:  # noqa: BLE001
+            print(f"[view-patta] summary for the report failed (record still shown): {e}")
+    return result
+
+
+@router.post("/cancel")
+async def cancel(payload: SessionRequest):
+    session_store.close_session(payload.session_id)
+    return {"status": "cancelled"}
 
 
 @router.get("/download/{sid}")

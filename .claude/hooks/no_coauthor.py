@@ -44,7 +44,7 @@ def read_file(value: str, cwd: str) -> str:
         return ""
 
 
-WIN_PATH = re.compile(r"(?<![\w/])([A-Za-z]):\\([^\s\"']*)")
+WIN_PATH = re.compile(r"(?<![\w/\"'])([A-Za-z]):\\([^\r\n\"']+?)(?=\s+-[A-Za-z-]|\s*[|;&]|$)")
 
 
 def _short_cluster(w: str, flags: dict):
@@ -59,9 +59,14 @@ def _short_cluster(w: str, flags: dict):
     return None
 
 
+def _norm_win_match(m) -> str:
+    p = f"{m.group(1)}:/{m.group(2).replace(chr(92), '/')}"
+    return f'"{p}"' if " " in p else p
+
+
 def message_texts(command: str, flags: dict, cwd: str) -> list[str]:
     """The texts given to the message flags (-m "a" -m "b", --message=a, -F file, -mText, -am "a")."""
-    command = WIN_PATH.sub(lambda m: f"{m.group(1)}:/{m.group(2).replace(chr(92), '/')}", command)  # C:\x -> C:/x
+    command = WIN_PATH.sub(_norm_win_match, command)  # C:\x -> C:/x (quoted if containing spaces)
     try:
         words = shlex.split(command, posix=True)
     except ValueError:

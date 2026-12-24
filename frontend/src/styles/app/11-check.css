@@ -62,15 +62,10 @@
   color: var(--blue-text);
   font-weight: 500;
 }
-/* home header with the search hero: brand and product switch only; the tool title heads the tools below */
-.home-header.solo {
-  grid-template-columns: 1fr;
-}
+/* home header with the search hero: single-row 260px brand rail + right-aligned actions matching workspace */
 .home-header.solo .home-brand-cell {
   min-height: 64px;
-  height: auto;
-  padding: 0 clamp(16px, 3vw, 40px);
-  border-bottom: 0;
+  padding: 0 22px;
 }
 .home-header.solo .home-mark {
   margin-right: auto;
@@ -143,11 +138,11 @@
   cursor: pointer;
 }
 .home-main > .home-topbar {
-  border-bottom: 1px solid var(--line);
+  border-bottom: 0;
 }
 .home-main > .home-topbar h3 {
   margin: 0;
-  font-size: var(--fs-body);
+  font-size: clamp(19px, 1.8vw, 22px);
   font-weight: 600;
 }
 

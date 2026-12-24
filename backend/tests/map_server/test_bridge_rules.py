@@ -58,13 +58,16 @@ def test_whitelist_is_unchanged():
     assert bridge.ALLOWED["rera-cmda"] == {("GET", "status"), ("POST", "search"), ("POST", "export")}
     assert bridge.ALLOWED["ecourts"] == {("POST", "start"), ("POST", "captcha"), ("POST", "search"), ("POST", "close")}
     assert bridge.ALLOWED["report"] == {("POST", "summary")}
+    assert ("POST", "survey-subdivisions-geom") in bridge.ALLOWED["tngis"]
     assert bridge.ALLOWED["ec"] == {("GET", "hierarchy"), ("GET", "villages"), ("GET", "document-sros"),
                                     ("GET", "find-village"), ("GET", "other-offices"), ("POST", "start-search"),
                                     ("POST", "submit-captcha"), ("POST", "loans-joined")}
     otp_flow = {("GET", "hierarchy"), ("GET", "villages"), ("POST", "start-search"),
                 ("POST", "send-otp"), ("POST", "submit-otp")}
     assert bridge.ALLOWED["fmb"] == otp_flow
-    assert bridge.ALLOWED["patta"] == otp_flow | {("GET", "subdivisions"), ("POST", "submit-captcha")}
+    assert bridge.ALLOWED["patta"] == otp_flow | {
+        ("GET", "subdivisions"), ("POST", "submit-captcha"), ("POST", "poll"), ("POST", "cancel")
+    }
     assert bridge.ALLOWED["areg"] == {("POST", "start-search"), ("POST", "send-otp"), ("POST", "submit-otp"), ("POST", "submit-captcha")}
 
 

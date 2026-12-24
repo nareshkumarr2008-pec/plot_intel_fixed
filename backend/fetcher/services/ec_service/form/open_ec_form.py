@@ -11,10 +11,27 @@ from ..portal.open_portal import _open_portal
 from ..portal_selectors import EC_LINK_TEXT
 
 
+def _launch_browser(pw, host: str):
+    opts = {"headless": PLAYWRIGHT_HEADLESS, "slow_mo": 0 if PLAYWRIGHT_HEADLESS else 300,
+            "args": chromium_launch_args(host)}
+    try:
+        return pw.chromium.launch(**opts)
+    except Exception as first_err:
+        print(f"[ec] bundled Chromium unavailable ({str(first_err).splitlines()[0]}); trying installed Chrome", flush=True)
+        try:
+            return pw.chromium.launch(channel="chrome", **opts)
+        except Exception as chrome_err:
+            raise FetchError(
+                "Could not launch Chromium or Google Chrome for EC search. "
+                "Install Google Chrome or run `python -m playwright install chromium`. "
+                f"({str(chrome_err).splitlines()[0]})",
+                500,
+            )
+
+
 def _open_ec_form(state: dict):
     host = urlparse(TNREGINET_ORIGIN).hostname or "tnreginet.gov.in"
-    page = open_session_browser(state, lambda pw: pw.chromium.launch(
-        headless=PLAYWRIGHT_HEADLESS, slow_mo=0 if PLAYWRIGHT_HEADLESS else 300, args=chromium_launch_args(host)))
+    page = open_session_browser(state, lambda pw: _launch_browser(pw, host))
     try:
         _open_portal(page, "start_search")
         try:

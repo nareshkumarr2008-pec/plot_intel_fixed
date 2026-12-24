@@ -13,6 +13,7 @@ vi.mock("../map/navigation.js", () => ({
   }),
 }));
 const { useStore } = await import("../store/useStore.js");
+const { subFor } = await import("../lib/subdiv.js");
 const { DS } = await import("../lib/dataSource.js");
 const { default: Header } = await import("./Header.jsx");
 
@@ -60,6 +61,19 @@ describe("Header search", () => {
     await waitFor(() => expect(screen.queryByText(/is not in the map data/)).toBeNull());
   });
 
+  it("a bare survey search clears a previously remembered sub-division", async () => {
+    useStore.setState({
+      parcel: hit,
+      facts: { [hit.id]: { subdiv_used: "1A2", subdiv_choice: "1A2" } },
+    });
+    render(<Header />);
+
+    await search("148");
+
+    expect(useStore.getState().getFacts(hit).subdiv_choice).toBe("All");
+    expect(subFor(hit)).toBe("");
+  });
+
   it("keeps showing the selected district and fits the map to its bounds", () => {
     const fitBounds = vi.fn();
     useStore.setState({
@@ -96,5 +110,26 @@ describe("Header search", () => {
     expect(await screen.findByText("Vilathuppatti")).toBeTruthy();
     fireEvent.mouseDown(screen.getByTestId("map-area"));
     await waitFor(() => expect(screen.queryByText("Vilathuppatti")).toBeNull());
+  });
+
+  it("filters village search by the selected district and submits single-match Enter", async () => {
+    useStore.setState({
+      meta: {
+        districts: [
+          { code: "D1", name: "Ariyalur", bbox: [79, 11, 79.5, 11.3] },
+          { code: "D2", name: "Chengalpattu", bbox: [79.8, 12.4, 80.2, 12.9] },
+        ],
+      },
+      mapApi: { fitBounds: vi.fn(), flyTo: vi.fn() },
+    });
+    render(<Header />);
+    fireEvent.change(screen.getByLabelText("Go to district"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Village"), { target: { value: "Vila" } });
+    await screen.findByText("Vilathuppatti");
+    expect(DS.searchVillages).toHaveBeenLastCalledWith("Vila", "Chengalpattu");
+
+    fireEvent.change(screen.getByLabelText("Survey number"), { target: { value: "148/1A2" } });
+    fireEvent.click(screen.getByText("Find"));
+    await waitFor(() => expect(screen.getByText(/Survey 148\/1A2 is not in the map data/)).toBeTruthy());
   });
 });

@@ -325,13 +325,27 @@ export const ecFileName = (villageText, survey) =>
 /** the loan check URL belonging to an EC download URL */
 export const loansUrl = (downloadUrl) => downloadUrl.replace("/download/", "/loans/");
 
+const hasTamil = (t) => /[\u0B80-\u0BFF]/.test(t || "");
+
+const parseDocYear = (docNo) => {
+  const m = String(docNo || "").match(/(\d+)\s*\/\s*((?:19|20)\d{2})/);
+  return m ? Number(m[2]) * 1000000 + Number(m[1]) : 0;
+};
+
 /** one row of the loan table */
 export function loanRow(e) {
+  const claimant = s(e.claimant),
+    claimantEn = s(e.claimant_en) || claimant,
+    executant = s(e.executant),
+    executantEn = s(e.executant_en) || executant;
   return {
     docNo: s(e.doc_no),
     date: s(e.date),
     nature: s(e.nature),
-    claimant: s(e.claimant),
+    claimant: claimantEn,
+    claimantTa: hasTamil(claimant) && claimantEn !== claimant ? claimant : "",
+    executant: executantEn,
+    executantTa: hasTamil(executant) && executantEn !== executant ? executant : "",
     amount: e.amount ? "₹" + s(e.amount) : "",
     cls: s(e.status),
     status: e.status === "open" ? "OPEN" : e.status === "closed" ? closedText(e.closed_by) : "",
@@ -340,20 +354,62 @@ export function loanRow(e) {
 
 const closedText = (by) => (by?.length ? "closed by " + by.join(", ") : "closed");
 
+const TRANSFER_RE = /\b(sale|settlement|gift|partition|exchange|will|release\s*deed|conveyance)\b/i;
+
 /** everything the loan box shows, from the /loans/ response */
 export function loanView(r) {
   const open = r.open_loans || 0,
     loans = r.loans || [],
     all = r.entries || [];
+  const rows = loans.map(loanRow).sort((a, b) => parseDocYear(b.docNo) - parseDocYear(a.docNo));
+  const openLoans = rows.filter((x) => x.cls === "open");
+  const closedLoans = rows.filter((x) => x.cls !== "open");
+  const transfers = all.filter((e) => e.kind !== "loan" && e.kind !== "loan closed" && TRANSFER_RE.test(e.nature || ""));
+  const lastTransfer = [...transfers].reverse().find((e) => e.claimant_en || e.claimant || e.executant_en || e.executant);
+  const latestOwner = lastTransfer
+    ? {
+        docNo: s(lastTransfer.doc_no),
+        date: s(lastTransfer.date),
+        nature: s(lastTransfer.nature),
+        nameEn: s(lastTransfer.claimant_en) || s(lastTransfer.claimant),
+        nameTa:
+          hasTamil(lastTransfer.claimant) && (s(lastTransfer.claimant_en) || "") !== s(lastTransfer.claimant)
+            ? s(lastTransfer.claimant)
+            : "",
+        fromEn: s(lastTransfer.executant_en) || s(lastTransfer.executant),
+      }
+    : null;
   return {
     open,
     cls: open ? "bad" : "good",
     verdict: s(r.verdict),
     method: aiLabel(r.method),
     note: r.note ? s(r.note) : "",
-    loans: loans.map(loanRow),
+    loans: rows,
+    openLoans,
+    closedLoans,
+    openCount: openLoans.length,
+    closedCount: closedLoans.length,
+    totalDocs: all.length,
+    latestOwner,
     unmatched: r.unmatched_closers?.length ? r.unmatched_closers.map(s).join(", ") : "",
-    all: all.map((e) => ({ docNo: s(e.doc_no), date: s(e.date), nature: s(e.nature), kind: s(e.kind) })),
+    all: all.map((e) => {
+      const exec = s(e.executant),
+        execEn = s(e.executant_en) || exec,
+        claim = s(e.claimant),
+        claimEn = s(e.claimant_en) || claim;
+      return {
+        docNo: s(e.doc_no),
+        date: s(e.date),
+        nature: s(e.nature),
+        kind: s(e.kind),
+        executant: execEn,
+        executantTa: hasTamil(exec) && execEn !== exec ? exec : "",
+        claimant: claimEn,
+        claimantTa: hasTamil(claim) && claimEn !== claim ? claim : "",
+        amount: e.amount ? "₹" + s(e.amount) : "",
+      };
+    }),
   };
 }
 

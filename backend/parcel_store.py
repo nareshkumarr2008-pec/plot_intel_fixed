@@ -8,6 +8,7 @@ A plot id is district_number * OFFSET + its row in that district, so ids are uni
 """
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -26,9 +27,37 @@ from roads import RoadWidening
 from survey_numbers import norm_survey, survey_lineage  # noqa: F401  (survey_lineage is part of this module's API)
 
 OFFSET = 10_000_000
-DEFAULT_MAX_DISTRICTS = 3
+DEFAULT_MAX_DISTRICTS = 6
 MAX_VILLAGE_SETS = 12
 LOAD_WAIT_S = 600
+_CORRUPT_CODE_RE = re.compile(r"[\r\n:]")
+
+
+def clean_village_index(rows: list[dict]) -> tuple[list[dict], dict[str, str], dict[str, list[str]]]:
+    """Drop corrupt multiline/column-leak village rows and deduplicate duplicate codes by max plot count (n)."""
+    best: dict[str, dict] = {}
+    by_code: dict[str, list[dict]] = {}
+    for v in rows:
+        code = str(v.get("code") or "")
+        if not code or _CORRUPT_CODE_RE.search(code):
+            continue
+        by_code.setdefault(code, []).append(v)
+        prev = best.get(code)
+        if prev is None or (v.get("n") or 0) > (prev.get("n") or 0):
+            best[code] = v
+    deduped = list(best.values())
+    primary_d = {c: row["d"] for c, row in best.items() if row.get("d")}
+    all_d: dict[str, list[str]] = {}
+    for c, entries in by_code.items():
+        ordered = sorted(entries, key=lambda r: r.get("n") or 0, reverse=True)
+        seen: list[str] = []
+        for r in ordered:
+            d = r.get("d")
+            if d and d not in seen:
+                seen.append(d)
+        if seen:
+            all_d[c] = seen
+    return deduped, primary_d, all_d
 
 
 def _keys(survey_number, sub_division) -> tuple[str, ...]:
@@ -190,7 +219,7 @@ class Registry:
         self.districts = _read_json(os.path.join(self.dist_dir, "index.json"))["districts"]
         self.num = {d["code"]: n + 1 for n, d in enumerate(self.districts)}
         self.village_index = _read_json(os.path.join(self.data, "villages_index.json"))
-        self.village_district = {v["code"]: v["d"] for v in self.village_index}
+        self.clean_villages, self.village_district, self.village_districts = clean_village_index(self.village_index)
         self.outlines = _read_json(os.path.join(self.dist_dir, "outlines.geojson"))
         # District bboxes overlap heavily, so the outlines decide which district a point or view is in.
         self.ol_codes = [f["properties"]["code"] for f in self.outlines["features"]]
@@ -211,6 +240,9 @@ class Registry:
         self.total_parcels = len(self.single.rows)
         self.total_bounds = self.single.bounds
         self.village_index = None
+        self.clean_villages = None
+        self.village_district = {}
+        self.village_districts = {}
         self.districts = None
 
     def codes_for_point(self, lng: float, lat: float) -> list[str]:

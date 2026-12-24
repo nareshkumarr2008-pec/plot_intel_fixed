@@ -82,4 +82,12 @@ describe("a run over a group", () => {
     expect(useStore.getState().dialog.props.joint).toBeUndefined();
     expect(useStore.getState().parcel.id).toBe(1);
   });
+
+  it("opens TNGIS A-Register (instead of eservices OTP) for the areg step", () => {
+    startChain(["areg"]);
+    expect(useStore.getState().dialog).toMatchObject({
+      kind: "tngis",
+      props: { forReport: true, recordKind: "areg" },
+    });
+  });
 });

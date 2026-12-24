@@ -78,6 +78,16 @@ describe("saved records per sub-division", () => {
     expect(useStore.getState().getFacts(sub(2, "2")).ec).toEqual({ who: "148/2" });
   });
 
+  it("persists an explicit All selection so map sub-divisions do not return after reload", () => {
+    const p = sub(3, "1");
+    useStore.getState().setFact(p, { subdiv_choice: "All", ec: { parent: true } });
+    useStore.setState({ facts: {} });
+
+    useStore.getState().selectParcel(p, 0, 0);
+
+    expect(useStore.getState().getFacts(p).subdiv_choice).toBe("All");
+  });
+
   it("an entry saved under the old key is used only by the sub-division its records name", () => {
     localStorage.setItem(KEY, JSON.stringify({ "d|t|v|148": { saved: Date.now(), facts: { ec: { subdiv: "1" } } } }));
     useStore.getState().selectParcel(sub(2, "2"), 0, 0);

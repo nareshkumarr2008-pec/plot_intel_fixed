@@ -13,7 +13,7 @@ from .get_hierarchy import get_hierarchy
 from .options import _options
 from .wait_for_options import wait_for_options
 from .name_key import _name_key
-from .browser import CHANNEL, launch_browser
+from .browser import CHANNEL, can_show_browser, launch_browser, set_window_state
 from .otp_patterns import OTP_LIMIT_RE, OTP_OK_RE, TIMER_RE
 from .send_otp import send_otp
 from .fill_survey_and_subdivision import fill_survey_and_subdivision
@@ -27,7 +27,8 @@ __all__ = [
     "DATA_DIR", "DEBUG_DIR", "DIRECT_AJAX", "DISTRICT_SELECT", "ESERVICES_URL", "FORM_TIMEOUT_MS",
     "HIERARCHY_PATH", "OPTIONS_TIMEOUT_MS", "RATE_LIMIT_MSG", "TALUK_SELECT", "VILLAGE_CACHE_DIR",
     "VILLAGE_SELECT", "BLOCK_TYPES", "be_gentle", "diag_summary", "rate_limited", "save_debug", "open_form",
-    "get_hierarchy", "_options", "wait_for_options", "_name_key", "CHANNEL", "launch_browser",
+    "get_hierarchy", "_options", "wait_for_options", "_name_key", "CHANNEL", "can_show_browser", "launch_browser",
+    "set_window_state",
     "OTP_LIMIT_RE", "OTP_OK_RE", "TIMER_RE", "send_otp", "fill_survey_and_subdivision", "fill_location",
     "choose_option", "get_villages", "confirm_otp", "dialog_recorder", "open_eservices_form", "request_otp",
     "read_and_dismiss_swal",

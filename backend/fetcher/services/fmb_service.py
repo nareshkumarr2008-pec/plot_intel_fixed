@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import json
 import os
 import re
@@ -200,10 +201,24 @@ def submit_otp(state: dict, otp_text: str) -> dict:
         if "body" not in captured:
             raise FetchError(captured.get("error", "eservices.tn.gov.in did not send the FMB sketch PDF."), 502)
 
+        raw_bytes = captured["body"]
+        sha256_orig = hashlib.sha256(raw_bytes).hexdigest()
         filename = result_filename(state)
-        with open(os.path.join(RESULTS_DIR, filename), "wb") as f:
-            f.write(captured["body"])
-        return {"status": "success", "pdf_url": f"/api/fmb/results/{filename}"}
+        out_path = os.path.join(RESULTS_DIR, filename)
+        with open(out_path, "wb") as f:
+            f.write(raw_bytes)
+        with open(out_path, "rb") as f:
+            sha256_disk = hashlib.sha256(f.read()).hexdigest()
+        if sha256_disk != sha256_orig:
+            raise FetchError("FMB sketch SHA-256 integrity verification failed after saving.", 500)
+        with open(out_path + ".sha256", "w", encoding="utf-8") as sf:
+            sf.write(sha256_orig)
+        return {
+            "status": "success",
+            "pdf_url": f"/api/fmb/results/{filename}",
+            "sha256": sha256_orig,
+            "bytes": len(raw_bytes),
+        }
     except FetchError:
         raise
     except Exception as e:
@@ -215,3 +230,19 @@ def result_path(filename: str) -> str:
     if not filename or SAFE_NAME_RE.search(filename) or filename.startswith("."):
         return ""
     return os.path.join(RESULTS_DIR, filename)
+
+
+def verify_result_sha256(filename: str) -> str:
+    """Return SHA-256 hex digest of saved FMB sketch after verifying against sidecar if present."""
+    path = result_path(filename)
+    if not path or not os.path.exists(path):
+        return ""
+    with open(path, "rb") as f:
+        digest = hashlib.sha256(f.read()).hexdigest()
+    sidecar = path + ".sha256"
+    if os.path.exists(sidecar):
+        with open(sidecar, encoding="utf-8") as sf:
+            expected = sf.read().strip().lower()
+        if expected and digest != expected:
+            raise FetchError("FMB sketch SHA-256 integrity check failed on disk.", 500)
+    return digest

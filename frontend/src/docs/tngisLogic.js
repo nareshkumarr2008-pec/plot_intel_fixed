@@ -62,3 +62,13 @@ export async function tngisOnLoad({ api, setTngis }) {
     return "off"; // fetcher not running: nothing to show
   }
 }
+
+/** Sign out of the GI Viewer session and clear the signed-in badge state. */
+export async function logoutTngis({ api, setTngis }) {
+  try {
+    await api("/api/docs/tngis/logout", {});
+  } catch {
+    /* ignore network/logout errors so UI still clears */
+  }
+  setTngis({ configured: true, loggedIn: false });
+}

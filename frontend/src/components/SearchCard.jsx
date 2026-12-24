@@ -33,14 +33,37 @@ export default function SearchCard() {
 
   const submit = (e) => {
     e.preventDefault();
-    if (!vs.chosen) return setError("Choose your village from the list.");
+    const picked = vs.chosen || (vs.list?.length === 1 ? vs.list[0] : null);
+    if (!picked) return setError("Choose your village from the list.");
+    if (!vs.chosen) vs.choose(picked);
     if (!survey.trim()) {
       surveyRef.current?.focus();
       return setError("Type the survey number, for example 148 or 148/2.");
     }
     setError("");
-    if (service) return openService(String(vs.chosen.code), survey.trim(), service.dialog);
-    openReportPage(vs.chosen.code, survey.trim());
+    if (picked.n === 0 || picked.source) {
+      const [rawSv, rawSub = ""] = survey.trim().split("/");
+      useStore.getState().selectParcel(
+        {
+          id: `place-${picked.code}-${survey.trim() || "loc"}`,
+          district: picked.district || "",
+          taluk: picked.taluk || "",
+          village: picked.name,
+          survey_no: rawSv.trim() || "-",
+          subdiv: rawSub.trim(),
+          centroid: [+picked.lat, +picked.lng],
+          rev_codes: {},
+          directoryOnly: true,
+        },
+        +picked.lng,
+        +picked.lat,
+      );
+      setNote(`${picked.name} is loaded for record lookups below (rural cadastral map polygons are not available here).`);
+      document.getElementById("homeActiveToolTitle")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    if (service) return openService(String(picked.code), survey.trim(), service.dialog);
+    openReportPage(picked.code, survey.trim());
   };
 
   return (
@@ -95,7 +118,7 @@ export default function SearchCard() {
                   type="button"
                   role="option"
                   aria-selected="false"
-                  key={v.code}
+                  key={`${v.code}-${v.district || ""}-${v.taluk || ""}`}
                   onClick={() => {
                     vs.choose(v);
                     setError("");
@@ -107,6 +130,7 @@ export default function SearchCard() {
                   <small>
                     {v.taluk}
                     {v.district ? `, ${v.district}` : ""}
+                    {v.n === 0 ? " · Urban / directory" : ""}
                   </small>
                 </button>
               ))

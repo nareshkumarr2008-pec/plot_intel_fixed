@@ -14,19 +14,24 @@ export function showParcel(p) {
   openMapPage(); // a plot found from Tools on the home page is shown on the map
 }
 
+let searchSerial = 0;
+
 /**
  * Find a survey in a village (search box, adjoining-survey links) and show it.
- * @returns the ParcelInfo, or null when it is not found or the map server cannot be reached (the hint says which)
+ * @returns the ParcelInfo, or null when it is not found, superseded, or the map server cannot be reached
  */
 export async function goTo(village, survey) {
+  const id = ++searchSerial;
   const s = useStore.getState();
   let p;
   try {
     p = await DS.findParcel(village, survey);
   } catch {
+    if (id !== searchSerial) return null;
     s.setHint("The map server is not responding. Try again.");
     return null;
   }
+  if (id !== searchSerial) return null;
   if (!p) {
     s.setHint(`Survey ${survey} is not in this village.`);
     return null;

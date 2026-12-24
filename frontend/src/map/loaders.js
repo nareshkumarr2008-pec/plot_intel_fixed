@@ -53,12 +53,16 @@ export function createLoaders(map) {
     const view = viewOf(map),
       z = map.getZoom();
     const level = z < DISTRICT_ZOOM ? "district" : "village";
-    if (vLoaded && vLoaded.level === level && inside(view, vLoaded.box)) return;
+    if (vLoaded && vLoaded.complete !== false && vLoaded.level === level && inside(view, vLoaded.box)) {
+      villages.abort();
+      return;
+    }
     const box = padded(view, 0.6);
     try {
       const fc = await villages.run((signal) => DS.villagesInView(box, z, { signal }));
       if (!fc) return;
-      vLoaded = { box: level === "district" ? WORLD : box, level };
+      const complete = fc.complete !== false && !fc.truncated;
+      vLoaded = complete ? { box: level === "district" ? WORLD : box, level, complete: true } : null;
       setBoth("villages", "village-labels", fc);
     } catch (e) {
       console.warn("villages", e);
@@ -73,6 +77,7 @@ export function createLoaders(map) {
       surveys.abort();
       sLoaded = null;
       setBoth("surveys", "survey-labels", EMPTY);
+      st().setStatus("");
       st().setHint(HINT.zoomIn);
       return;
     }
@@ -80,16 +85,20 @@ export function createLoaders(map) {
     const view = viewOf(map);
     // zoomed-out data has lighter outlines, so crossing into the detailed zoom reloads
     const detail = z >= SURVEY_DETAIL_ZOOM;
-    if (sLoaded && !sLoaded.truncated && sLoaded.detail === detail && inside(view, sLoaded.box)) return;
+    if (sLoaded && !sLoaded.truncated && sLoaded.detail === detail && inside(view, sLoaded.box)) {
+      surveys.abort();
+      if (typeof sLoaded.status === "string") st().setStatus(sLoaded.status);
+      return;
+    }
     const box = padded(view, detail ? 0.5 : 0.12); // far more plots per screen when zoomed out: smaller margin
     st().setStatus("Loading survey plots…");
     try {
       const fc = await surveys.run((signal) => DS.parcelsInView(box, { signal }));
       if (!fc) return;
-      sLoaded = { box, truncated: fc.truncated, detail };
+      const status = `${fmtIN(fc.features.length)} survey ${plural(fc.features.length, "plot", "plots")} in view${fc.truncated ? " (zoom in to see all)" : ""}`;
+      sLoaded = { box, truncated: fc.truncated, detail, status };
       setBoth("surveys", "survey-labels", fc);
-      const n = fc.features.length;
-      st().setStatus(`${fmtIN(n)} survey ${plural(n, "plot", "plots")} in view${fc.truncated ? " (zoom in to see all)" : ""}`);
+      st().setStatus(status);
     } catch (e) {
       st().setStatus(`Survey plots could not be loaded: ${e.message}`);
     }
@@ -101,14 +110,15 @@ export function createLoaders(map) {
     if (!map.getSource("tasmac-link-labels")) return; // the TASMAC layers failed to build
     if (map.getZoom() < TASMAC_MIN_ZOOM) {
       tasmac.abort();
-      if (tasmacBox) {
-        tasmacBox = null;
-        setBoth("tasmac", "tasmac-labels", EMPTY);
-      }
+      tasmacBox = null;
+      setBoth("tasmac", "tasmac-labels", EMPTY);
       return;
     }
     const view = viewOf(map);
-    if (tasmacBox && inside(view, tasmacBox)) return;
+    if (tasmacBox && inside(view, tasmacBox)) {
+      tasmac.abort();
+      return;
+    }
     const box = padded(view, 0.5);
     try {
       const fc = await tasmac.run((signal) => DS.tasmacInView(box, { signal }));

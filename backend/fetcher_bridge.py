@@ -23,19 +23,23 @@ ALLOWED = {
     "fmb": {("GET", "hierarchy"), ("GET", "villages"),
             ("POST", "start-search"), ("POST", "send-otp"), ("POST", "submit-otp")},
     "patta": {("GET", "hierarchy"), ("GET", "villages"), ("GET", "subdivisions"),
-              ("POST", "start-search"), ("POST", "send-otp"), ("POST", "submit-otp"), ("POST", "submit-captcha")},
+              ("POST", "start-search"), ("POST", "send-otp"), ("POST", "submit-otp"), ("POST", "submit-captcha"),
+              ("POST", "poll"), ("POST", "cancel")},
     "areg": {("POST", "start-search"), ("POST", "send-otp"), ("POST", "submit-otp"), ("POST", "submit-captcha")},
     "tslr": {("POST", "start-search"), ("POST", "choose"), ("POST", "send-otp"), ("POST", "submit-otp")},
     "waqf": {("POST", "start"), ("POST", "captcha"), ("POST", "search")},
     "tngis": {("GET", "status"), ("POST", "login"), ("POST", "captcha"), ("POST", "submit-login"),
-              ("POST", "lookup"), ("POST", "logout")},
+              ("POST", "lookup"), ("POST", "survey-subdivisions-geom"), ("POST", "logout"),
+              ("POST", "register/start"), ("POST", "register/captcha"), ("POST", "register/step1"),
+              ("POST", "register/step2"), ("POST", "register/back"), ("POST", "register/send-otp"),
+              ("POST", "register/verify-otp"), ("POST", "register/complete")},
     "guideline": {("POST", "lookup"), ("GET", "rates")},
     "ecourts": {("POST", "start"), ("POST", "captcha"), ("POST", "search"), ("POST", "close")},
     "rera-cmda": {("GET", "status"), ("POST", "search"), ("POST", "export")},
 }
 SID_RE = re.compile(r"^[0-9a-fA-F-]{8,64}$")
 FILE_RE = re.compile(r"^[\w.()\-]{1,200}\.pdf$")
-TNGIS_FILE_RE = re.compile(r"[\w.\-]{1,80}")
+TNGIS_FILE_RE = re.compile(r"^[A-Za-z0-9_][\w.\-]{0,79}$")
 NETWORK_ERRORS = (OSError, ValueError, http.client.HTTPException)
 TIMEOUT_S = int(os.environ.get("FETCHER_TIMEOUT", "210"))  # 3x60s portal load/retries + form fill
 STATUS_TIMEOUT_S = 4
@@ -64,7 +68,7 @@ def rejection(method: str, kind: str, rest: str) -> tuple[int, str] | None:
         if method != "GET" or not SID_RE.match(tail):
             return 400, "Invalid download id."
     elif head == "file" and tail:
-        if kind != "tngis" or method != "GET" or not TNGIS_FILE_RE.fullmatch(tail):
+        if kind != "tngis" or method != "GET" or ".." in tail or not TNGIS_FILE_RE.fullmatch(tail):
             return 400, "Invalid file name."
     elif head == "results" and tail:
         if kind != "fmb" or method != "GET" or ".." in tail or not FILE_RE.match(tail):

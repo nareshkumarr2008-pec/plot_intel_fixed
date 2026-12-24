@@ -56,3 +56,22 @@ def test_uploaded_patta_keeps_the_kist_after_the_extent():
 def test_uploaded_patta_without_kist_keeps_four_columns():
     out = uploads.read_patta_text("Patta No : 9\n148 1 0 - 12.00 Punjai\n")
     assert out["rows"] == [["Survey no", "Sub-division", "Extent (Hect - Are)", "Land type"], ["148", "1", "0 - 12.00", "Punjai (dry)"]]
+
+
+def test_uploaded_tngis_patta_row_and_missing_upload_dir(tmp_path, monkeypatch):
+    out = uploads.read_patta_text("ப'டா எ\x17: 100\n1 102 - 2A 0 15.00 01 30 - 14-06-2001\n")
+    assert out["fields"]["Patta number"] == "100"
+    assert out["rows"][1] == ["102", "2A", "0 - 15.00", ""]
+    assert out["surveys"] == ["102/2A"]
+
+    target_dir = tmp_path / "missing_uploads"
+    monkeypatch.setattr(uploads, "UPLOAD_DIR", str(target_dir))
+    monkeypatch.setattr(
+        uploads,
+        "_text_of",
+        lambda p: "District: Kanchipuram Taluk: Kundrathur Village: Sirumathur\nPatta No : 100\n1 102 - 2A 0 15.00 01 30\n",
+    )
+    res = uploads.analyse_patta("sid-1", b"%PDF-1.4\n", uploads.PDF_MIME, "Patta.pdf")
+    assert target_dir.is_dir()
+    assert res["patta"]["fields"]["Patta number"] == "100"
+    assert res["patta"]["surveys"] == ["102/2A"]

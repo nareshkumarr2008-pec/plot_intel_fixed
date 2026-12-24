@@ -1,5 +1,12 @@
 _FIND_MAP_JS = """() => {
-  const shown0 = el => { if (!el || el.offsetParent === null) return false; const r = el.getBoundingClientRect(); return r.width > 200 && r.height > 200; };
+  const shown0 = el => {
+    if (!el) return false;
+    const st = getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden') return false;
+    if (el.offsetParent === null && st.position !== 'fixed') return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 200 && r.height > 200;
+  };
   if (window.__pcHookLate && !window.__pcOlMap && !window.__pcLeafletMap && !window.__pcMlMap) window.__pcHookLate();
   if (window.__pcMlMap && shown0(window.__pcMlMap.getContainer())) { window.__pcMap = {kind: 'maplibre', map: window.__pcMlMap}; return 'maplibre'; }
   if (window.__pcOlMap && shown0(window.__pcOlMap.getTargetElement())) { window.__pcMap = {kind: 'ol', map: window.__pcOlMap}; return 'ol'; }

@@ -5,8 +5,10 @@ import { api } from "../lib/api.js";
 import { fmtWhen } from "../lib/format.js";
 import { useStore } from "../store/useStore.js";
 import { Modal, useDocStatus, DocStatus } from "./Modal.jsx";
-import { ParcelLine, checkFetcher } from "./shared.jsx";
+import { ParcelLine, checkFetcher, subFor } from "./shared.jsx";
 import { ecourtsFact, partyCandidates, startBody } from "./ecourtsLogic.js";
+import { tamilToEnglishName } from "./pattaExtract.js";
+import { tngisFacts } from "./tngisLogic.js";
 import EcourtsResult from "./EcourtsResult.jsx";
 
 const STATUSES = ["Pending", "Disposed", "Both"];
@@ -55,7 +57,41 @@ export default function EcourtsDialog() {
     (async () => {
       try {
         await checkFetcher();
-        const parties = partyCandidates(useStore.getState().getFacts(p));
+        let facts = useStore.getState().getFacts(p);
+        if (!facts?.patta && p.survey_no && p.survey_no !== "-") {
+          try {
+            const ts = await api("/api/docs/tngis/status", {});
+            if (ts?.logged_in) {
+              if (!alive.current) return;
+              st.busy("Fetching Patta automatically for Court Cases…");
+              const pr = await api("/api/docs/tngis/lookup", {
+                survey_no: String(p.survey_no),
+                sub_division: subFor(p),
+                record_kind: "patta",
+                district: p.district,
+                taluk: p.taluk,
+                village: p.village,
+                directory_only: !!p.directoryOnly,
+                lat: p.centroid?.[0] ?? null,
+                lon: p.centroid?.[1] ?? null,
+              });
+              if (
+                pr &&
+                pr.status !== "need_login" &&
+                !pr.info?.survey_mismatch &&
+                (pr.owners?.length || pr.land_details_rows?.length || pr.info?.patta_no || pr.patta_view)
+              ) {
+                useStore.getState().setFact(p, tngisFacts(pr));
+                facts = useStore.getState().getFacts(p);
+              }
+            }
+          } catch {
+            // Best-effort auto-Patta fetch; continue to eCourts cleanly if TNGIS is unavailable
+          }
+          if (!alive.current) return;
+          st.clear();
+        }
+        const parties = partyCandidates(facts);
         const r = await api("/api/docs/ecourts/start", startBody(p, parties));
         if (!alive.current) return;
         sid.current = r.session_id;
@@ -65,7 +101,11 @@ export default function EcourtsDialog() {
           parties: r.parties || [],
         });
         setComplex(r.complex);
-        setName(r.parties?.find((x) => x.search_term)?.search_term || "");
+        setName(
+          r.parties?.find((x) => x.search_term)?.search_term ||
+            tamilToEnglishName(r.parties?.[0]?.name || "") ||
+            "",
+        );
         showCap(r.captcha_image_base64);
         setPhase("ready");
       } catch (e) {
@@ -161,7 +201,7 @@ export default function EcourtsDialog() {
                 <option value="">Choose a name</option>
                 {info.parties.map((x, i) => (
                   <option key={x.source + x.name} value={String(i)} disabled={!x.search_term}>
-                    {x.name} ({x.source})
+                    {tamilToEnglishName(x.name)} ({x.source})
                   </option>
                 ))}
               </select>

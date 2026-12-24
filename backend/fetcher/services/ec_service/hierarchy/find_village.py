@@ -117,6 +117,9 @@ def find_village(name: str, district_hint: str = "", limit: int = 8) -> dict:
         in_district = district_cache.get(dkey)
         if in_district is None:
             in_district = district_cache[dkey] = _in_hint_district(hint, dkey)
+        # Prevent cross-district fuzzy false positives (e.g. Nagore -> Nallore 0.833) when a district hint is given.
+        if hint and not in_district and score < 0.98:
+            continue
         raw_sm.set_seq2(row.get("_raw") or row["village"].lower())
         scored.append((score + (0.1 if in_district else 0) + 0.0005 * raw_sm.quick_ratio(), score, in_district, row))
     scored.sort(key=lambda x: x[0], reverse=True)

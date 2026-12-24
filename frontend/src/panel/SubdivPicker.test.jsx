@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, waitFor, act } from "@testing-library/react";
 import { useStore } from "../store/useStore.js";
-import { subFor } from "../lib/subdiv.js";
+import { rememberSub, subFor } from "../lib/subdiv.js";
 import SubdivPicker from "./SubdivPicker.jsx";
 import { isSub, normaliseSub, pickerNote } from "./subdivPick.js";
 import { recordsLabel, reportTitle } from "../report/logic/plot.js";
@@ -68,13 +68,20 @@ describe("<SubdivPicker>", () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
     render(<SubdivPicker p={plot} />);
-    expect(document.querySelector(".sd-now").textContent).toBe("369/2");
+    expect(screen.getByRole("combobox", { name: "Subdivision" }).value).toBe("2");
     expect(screen.queryByText(/Use map value/)).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it("lists today's sub-divisions and a click sets the one used for every record", async () => {
-    const fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => okLive(["1", "2A", "2B"]) }));
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => okLive(["1", "2A", "2B"]) })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ status: "empty", features: { features: [] }, labels: { features: [] } }),
+      });
     vi.stubGlobal("fetch", fetch);
     render(<SubdivPicker p={plot} />);
     fireEvent.click(screen.getByRole("button", { name: "Current list from eservices" }));
@@ -83,7 +90,8 @@ describe("<SubdivPicker>", () => {
     expect(subFor(plot)).toBe("2B");
     expect(screen.getByRole("button", { name: "369/2B" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText(/369\/2B is listed on eservices today/).className).toContain("ok");
-    expect(screen.getByText(/The map shows 369\/2 from the Dec 2024 snapshot/)).toBeTruthy();
+    expect(screen.getByText(/The map snapshot shows 369\/2 \(Dec 2024\)/)).toBeTruthy();
+    await waitFor(() => expect(screen.getByText(/No exact spatial boundary returned by TNGIS/)).toBeTruthy());
   });
 
   it("takes a sub-division typed in by hand and can go back to the map value", () => {
@@ -91,10 +99,57 @@ describe("<SubdivPicker>", () => {
     fireEvent.change(screen.getByLabelText("Not listed? Enter it"), { target: { value: " 2c " } });
     fireEvent.click(screen.getByRole("button", { name: "Use" }));
     expect(subFor(plot)).toBe("2C");
-    expect(document.querySelector(".sd-now").textContent).toBe("369/2C");
+    expect(screen.getByRole("combobox", { name: "Subdivision" }).value).toBe("2C");
     fireEvent.click(screen.getByRole("button", { name: "Use map value (2)" }));
     expect(subFor(plot)).toBe("2");
     expect(useStore.getState().getFacts(plot).subdiv_used).toBeUndefined();
+  });
+
+  it("uses All to clear a remembered sub-division and request parent-survey records", () => {
+    render(<SubdivPicker p={plot} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Subdivision" }), { target: { value: "All" } });
+    expect(screen.getByRole("combobox", { name: "Subdivision" }).value).toBe("All");
+    expect(subFor(plot)).toBe("");
+    expect(useStore.getState().getFacts(plot).subdiv_choice).toBe("All");
+  });
+
+  it("does not apply an older geometry response after a newer selection", async () => {
+    let answer;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise((resolve) => (answer = resolve))));
+    render(<SubdivPicker p={plot} />);
+    fireEvent.change(screen.getByLabelText("Not listed? Enter it"), { target: { value: "2C" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use" }));
+    await waitFor(() => expect(answer).toBeTruthy());
+
+    act(() => rememberSub(plot, "2A"));
+    await act(async () => {
+      answer({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status: "success",
+          features: {
+            type: "FeatureCollection",
+            features: [
+              {
+                type: "Feature",
+                properties: { sub: "2C", survey_no: "369" },
+                geometry: {
+                  type: "Polygon",
+                  coordinates: [[[80, 12], [80.01, 12], [80.01, 12.01], [80, 12]]],
+                },
+              },
+            ],
+          },
+          labels: { type: "FeatureCollection", features: [] },
+        }),
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    await waitFor(() => expect(useStore.getState().getFacts(plot).subdivision_codes).toEqual(["2C"]));
+    expect(useStore.getState().getFacts(plot).subdiv_choice).toBe("2A");
+    expect(useStore.getState().getFacts(plot).subdiv_geom).toBeUndefined();
   });
 
   it("rejects an entry that is not a sub-division", () => {
@@ -130,6 +185,7 @@ describe("report label", () => {
   it("uses the sub-division the records were fetched for", () => {
     expect(recordsLabel(plot, {})).toBe("369/2");
     expect(recordsLabel(plot, { subdiv_used: "2B" })).toBe("369/2B");
+    expect(recordsLabel(plot, { subdiv_choice: "All" })).toBe("369");
     expect(reportTitle(plot, { subdiv_used: "2B" })).toBe("Survey 369/2B, Vilathuppatti");
   });
 });

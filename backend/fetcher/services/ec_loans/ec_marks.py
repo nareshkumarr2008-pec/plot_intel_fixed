@@ -4,7 +4,7 @@ Both read only what is written next to a clear label, so an EC laid out in anoth
 then says "not checked") rather than a wrong flag."""
 import re
 
-from services.tamil import fix_order
+from services.tamil import fix_order, has_tamil, to_english_name
 
 from .patterns import DOC_RE
 
@@ -34,6 +34,311 @@ def extent_in(block: str) -> str:
     """The extent written after an extent label in one EC entry, with its unit ("0.24.00 Hect", "2400 Sq.Ft"), or ""."""
     m = EXTENT_RE.search(block)
     return re.sub(r"\s+", " ", m.group(1)).strip() if m else ""
+
+
+# "Name of Executant(s) : 1. RAMU 2. SITA Name of Claimant(s) : KUMAR"
+# Tamil: "எழுதிக்கொடுத்தவர் பெயர்(கள்) : ... எழுதிவாங்கியவர் பெயர்(கள்) : ..."
+_EXEC_LABEL = (r"(?:name\s+of\s+)?executants?(?:\s*\(\s*s\s*\))?"
+               r"|எழுதி\s*க்கொடுத்தவர்(?:\s*பெயர்)?(?:\s*\(\s*கள்\s*\))?"
+               r"|எழுதி\s*கொடுத்தவர்(?:\s*பெயர்)?(?:\s*\(\s*கள்\s*\))?"
+               r"|எழுதுபவர்(?:\s*\(\s*கள்\s*\))?")
+_CLAIM_LABEL = (r"(?:name\s+of\s+)?claimants?(?:\s*\(\s*s\s*\))?"
+                r"|எழுதி\s*வாங்கியவர்(?:\s*பெயர்)?(?:\s*\(\s*கள்\s*\))?"
+                r"|எழுதிவாங்கியவர்(?:\s*பெயர்)?(?:\s*\(\s*கள்\s*\))?"
+                r"|வாங்குபவர்(?:\s*\(\s*கள்\s*\))?")
+_PARTY_STOP = (
+    r"(?:(?:name\s+of\s+)?(?:executants?|claimants?)(?:\s*\(\s*s\s*\))?"
+    r"|எழுதி\s*க்கொடுத்தவர்|எழுதி\s*கொடுத்தவர்|எழுதி\s*வாங்கியவர்|எழுதுபவர்|வாங்குபவர்"
+    r"|vol(?:ume)?\.?\s*no\.?|page\s*no\.?|cd\s*(?:no|number)\.?|pr\s*(?:no|number)\.?"
+    r"|consideration(?:\s+value)?|market\s+value|prev(?:ious)?\.?\s*doc(?:ument)?"
+    r"|document\s+remarks?|schedule\s+remarks?|property\s+(?:type|extent|details)"
+    r"|survey\s*(?:no|number)s?\.?|\bs\.\s*no\.?|boundaries|village\s*name|\bvillage\b"
+    r"|plot\s*no\.?|door\s*no\.?|flat\s*no\.?|extent\b|date\s+of|nature\s+of"
+    r"|தொகுதி|பக்க\s*எண்|கைமாற்றுத்\s*தொகை|சந்தை\s*மதிப்பு|முந்தைய\s*ஆவண"
+    r"|ஆவணக்\s*குறிப்பு|சொத்து\s*விவரம்|புல\s*எண்|பரப்பு|பரப்பளவு|நான்கு\s*எல்லை"
+    r"|மனை\s*எண்|ஆவண\s*எண்|பதிவு\s*நாள்|$)"
+)
+_EXEC_RE = re.compile(r"(?:" + _EXEC_LABEL + r")\s*[:\-–—.]*\s*(.{1,300}?)(?=\s*(?:" + _PARTY_STOP + r"))", re.I)
+_CLAIM_RE = re.compile(r"(?:" + _CLAIM_LABEL + r")\s*[:\-–—.]*\s*(.{1,300}?)(?=\s*(?:" + _PARTY_STOP + r"))", re.I)
+_NO_NAME_RE = re.compile(r"^(?:[-–—./,\s]|nil|n/a|na|none|\(\s*s\s*\)|\(\s*கள்\s*\))*$", re.I)
+
+
+def _clean_party(raw: str) -> str:
+    text = re.sub(r"\s+", " ", raw or "").strip(" :;-–—.,")
+    if not text or _NO_NAME_RE.match(text):
+        return ""
+    # Turn numbered lists like "1. RAMU 2. KUMAR" or "1. RAMU, 2. KUMAR" into "RAMU, KUMAR".
+    parts = [p.strip(" ,;:-–—.") for p in re.split(r"(?:^|\s+|,\s*)\d{1,2}\s*[.)]\s+", text) if p.strip(" ,;:-–—.")]
+    if len(parts) >= 2:
+        text = ", ".join(dict.fromkeys(parts))
+    elif parts:
+        text = parts[0]
+    text = text.strip(" :;-–—.,")
+    if not text or _NO_NAME_RE.match(text):
+        return ""
+    return text[:240]
+
+
+def _extract_party(pattern: re.Pattern, block: str) -> str:
+    names = []
+    for m in pattern.finditer(block):
+        cleaned = _clean_party(m.group(1))
+        if cleaned and cleaned not in names:
+            names.append(cleaned)
+    return ", ".join(names)[:240]
+
+
+_TNREGINET_PARTY_STOP = re.compile(
+    r"(?:consideration\s+value|market\s+value|pr\s+number|document\s+remarks?"
+    r"|schedule\s+\d+\s+details|கைமாற்றுத்\s*தொகை|சந்தை\s*மதிப்பு|முந்தைய\s*ஆவண)",
+    re.I,
+)
+_VOL_PAGE_TAIL = re.compile(
+    r"(?:\s+\d{1,6}\s*,\s*\d{1,6}(?:\s+\d{1,3})?(?:\s+\d{1,2}[-/.](?:\d{1,2}|[A-Za-z]{3})[-/.](?:19|20)\d{2})*"
+    r"|\s+[-–—/]+\s*\d{1,3}(?:\s+\d{1,3}|\s+\d{1,2}[-/.](?:\d{1,2}|[A-Za-z]{3})[-/.](?:19|20)\d{2})*"
+    r"|\s+[-–—/]+)+\s*$",
+    re.I,
+)
+_LIST_START_RE = re.compile(r"(?:^|\s)1\s*\.\s+")
+
+
+def _strip_vol_tail(raw: str) -> str:
+    return _VOL_PAGE_TAIL.sub("", (raw or "").strip()).strip(" :;-–—.,")
+
+
+def _parties_from_tnreginet_row(block: str) -> tuple[str, str]:
+    """Read executant & claimant from TNREGINET's two consecutive '1. ...' lists before Consideration/Market/PR."""
+    cut = _TNREGINET_PARTY_STOP.search(block)
+    if not cut:
+        return "", ""
+    head = block[:cut.start()]
+    starts = list(_LIST_START_RE.finditer(head))
+    if not starts:
+        return "", ""
+    first_start = starts[0].start()
+    if len(starts) >= 2:
+        exec_raw = head[first_start:starts[1].start()]
+        claim_raw = _strip_vol_tail(head[starts[1].start():])
+        return _clean_party(exec_raw), _clean_party(claim_raw)
+    return _clean_party(_strip_vol_tail(head[first_start:])), ""
+
+
+def parties_in(block: str) -> tuple[str, str]:
+    """(executant, claimant) names read from clear labels or TNREGINET's '1. ... 1. ...' row layout."""
+    exec_name = _extract_party(_EXEC_RE, block)
+    claim_name = _extract_party(_CLAIM_RE, block)
+    if exec_name or claim_name:
+        return exec_name, claim_name
+    return _parties_from_tnreginet_row(block)
+
+
+_TAMIL_TERM_MAP = (
+    # Major Indian banks (order: full phrases before single words)
+    (r"பாரத\s*ஸ்டேட்\s*(?:வங்கி|பேங்க்|பேங்)", "State Bank of India"),
+    (r"ஸ்டேட்\s*(?:வங்கி|பேங்க்|பேங்)\s*ஆ[ஃப்]{1,2}\s*இந்தியா", "State Bank of India"),
+    (r"எச்\s*டி\s*எ\s*ஃ?\s*[பப்]?[்]?\s*சி", "HDFC"),
+    (r"ஐ\s*சி\s*ஐ\s*சி\s*ஐ", "ICICI"),
+    (r"ஐ\s*டி\s*பி\s*ஐ", "IDBI"),
+    (r"ஐ\s*டி\s*எ[ஃப்]{1,2}\s*சி\s*ஃ?பர்ஸ்ட்", "IDFC First"),
+    (r"ஆக்\s*[ஸச]\s*ிஸ்", "Axis"),
+    (r"கோடக்\s*மஹிந்திரா|கோட்டக்\s*மகிந்திரா", "Kotak Mahindra"),
+    (r"பி\s*என்\s*ப[ிீ]\s*ஹவுசிங்", "PNB Housing"),
+    (r"பஞ்சாப்\s*நேஷனல்\s*(?:வங்கி|பேங்க்|பேங்)", "Punjab National Bank"),
+    (r"பி\s*என்\s*ப[ிீ]", "PNB"),
+    (r"எல்\s*ஐ\s*சி\s*ஹவுசிங்", "LIC Housing"),
+    (r"எல்\s*ஐ\s*சி", "LIC"),
+    (r"ரெப்கோ\s*ஹோம்", "Repco Home"),
+    (r"ரெப்கோ", "Repco"),
+    (r"சிதாரா\s*ஹவுசிங்", "Sitara Housing"),
+    (r"முன்னர்\s*சேவா\s*கிரிஹ்\s*ரின்", "formerly Sewa Grih Rin"),
+    (r"இந்தியன்\s*ஓவர்சீஸ்\s*(?:வங்கி|பேங்க்|பேங்)", "Indian Overseas Bank"),
+    (r"இந்தியன்\s*(?:வங்கி|பேங்க்|பேங்)", "Indian Bank"),
+    (r"கனரா\s*(?:வங்கி|பேங்க்|பேங்)", "Canara Bank"),
+    (r"யூனியன்\s*(?:வங்கி|பேங்க்|பேங்)\s*ஆ[ஃப்]{1,2}\s*இந்தியா", "Union Bank of India"),
+    (r"(?:பாங்க்|பேங்க்|பேங்|வங்கி)\s*ஆ[ஃப்]{1,2}\s*பரோடா", "Bank of Baroda"),
+    (r"(?:பாங்க்|பேங்க்|பேங்|வங்கி)\s*ஆ[ஃப்]{1,2}\s*இந்தியா", "Bank of India"),
+    (r"இண்டஸ்\s*இண்ட்", "IndusInd"),
+    (r"ஃ?பெடரல்\s*(?:வங்கி|பேங்க்|பேங்)", "Federal Bank"),
+    (r"யெஸ்\s*(?:வங்கி|பேங்க்|பேங்)", "Yes Bank"),
+    (r"கரூர்\s*வைசியா", "Karur Vysya"),
+    (r"சிட்டி\s*யூனியன்", "City Union"),
+    (r"சவுத்\s*இந்தியன்", "South Indian"),
+    (r"தமிழ்நாடு\s*மெர்க்கன்டைல்", "Tamilnad Mercantile"),
+    (r"பந்தன்\s*(?:வங்கி|பேங்க்|பேங்)", "Bandhan Bank"),
+    (r"ஆர்\s*பி\s*எல்\s*(?:வங்கி|பேங்க்|பேங்)", "RBL Bank"),
+    (r"பஜாஜ்\s*ஹவுசிங்", "Bajaj Housing"),
+    (r"பஜாஜ்\s*ஃ?பைனான்ஸ்", "Bajaj Finance"),
+    (r"சுந்தரம்\s*ஹோம்", "Sundaram Home"),
+    (r"சுந்தரம்\s*ஃ?பைனான்ஸ்", "Sundaram Finance"),
+    (r"டாடா\s*கேபிட்டல்", "Tata Capital"),
+    (r"முத்தூட்\s*ஃ?பைனான்ஸ்", "Muthoot Finance"),
+    (r"மணப்புரம்\s*ஃ?பைனான்ஸ்", "Manappuram Finance"),
+    (r"ஸ்ரீராம்\s*ஃ?பைனான்ஸ்", "Shriram Finance"),
+    (r"சோழமண்டலம்", "Cholamandalam"),
+    (r"ஆதார்\s*ஹவுசிங்", "Aadhar Housing"),
+    (r"ஹோம்\s*ஃ?பர்ஸ்ட்", "Home First"),
+    (r"ஆப்டஸ்\s*வேல்யூ", "Aptus Value"),
+    (r"இந்தியா\s*ஷெல்டர்", "India Shelter"),
+    (r"டி\s*சி\s*பி\s*(?:வங்கி|பேங்க்|பேங்)", "DCB Bank"),
+    (r"டி\s*பி\s*எஸ்\s*(?:வங்கி|பேங்க்|பேங்)", "DBS Bank"),
+    (r"ஹெச்\s*எஸ்\s*பி\s*சி", "HSBC"),
+    (r"ஸ்டாண்டர்ட்\s*சார்ட்டர்ட்", "Standard Chartered"),
+    # Common institutional, legal & relation terms
+    (r"ஹவுசிங்", "Housing"),
+    (r"ஹோம்", "Home"),
+    (r"வங்கி|பேங்க்|பேங்", "Bank"),
+    (r"ஃபைனான்ஸ்|பைனான்ஸ்", "Finance"),
+    (r"ப்ராபர்ட்டீஸ்|பிராபர்ட்டீஸ்", "Properties"),
+    (r"டெவலப்பர்ஸ்", "Developers"),
+    (r"ப்ரீத்தி|பிரீத்தி", "Preethi"),
+    (r"அஹமதாபாத்|அகமதாபாத்", "Ahmedabad"),
+    (r"எல்\s*எல்\s*பி", "LLP"),
+    (r"லிமிடெட்|லிமிடேட்|\(\s*லிமி\.?\s*\)|லிமி\.?", "Ltd."),
+    (r"பிரைவேட்", "Pvt."),
+    (r"கார்ப்பரேஷன்", "Corporation"),
+    (r"கூட்டுறவு", "Co-op"),
+    (r"தொடக்க\s*வேளாண்மை", "Primary Agricultural"),
+    (r"முன்னர்", "formerly"),
+    (r"மற்றும்", "and"),
+    (r"\(\s*முதல்வர்கள்\s*\)|\(\s*முத\.\s*\)", "(Principals)"),
+    (r"\(\s*முகவர்கள்\s*\)|\(\s*முக\.\s*\)", "(Agents)"),
+    (r"\(\s*முதல்வர்\s*\)", "(Principal)"),
+    (r"\(\s*முகவர்\s*\)", "(Agent)"),
+    # Common Tamil name roots / spellings
+    (r"சந்திரசேகரன்", "Chandrasekaran"),
+    (r"சந்திரன்", "Chandran"),
+    (r"சிதம்பரம்", "Chidambaram"),
+    (r"வேதகிரி", "Vedagiri"),
+    (r"முருகேசன்", "Murugesan"),
+    (r"சிவபிரகாசம்", "Sivaprakasam"),
+    (r"சக்கரபாணி", "Chakrapani"),
+    (r"சுப்பிரமணி", "Subramani"),
+    (r"பார்த்திபன்", "Parthiban"),
+    (r"அர்ஜுனன்|அர்ஜீனன்|அர்ஜினன்", "Arjunan"),
+    (r"விக்னேஷ்", "Vignesh"),
+    (r"பிரகாஷ்", "Prakash"),
+    (r"நரேஷ்குமார்", "Nareshkumar"),
+    (r"ராமாயி", "Ramayi"),
+    (r"சரோஜா", "Saroja"),
+    (r"தேவி", "Devi"),
+    # Common Tamil initials
+    (r"ஆர்\.", "R."),
+    (r"கே\.", "K."),
+    (r"எஸ்\.", "S."),
+    (r"எம்\.", "M."),
+    (r"என்\.", "N."),
+    (r"பி\.", "P."),
+    (r"வி\.", "V."),
+    (r"டி\.", "D."),
+    (r"சி\.", "C."),
+    (r"ஜெ\.|ஜே\.", "J."),
+    (r"ஏ\.", "A."),
+    (r"ஜி\.", "G."),
+    (r"எல்\.", "L."),
+    (r"வெ\.", "V."),
+)
+
+
+_TN_VOWELS = {"அ": "a", "ஆ": "a", "இ": "i", "ஈ": "e", "உ": "u", "ஊ": "u", "எ": "e", "ஏ": "e",
+              "ஐ": "ai", "ஒ": "o", "ஓ": "o", "ஔ": "au"}
+_TN_SIGNS = {"ா": "a", "ி": "i", "ீ": "i", "ு": "u", "ூ": "u", "ெ": "e", "ே": "e", "ை": "ai",
+             "ொ": "o", "ோ": "o", "ௌ": "au"}
+_TN_CONS = {"க": "k", "ங": "ng", "ச": "s", "ஞ": "nj", "ட": "d", "ண": "n", "த": "th", "ந": "n",
+            "ப": "p", "ம": "m", "ய": "y", "ர": "r", "ல": "l", "வ": "v", "ழ": "zh", "ள": "l",
+            "ற": "r", "ன": "n", "ஜ": "j", "ஷ": "sh", "ஸ": "s", "ஹ": "h"}
+_TN_AFTER_NASAL = {
+    ("ங", "க"): ("ng", "g"),
+    ("ஞ", "ச"): ("n", "j"),
+    ("ண", "ட"): ("n", "d"),
+    ("ந", "த"): ("n", "d"),
+    ("ன", "ற"): ("n", "r"),
+    ("ம", "ப"): ("m", "b"),
+}
+_TN_GEMINATE = {"ச": "ch", "ட": "t", "த": "th", "ப": "p", "க": "k", "ற": "tr"}
+
+
+def _tn_translit_word(word: str) -> str:
+    """Standard Tamil Nadu English transliteration for a single Tamil word (e.g. சரோஜா -> Saroja)."""
+    out: list[str] = []
+    i, n = 0, len(word)
+    while i < n:
+        ch = word[i]
+        nxt = word[i + 1] if i + 1 < n else ""
+        # Doubled / nasal-voiced consonant clusters (ச்ச -> ch, ந்த -> nd, ம்ப -> mb, ங்க -> ng)
+        if ch in _TN_CONS and nxt == "்" and i + 2 < n:
+            c2 = word[i + 2]
+            if (ch, c2) in _TN_AFTER_NASAL:
+                a, b = _TN_AFTER_NASAL[(ch, c2)]
+                out.append(a)
+                s2 = word[i + 3] if i + 3 < n else ""
+                if s2 in _TN_SIGNS:
+                    out.append(b + _TN_SIGNS[s2]); i += 4; continue
+                if s2 == "்":
+                    out.append(b); i += 4; continue
+                out.append(b + ("a" if i + 3 < n else "")); i += 3; continue
+            if ch == c2 and ch in _TN_GEMINATE:
+                g = _TN_GEMINATE[ch]
+                s2 = word[i + 3] if i + 3 < n else ""
+                if s2 in _TN_SIGNS:
+                    out.append(g + _TN_SIGNS[s2]); i += 4; continue
+                if s2 == "்":
+                    out.append(g); i += 4; continue
+                out.append(g + "a"); i += 3; continue
+            if ch == "ச":
+                out.append("ch"); i += 2; continue
+        if ch in _TN_CONS:
+            base = _TN_CONS[ch]
+            if nxt == "்":
+                out.append(base); i += 2; continue
+            if nxt in _TN_SIGNS:
+                out.append(base + _TN_SIGNS[nxt]); i += 2; continue
+            out.append(base + "a"); i += 1; continue
+        if ch in _TN_VOWELS:
+            out.append(_TN_VOWELS[ch])
+        elif ch in _TN_SIGNS or ch == "்":
+            pass
+        elif ch == "ஃ":
+            out.append("h")
+        else:
+            out.append(ch)
+        i += 1
+    res = "".join(out)
+    # Remove trailing schwa on common consonant endings (e.g. செல்வராஜ->Selvaraj kept clean by virama, 'ngg'->'ng')
+    res = re.sub(r"ngg", "ng", res)
+    return res.capitalize() if res else res
+
+
+def english_party(raw: str) -> str:
+    """Readable English version of an EC executant/claimant/lender name (keeps English text untouched)."""
+    text = (raw or "").strip()
+    if not text:
+        return ""
+    if not has_tamil(text):
+        return text
+    parts = []
+    for part in text.split(","):
+        p = part.strip()
+        if not p:
+            continue
+        for pat, rep in _TAMIL_TERM_MAP:
+            p = re.sub(pat, rep, p)
+        tokens = []
+        for tok in re.sub(r"\s*\.\s*", ". ", re.sub(r"\s+", " ", p)).split(" "):
+            if not tok:
+                continue
+            if has_tamil(tok):
+                dot = tok.endswith(".")
+                core = tok[:-1] if dot else tok
+                if re.fullmatch(r"[\u0B85-\u0BB9][\u0BBE-\u0BCD]?", core):
+                    tokens.append(to_english_name(tok))
+                else:
+                    tokens.append(_tn_translit_word(core) + ("." if dot else ""))
+            else:
+                tokens.append(tok)
+        eng = re.sub(r"\s+", " ", " ".join(tokens)).strip(" ,")
+        if eng:
+            parts.append(eng)
+    return ", ".join(parts)
 
 
 def _norm(s: str) -> str:

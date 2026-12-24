@@ -51,6 +51,17 @@ vi.mock("../lib/api.js", () => ({
   api: vi.fn(async (path, body) => {
     calls.push([path, body]);
     if (path === "/api/docs/status") return { reachable: true };
+    if (path === "/api/docs/tngis/status") return { configured: true, logged_in: true };
+    if (path === "/api/docs/tngis/lookup")
+      return {
+        status: "success",
+        record_kind: body.record_kind,
+        info: { survey: body.survey_no, subdiv: "" },
+        owners: [
+          ["Sl.No", "Owner Name"],
+          ["1", "ச. குமார்"],
+        ],
+      };
     if (path.endsWith("/start"))
       return {
         session_id: "S1",
@@ -158,5 +169,20 @@ describe("EcourtsDialog", () => {
 
     unmount();
     expect(calls.at(-1)).toEqual(["/api/docs/ecourts/close", { session_id: "S1" }]);
+  });
+
+  it("automatically fetches Patta when facts.patta is missing and populates English owner party candidates", async () => {
+    useStore.setState({ parcel, facts: {}, chain: null });
+    render(<EcourtsDialog />);
+    await waitFor(() => expect(document.getElementById("ecxCap")).toBeTruthy());
+
+    const tngisCall = calls.find(([path]) => path === "/api/docs/tngis/lookup");
+    expect(tngisCall).toBeTruthy();
+    expect(tngisCall[1]).toMatchObject({ survey_no: "12", record_kind: "patta" });
+
+    const startCall = calls.find(([path]) => path === "/api/docs/ecourts/start");
+    expect(startCall).toBeTruthy();
+    expect(startCall[1].parties).toEqual([{ name: "ச. குமார்", father: "", source: "Patta owner" }]);
+    expect(useStore.getState().getFacts(parcel).patta).toBeTruthy();
   });
 });

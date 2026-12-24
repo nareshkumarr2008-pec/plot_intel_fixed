@@ -2,31 +2,37 @@
 // in top-right header, left sidebar tool list (EC selected first), expandable step guide & glossary, and
 // inline tool stage with manual selection + Village/Survey/Map parcel picking.
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { api } from "../lib/api.js";
 import { DS } from "../lib/dataSource.js";
 import { openMapPage } from "../lib/route.js";
 import { WEBSITE_URL } from "../lib/site.js";
 import { useStore } from "../store/useStore.js";
+import { useCloseOutside } from "../lib/useVillageSearch.js";
 import { InlineModalContext } from "../docs/Modal.jsx";
+import { tngisOnLoad } from "../docs/tngisLogic.js";
 import { openReport } from "../report/openReport.js";
 import { HOME_TOOLS, TOOL_GUIDE } from "./homeToolsData.js";
 import HomeManualForm from "./HomeManualForm.jsx";
 import ProductSwitch from "./ProductSwitch.jsx";
+import TngisAccountButtons from "./TngisAccountButtons.jsx";
 import {
   burialCheck,
   quarryCheck,
   rwCheck,
   waterCheck,
   gwCheck,
+  borewellCheck,
   soilCheck,
   shapeCheck,
   powerCheck,
   nearbyCheck,
   tasmacCheck,
   aerodromeCheck,
+  floodCheck,
+  defenceCheck,
 } from "../panel/checks.jsx";
 
 const EcDialog = lazy(() => import("../docs/EcDialog.jsx"));
-const EservicesDialog = lazy(() => import("../docs/EservicesDialog.jsx"));
 const TngisDialog = lazy(() => import("../docs/TngisDialog.jsx"));
 const TslrDialog = lazy(() => import("../docs/TslrDialog.jsx"));
 const GuidelineDialog = lazy(() => import("../docs/GuidelineDialog.jsx"));
@@ -111,10 +117,13 @@ const SITE_CHECKS = {
   water: (p) => ["water", waterCheck(p.water)],
   power: (p) => ["power", powerCheck(p.power)],
   groundwater: (p) => ["gw", gwCheck(p.groundwater)],
+  borewell: (p) => ["borewell", borewellCheck(p.groundwater)],
   shape: (p) => ["shape", shapeCheck(p.shape)],
   burial: (p) => ["burial", burialCheck(p.burial)],
   quarry: (p) => ["quarry", quarryCheck(p.quarry)],
   aerodrome: (p) => ["aerodrome", aerodromeCheck(p.aerodrome)],
+  flood: (p) => ["flood", floodCheck(p.flood)],
+  defence: (p) => ["defence", defenceCheck(p.defence)],
   tasmac: (p) => ["tasmac", tasmacCheck(p.tasmac)],
   nearby: (p) => ["nearby", nearbyCheck(p.nearby)],
 };
@@ -151,8 +160,10 @@ function QuickParcelFinder({ tool }) {
   const [busy, setBusy] = useState(false);
   const timer = useRef(null);
   const seq = useRef(0);
+  const formRef = useRef(null);
 
   useEffect(() => () => clearTimeout(timer.current), []);
+  useCloseOutside(formRef, !!list, () => setList(null));
 
   const onVillageInput = (e) => {
     const v = e.target.value;
@@ -176,21 +187,48 @@ function QuickParcelFinder({ tool }) {
   const onFind = async (ev) => {
     ev.preventDefault();
     setErr("");
-    if (!sel) return setErr("Type at least 2 letters and pick a village from the list.");
-    if (!survey.trim()) {
-      if (tool.villageCoordFallback && sel.lat != null && sel.lng != null) {
+    const picked = sel || (list?.length === 1 ? list[0] : null);
+    if (!picked) return setErr("Type at least 2 letters and pick a village from the list.");
+    if (!sel) {
+      setSel(picked);
+      setText(picked.name);
+      setList(null);
+    }
+    const sv = survey.trim();
+    if (picked.n === 0 || picked.source) {
+      if (!sv && !tool.villageCoordFallback) return setErr("Enter a survey number.");
+      const [rawSv, rawSub = ""] = sv.split("/");
+      useStore.getState().selectParcel(
+        {
+          id: `place-${picked.code}-${sv || "loc"}`,
+          district: picked.district || "",
+          taluk: picked.taluk || "",
+          village: picked.name,
+          survey_no: rawSv.trim() || "-",
+          subdiv: rawSub.trim(),
+          centroid: [+picked.lat, +picked.lng],
+          rev_codes: {},
+          directoryOnly: true,
+        },
+        +picked.lng,
+        +picked.lat,
+      );
+      return;
+    }
+    if (!sv) {
+      if (tool.villageCoordFallback && picked.lat != null && picked.lng != null) {
         useStore.getState().selectParcel(
           {
-            id: `village-${sel.code}`,
-            district: sel.district,
-            taluk: sel.taluk,
-            village: sel.name,
+            id: `village-${picked.code}`,
+            district: picked.district,
+            taluk: picked.taluk,
+            village: picked.name,
             survey_no: "-",
             subdiv: "",
-            centroid: [+sel.lat, +sel.lng],
+            centroid: [+picked.lat, +picked.lng],
           },
-          +sel.lng,
-          +sel.lat,
+          +picked.lng,
+          +picked.lat,
         );
         return;
       }
@@ -198,11 +236,11 @@ function QuickParcelFinder({ tool }) {
     }
     setBusy(true);
     try {
-      const hit = await DS.findParcel(sel.code, survey.trim());
+      const hit = await DS.findParcel(picked.code, sv);
       if (!hit) {
-        setErr(`Survey ${survey.trim()} was not found in ${sel.name}.`);
+        setErr(`Survey ${sv} was not found in ${picked.name}.`);
       } else {
-        const [lat, lng] = hit.centroid || [+sel.lat, +sel.lng];
+        const [lat, lng] = hit.centroid || [+picked.lat, +picked.lng];
         useStore.getState().selectParcel(hit, lng, lat);
       }
     } catch (e) {
@@ -217,7 +255,13 @@ function QuickParcelFinder({ tool }) {
       <div className="home-finder-top">
         <b>Enter Details</b>
       </div>
-      <form className="home-finder-row" onSubmit={onFind} autoComplete="off">
+      <form
+        ref={formRef}
+        className="home-finder-row"
+        onSubmit={onFind}
+        onKeyDown={(e) => e.key === "Escape" && setList(null)}
+        autoComplete="off"
+      >
         <div className="home-finder-vwrap">
           <input
             aria-label="Search village"
@@ -231,14 +275,19 @@ function QuickParcelFinder({ tool }) {
                 list.map((v) => (
                   <button
                     type="button"
-                    key={v.code}
+                    key={`${v.code}-${v.district || ""}-${v.taluk || ""}`}
                     onClick={() => {
                       setSel(v);
                       setText(v.name);
                       setList(null);
                     }}
                   >
-                    {v.name} <small>· {v.taluk}{v.district ? `, ${v.district}` : ""}</small>
+                    {v.name}{" "}
+                    <small>
+                      · {v.taluk}
+                      {v.district ? `, ${v.district}` : ""}
+                      {v.n === 0 ? " · Urban / directory" : ""}
+                    </small>
                   </button>
                 ))
               ) : (
@@ -254,7 +303,7 @@ function QuickParcelFinder({ tool }) {
           value={survey}
           onChange={(e) => setSurvey(e.target.value)}
         />
-        <button type="submit" className="dbtn" style={{ marginTop: 0, minHeight: 44, padding: "10px 18px" }} disabled={busy}>
+        <button type="submit" className="dbtn" disabled={busy}>
           {busy ? "Finding…" : "Load plot"}
         </button>
       </form>
@@ -308,11 +357,11 @@ function ActiveToolView({ tool, parcel }) {
     case "ec":
       return <EcDialog key={key} />;
     case "patta":
-      return <EservicesDialog key={key} kind="patta" />;
+      return <TngisDialog key={key} recordKind="patta" />;
     case "fmb":
-      return <EservicesDialog key={key} kind="fmb" />;
+      return <TngisDialog key={key} recordKind="fmb" />;
     case "areg":
-      return <EservicesDialog key={key} kind="areg" />;
+      return <TngisDialog key={key} recordKind="areg" />;
     case "tngis":
       return <TngisDialog key={key} />;
     case "tslr":
@@ -387,17 +436,31 @@ export default function HomeWorkspace({ children, intro = null, title = "" }) {
   const parcel = useStore((s) => s.parcel);
   const topRef = useRef(null);
   const toolsRef = useRef(null);
+  useEffect(() => {
+    if (useStore.getState().tngis.configured) return;
+    tngisOnLoad({ api, setTngis: useStore.getState().setTngis });
+  }, []);
   const activeTool = ALL_SIDEBAR_TOOLS.find((t) => t.id === activeId) || ALL_SIDEBAR_TOOLS[0];
   const selectTool = (id) => {
     setActiveId(id);
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
   };
 
+  const loginBtn = (
+    <TngisAccountButtons
+      loginId="homeLogin"
+      logoutId="homeLogout"
+      loginClassName="home-tools home-login-btn"
+      logoutClassName="home-tools home-login-btn"
+    />
+  );
+
   const ToolTitle = intro ? "h3" : "h2";
   const topbar = (
     <div className="home-topbar">
       <ToolTitle id="homeActiveToolTitle">{activeTool.headerTitle || activeTool.label}</ToolTitle>
       <div className="home-topbar-actions">
+        {!intro && loginBtn}
         <button type="button" className="home-start" id="homeStart" onClick={openMapPage}>
           Start on the map
           <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -425,7 +488,7 @@ export default function HomeWorkspace({ children, intro = null, title = "" }) {
           )}
           <ProductSwitch />
         </div>
-        {!intro && topbar}
+        {intro ? <div className="home-header-actions">{loginBtn}</div> : topbar}
       </div>
 
       {intro && title && (

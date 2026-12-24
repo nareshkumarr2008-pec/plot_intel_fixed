@@ -52,9 +52,9 @@ def _choose_public(page) -> bool:
             return False
 
 
-def _fill_form(page) -> None:
+def _fill_form(page, mobile: str = "", password: str = "") -> None:
     """Open the GI Viewer's login form and fill the mobile number and password (everything but the captcha)."""
-    mob, pwd = _creds()
+    mob, pwd = _creds(mobile, password)
     page.goto(VIEWER_URL, timeout=60000, wait_until="domcontentloaded")
     # The home page opens an Existing / New User chooser; otherwise the header has a login button.
     if not _wait_text(page, "Existing User", 7000):
@@ -73,14 +73,32 @@ def _fill_form(page) -> None:
     S["form_at"] = time.time()
 
 
-def start_login():
-    _creds()
+def start_login(mobile: str = "", password: str = ""):
+    mob_in, pwd_in = (mobile or "").strip(), password or ""
+    if mob_in or pwd_in:
+        mob, pwd = _creds(mob_in, pwd_in)
+        if S.get("creds") != (mob, pwd):
+            S["creds"] = (mob, pwd)
+            S["form_at"] = 0.0
+            if S.get("logged_in"):
+                S["logged_in"] = False
+    else:
+        _creds()
     page = _ensure_browser()
     if S["logged_in"]:
         return {"status": "logged_in", **_status()}
     t0 = time.time()
     if _form_ready(page):
         print("[tngis] login form already prepared", flush=True)
+        if time.time() - (S.get("form_at") or 0) > 60:
+            try:
+                ref = page.locator("#publicRefreshCaptcha").first
+                if ref.count() and ref.is_visible():
+                    ref.click(timeout=2000)
+                    page.wait_for_timeout(400)
+                    S["form_at"] = time.time()
+            except Exception:
+                pass
     else:
         try:
             _fill_form(page)

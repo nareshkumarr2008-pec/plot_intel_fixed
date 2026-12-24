@@ -12,10 +12,10 @@ from .swal import read_and_dismiss_swal
 
 MAINT_RE = re.compile(r"under\s+emergency\s+maintenance|website\s+under\s+maintenance|temporarily\s+unavailable\s+due\s+to", re.I)
 BACK_ONLINE_RE = re.compile(r"expected\s+to\s+be\s+back\s+online\s+by\s+([^.\n<]+)", re.I)
+BOT_BLOCK_RE = re.compile(r"doesn['’]?t\s+allow\s+automated\s+browsers|protected\s+by\s+cap\b", re.I)
 
 
-def check_portal_maintenance(page) -> None:
-    """Fail immediately with HTTP 503 when eservices.tn.gov.in serves its maintenance notice."""
+def _visible_page_text(page) -> str:
     texts = []
     for target in [page, *list(getattr(page, "frames", []) or [])]:
         try:
@@ -24,8 +24,27 @@ def check_portal_maintenance(page) -> None:
                 texts.append(t)
         except Exception:
             pass
-    text = "\n".join(texts)
-    if not text or not MAINT_RE.search(text):
+    return "\n".join(texts)
+
+
+def check_portal_bot_block(page, text: str | None = None) -> None:
+    """Fail immediately when Cap blocks Playwright ('doesn't allow automated browsers')."""
+    body = _visible_page_text(page) if text is None else text
+    if body and BOT_BLOCK_RE.search(body):
+        raise FetchError(
+            "eservices.tn.gov.in blocks automated browsers (Protected by Cap). "
+            "Open https://eservices.tn.gov.in/ in your normal browser, download the Patta PDF, and upload it here.",
+            503,
+        )
+
+
+def check_portal_maintenance(page) -> None:
+    """Fail immediately with HTTP 503 when eservices.tn.gov.in serves its maintenance notice or Cap block."""
+    text = _visible_page_text(page)
+    if not text:
+        return
+    check_portal_bot_block(page, text)
+    if not MAINT_RE.search(text):
         return
     m = BACK_ONLINE_RE.search(text)
     back = f" (expected back by {m.group(1).strip()})" if m else ""

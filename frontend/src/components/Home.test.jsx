@@ -34,7 +34,7 @@ const go = (hash) =>
 beforeEach(() => {
   site.url = "";
   history.replaceState(null, "", "/");
-  useStore.setState({ meta: null, dialog: null, parcel: null, mapApi: null });
+  useStore.setState({ meta: null, dialog: null, parcel: null, mapApi: null, tngis: { configured: false, loggedIn: false } });
   DS.meta.mockClear();
 });
 afterEach(cleanup);
@@ -173,5 +173,69 @@ describe("pages", () => {
     act(() => showParcel({ id: 1, centroid: [10.5, 78.5] }));
     expect(location.hash).toBe("#map");
     expect(useStore.getState().parcel.id).toBe(1);
+  });
+  it("Login / GI Viewer sits in the sticky top bar and opens the standalone #login page", () => {
+    render(<App />);
+    expect($("#homeLogin").closest(".home-header")).toBeTruthy();
+    expect($("#homeLogout")).toBeNull();
+    fireEvent.click($("#homeLogin"));
+    expect(location.hash).toBe("#login");
+    go("#login");
+    expect($("#home")).toBeNull();
+    expect($("#loginPage")).toBeTruthy();
+  });
+
+  it("shows Log out in the top bar when signed in and logs out via /api/docs/tngis/logout", async () => {
+    const origFetch = globalThis.fetch;
+    const calls = [];
+    globalThis.fetch = vi.fn(async (url, opts) => {
+      calls.push([String(url), opts?.method || "GET"]);
+      return new Response(JSON.stringify({ status: "logged_out" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    try {
+      useStore.setState({ tngis: { configured: true, loggedIn: true } });
+      render(<App />);
+      expect($("#homeLogin").textContent).toBe("GI Viewer: Signed in");
+      expect($("#homeLogout").textContent).toBe("Log out");
+
+      fireEvent.click($("#homeLogout"));
+      await waitFor(() => expect(useStore.getState().tngis.loggedIn).toBe(false));
+      expect(calls).toContainEqual(["/api/docs/tngis/logout", "POST"]);
+      expect($("#homeLogout")).toBeNull();
+      expect($("#homeLogin").textContent).toBe("Login / GI Viewer");
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it("loads an unmapped LGD/urban directory place into active plot without calling findParcel", async () => {
+    DS.searchVillages = vi.fn(async () => [
+      { code: "932827", name: "Selaiyur", taluk: "Tambaram", district: "Chengalpattu", lng: 80.14, lat: 12.92, n: 0, source: "lgd" },
+    ]);
+    try {
+      render(<Home />);
+      const box = screen.getByLabelText("Search village");
+      fireEvent.change(box, { target: { value: "selai" } });
+      const opt = await screen.findByText(/Selaiyur/);
+      expect(opt.textContent).toContain("Tambaram, Chengalpattu");
+      expect(opt.textContent).toContain("Urban / directory");
+      fireEvent.click(opt.closest("button"));
+      fireEvent.change(screen.getByLabelText("Search survey number"), { target: { value: "12/3" } });
+      fireEvent.click(screen.getByRole("button", { name: "Load plot" }));
+      await waitFor(() => expect(useStore.getState().parcel?.village).toBe("Selaiyur"));
+      expect(useStore.getState().parcel).toMatchObject({
+        village: "Selaiyur",
+        taluk: "Tambaram",
+        district: "Chengalpattu",
+        survey_no: "12",
+        subdiv: "3",
+        directoryOnly: true,
+      });
+    } finally {
+      delete DS.searchVillages;
+    }
   });
 });

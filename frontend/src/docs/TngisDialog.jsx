@@ -1,17 +1,20 @@
 // TNGIS GI Viewer: Patta + FMB + ULPIN + guideline value with your own login (one captcha per session, no OTP).
 // Props: loginOnly (just log in, from the badge), forReport (a step of the land report run).
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api.js";
+import { DS } from "../lib/dataSource.js";
 import { fmtWhen } from "../lib/format.js";
+import { openReport } from "../report/openReport.js";
 import { useStore } from "../store/useStore.js";
-import { Modal, useDocStatus, DocStatus } from "./Modal.jsx";
-import { ParcelLine, ReportButton, RunBanner, checkFetcher, rememberSub, subFor } from "./shared.jsx";
+import { InlineModalContext, Modal, useDocStatus, DocStatus } from "./Modal.jsx";
+import { ParcelLine, RunBanner, checkFetcher, rememberSub, subFor } from "./shared.jsx";
 import { advance, stepLabel } from "./chain.js";
 import { useLifetime } from "./useLifetime.js";
 import { tngisFacts } from "./tngisLogic.js";
-import { TngisResult } from "./resultViews.jsx";
+import { EservicesFallbackPrompt, TngisResult } from "./resultViews.jsx";
 import CaptchaForm from "./parts/CaptchaForm.jsx";
 import StatusBox from "./parts/StatusBox.jsx";
+import TngisAuthPanel from "./TngisAuthPanel.jsx";
 
 const setBadge = (on) => useStore.getState().setTngis({ configured: true, loggedIn: on });
 
@@ -19,20 +22,26 @@ const setBadge = (on) => useStore.getState().setTngis({ configured: true, logged
 function saveTngis(p, r) {
   const { setFact } = useStore.getState();
   setFact(p, tngisFacts(r));
+  if (r.land?.verdict) {
+    setFact(p, "areg", { source: "tngis", when: new Date().toISOString(), land: r.land, fields: {} });
+  }
   rememberSub(p, (r.info || {}).subdiv);
 }
 
-export default function TngisDialog({ loginOnly = false, forReport = false }) {
-  // the plot this dialog was opened for (stays fixed while the dialog is open)
-  const [p] = useState(() => (loginOnly ? null : useStore.getState().parcel));
+export default function TngisDialog({ loginOnly = false, forReport = false, recordKind = "" }) {
+  const inline = useContext(InlineModalContext);
+  // the plot this dialog was opened for (updates if the user enters a different survey number here)
+  const [p, setP] = useState(() => (loginOnly ? null : useStore.getState().parcel));
   const [label] = useState(() => stepLabel(useStore.getState().chain));
   const st = useDocStatus();
   const [sv, setSv] = useState(() => (p?.survey_no == null ? "" : String(p.survey_no)));
   const [sd, setSd] = useState(() => (p ? subFor(p) : ""));
   const [cap, setCap] = useState(null); // {img, n}
   const [loggedIn, setLoggedIn] = useState(false);
+  const [mobileHint, setMobileHint] = useState("");
+  const [showChooser, setShowChooser] = useState(false);
   const [result, setResult] = useState(null); // lookup result
-  const [failed, setFailed] = useState(false); // lookup threw: offer the eservices / upload fallbacks
+  const [failed, setFailed] = useState(false); // lookup threw: offer an upload
   const [nextMsg, setNextMsg] = useState(false);
 
   const { mounted: alive, later } = useLifetime();
@@ -40,20 +49,60 @@ export default function TngisDialog({ loginOnly = false, forReport = false }) {
   const started = useRef(false);
   const showCap = (img) => setCap({ img, n: ++capN.current });
   const inChain = () => !!useStore.getState().chain;
+  const recordLabel = recordKind === "patta"
+    ? "Patta / Chitta"
+    : recordKind === "fmb"
+      ? "FMB sketch"
+      : recordKind === "areg"
+        ? "A-Register"
+        : "Patta + FMB";
 
   const lookup = async () => {
     const surveyNo = sv.trim() || p.survey_no;
     if (!surveyNo) return st.err("Enter a survey number.");
-    st.busy("Opening this plot in the GI Viewer and reading the Patta, FMB and guideline value. This takes about 30 seconds.");
+    let target = p;
+    const baseInput = surveyNo.split("/")[0].trim().toUpperCase();
+    const baseParcel = String(p?.survey_no ?? "").split("/")[0].trim().toUpperCase();
+    if (baseInput && baseInput !== baseParcel && p?.lgd) {
+      st.busy(`Locating survey ${surveyNo} in ${p.village || "the village"}…`);
+      try {
+        const found = await DS.findParcel(p.lgd, surveyNo);
+        if (!alive.current) return;
+        if (!found) {
+          return st.err(`Survey ${surveyNo} was not found in ${p.village || "this village"} on the map.`);
+        }
+        target = found;
+        setP(found);
+        if (!inline) {
+          const [plat, plng] = found.centroid || [];
+          useStore.getState().selectParcel(found, plng, plat);
+        }
+      } catch (e) {
+        if (alive.current) st.err(e.message);
+        return;
+      }
+    }
+    setFailed(false);
+    st.busy(recordKind === "areg"
+      ? "Opening this plot in the GI Viewer and reading the A-Register."
+      : recordKind === "fmb"
+        ? "Opening this plot in the GI Viewer and reading the FMB sketch."
+        : recordKind === "patta"
+          ? "Opening this plot in the GI Viewer and reading the Patta / Chitta."
+          : "Opening this plot in the GI Viewer and reading the Patta, FMB and guideline value.");
     try {
       const r = await api("/api/docs/tngis/lookup", {
         survey_no: surveyNo,
         sub_division: sd.trim(),
-        district: p.district,
-        taluk: p.taluk,
-        village: p.village,
-        lat: p.centroid?.[0] ?? null,
-        lon: p.centroid?.[1] ?? null,
+        map_subdiv: String(target?.subdiv || "").trim(),
+        lgd: String(target?.lgd || ""),
+        record_kind: recordKind,
+        district: target.district,
+        taluk: target.taluk,
+        village: target.village,
+        directory_only: !!target.directoryOnly,
+        lat: target.centroid?.[0] ?? null,
+        lon: target.centroid?.[1] ?? null,
       });
       if (r.status === "need_login") {
         if (!alive.current) return;
@@ -61,10 +110,33 @@ export default function TngisDialog({ loginOnly = false, forReport = false }) {
         if (r.message) st.err(r.message);
         return login();
       }
-      saveTngis(p, r); // kept even when the dialog was closed meanwhile
+      saveTngis(target, r); // kept even when the dialog was closed meanwhile
       if (!alive.current) return;
-      setResult(r);
-      st.ok(`Read from the TNGIS GI Viewer · ${fmtWhen()}`);
+      const res = { ...r, record_kind: r.record_kind || recordKind };
+      setResult(res);
+      const rk = String(res.record_kind || "").toLowerCase();
+      if (rk === "fmb") {
+        if (res.fmb_error && !res.fmb) {
+          if (res.info?.survey_mismatch) st.clear();
+          else st.err(res.fmb_error);
+        } else {
+          st.ok(`Read from the TNGIS GI Viewer · ${fmtWhen()}`);
+        }
+      } else if (rk === "areg") {
+        if (res.patta_error && !res.land?.verdict && !(res.land_details_rows || []).length) {
+          if (res.info?.survey_mismatch) st.clear();
+          else st.err(res.patta_error);
+        } else {
+          st.ok(`Read from the TNGIS GI Viewer · ${fmtWhen()}`);
+        }
+      } else if (res.patta_error && !(res.owners || []).length) {
+        if (res.info?.survey_mismatch) st.clear();
+        else st.err(res.patta_error);
+      } else if (!rk && res.fmb_error && !res.fmb) {
+        st.err(res.fmb_error);
+      } else {
+        st.ok(`Read from the TNGIS GI Viewer · ${fmtWhen()}`);
+      }
       if (forReport && inChain()) {
         setNextMsg(true);
         later(() => advance(), 1200);
@@ -113,13 +185,15 @@ export default function TngisDialog({ loginOnly = false, forReport = false }) {
     }
   };
 
-  const login = async () => {
+  const login = async (creds = null) => {
     st.busy("Opening the GI Viewer login…");
     try {
-      const r = await api("/api/docs/tngis/login", {});
+      const body = creds ? { mobile: creds.mobile, password: creds.password } : {};
+      const r = await api("/api/docs/tngis/login", body);
       if (!alive.current) return;
       if (r.status === "logged_in") {
         setLoggedIn(true);
+        setShowChooser(false);
         setBadge(true);
         if (loginOnly) {
           st.ok("Already logged in.");
@@ -127,13 +201,30 @@ export default function TngisDialog({ loginOnly = false, forReport = false }) {
           return;
         }
         if (forReport) return lookup();
-        return st.ok("GI Viewer session is ready. Review Survey number / Sub-division above and click Fetch Patta + FMB.");
+        return st.ok(`GI Viewer session is ready. Review Survey number / Sub-division above and click Fetch ${recordLabel}.`);
       }
+      setShowChooser(false);
       st.clear();
       showCap(r.captcha_image_base64);
     } catch (e) {
       if (alive.current) st.err(e.message);
     }
+  };
+
+  const switchAccount = async () => {
+    st.busy("Signing out of current GI Viewer session…");
+    try {
+      await api("/api/docs/tngis/logout", {});
+    } catch {
+      /* ignore logout errors */
+    }
+    if (!alive.current) return;
+    setLoggedIn(false);
+    setBadge(false);
+    setCap(null);
+    setResult(null);
+    setShowChooser(true);
+    st.clear();
   };
 
   useEffect(() => {
@@ -148,17 +239,22 @@ export default function TngisDialog({ loginOnly = false, forReport = false }) {
         await checkFetcher();
         const s = await api("/api/docs/tngis/status");
         if (!alive.current) return;
-        if (!s.configured)
-          return st.err(
-            "The GI Viewer login is not set up. Add GIS_MOBILE and GIS_PASSWORD to fetcher/.env and restart the document service.",
-          );
+        setMobileHint(s.mobile_hint || "");
         if (s.logged_in && !loginOnly) {
           setLoggedIn(true);
           setBadge(true);
           if (forReport) lookup();
-          else st.ok("Plot details loaded. Review Survey number / Sub-division and click Fetch Patta + FMB.");
-        } else {
+          else st.ok(`Plot details loaded. Review Survey number / Sub-division and click Fetch ${recordLabel}.`);
+        } else if (s.has_env_creds && !loginOnly) {
           login();
+        } else if (s.logged_in && loginOnly) {
+          setLoggedIn(true);
+          setBadge(true);
+          setShowChooser(true);
+          st.ok(`Signed in to Tamil Nilam${s.mobile_hint ? ` (${s.mobile_hint})` : ""}.`);
+        } else {
+          setShowChooser(true);
+          st.clear();
         }
       } catch (e) {
         if (alive.current) st.err(e.message);
@@ -169,20 +265,21 @@ export default function TngisDialog({ loginOnly = false, forReport = false }) {
 
   if (!p && !loginOnly) return null;
 
-  const toEservices = () => {
-    const s = useStore.getState();
-    s.closeDialog();
-    s.openDialog("eservices", { kind: "patta", forReport: !!(forReport && s.chain) });
-  };
   const toUpload = () => {
     const s = useStore.getState();
     s.closeDialog({ byUser: true });
     s.openDialog("upload", {});
   };
 
+  const toEservicesPatta = () => {
+    const s = useStore.getState();
+    s.closeDialog({ byUser: true });
+    s.openDialog("eservices", { kind: "patta", ...(forReport ? { forReport: true } : {}) });
+  };
+
   return (
     <Modal
-      title={loginOnly ? "Log in to TNGIS GI Viewer" : "Patta + FMB from TNGIS GI Viewer"}
+      title={loginOnly ? "Log in to TNGIS GI Viewer" : `${recordLabel} from TNGIS GI Viewer`}
       busy={st.isBusy}
     >
       {p && <ParcelLine p={p} />}
@@ -192,12 +289,26 @@ export default function TngisDialog({ loginOnly = false, forReport = false }) {
         </RunBanner>
       )}
       <div className="dhint">
-        Uses your Tamil Nilam GI Viewer account (GIS_MOBILE and GIS_PASSWORD in fetcher/.env). One login works for
-        many plots.
+        {loggedIn
+          ? `Signed in to Tamil Nilam – GI Viewer${mobileHint ? ` (${mobileHint})` : ""}. `
+          : "Sign in with your Tamil Nilam – GI Viewer account (Existing User or New User). "}
+        {(loggedIn || cap) && (
+          <button type="button" className="linkbtn" id="gSwitchAccount" onClick={switchAccount}>
+            Switch account / New user
+          </button>
+        )}
       </div>
+      {showChooser && !cap && (
+        <TngisAuthPanel
+          onSubmitCreds={(mobile, password) => {
+            setMobileHint(`${mobile.slice(0, 2)}••••••${mobile.slice(-2)}`);
+            login({ mobile, password });
+          }}
+        />
+      )}
       {!loginOnly && (
         <>
-          <div className="dgrid3">
+          <div className="dgrid-tngis">
             <label>
               Survey number
               <input id="gSv" value={sv} onChange={(e) => setSv(e.target.value)} />
@@ -206,10 +317,15 @@ export default function TngisDialog({ loginOnly = false, forReport = false }) {
               Sub-division
               <input id="gSd" placeholder="If any" value={sd} onChange={(e) => setSd(e.target.value)} />
             </label>
-            <div style={{ display: "flex", alignItems: "flex-end" }}>
+            <div className="dgrid-actions">
               {loggedIn && (
-                <button type="button" className="dbtn" id="gFetch" style={{ marginTop: 0 }} onClick={lookup}>
-                  Fetch Patta + FMB
+                <button type="button" className="dbtn" id="gFetch" onClick={lookup}>
+                  Fetch {recordLabel}
+                </button>
+              )}
+              {(recordKind === "patta" || !recordKind) && (
+                <button type="button" className="dbtn ghost" id="gEservices" onClick={toEservicesPatta}>
+                  Signed PDF (eservices)
                 </button>
               )}
             </div>
@@ -240,24 +356,36 @@ export default function TngisDialog({ loginOnly = false, forReport = false }) {
       <div id="xResult">
         {result && (
           <>
-            <TngisResult r={result} p={p} />
+            <TngisResult
+              r={result}
+              p={p}
+              statusError={st.kind === "err" ? st.msg : ""}
+              onOpenEservices={toEservicesPatta}
+            />
             <div className="ecbtns">
-              <ReportButton />
+              <button
+                type="button"
+                className="dbtn"
+                onClick={() => {
+                  if (p && p.id !== useStore.getState().parcel?.id) {
+                    const [plat, plng] = p.centroid || [];
+                    useStore.getState().selectParcel(p, plng, plat);
+                  }
+                  useStore.getState().closeDialog({ byUser: true });
+                  openReport({ force: true });
+                }}
+              >
+                Prepare land report
+              </button>
             </div>
           </>
         )}
         {failed && (
-          <div className="rprun">
-            <b>The GI Viewer could not read this plot.</b> Fetch the Patta from eservices instead (one OTP), or upload it.
-            <div className="ecbtns">
-              <button type="button" className="dbtn" id="gFallback" onClick={toEservices}>
-                Patta from eservices (OTP)
-              </button>{" "}
-              <button type="button" className="dbtn link" id="gUp" onClick={toUpload}>
-                Upload EC / Patta
-              </button>
-            </div>
-          </div>
+          <EservicesFallbackPrompt
+            title="Patta / FMB could not be fetched from the GI Viewer."
+            onOpenEservices={toEservicesPatta}
+            onUpload={toUpload}
+          />
         )}
       </div>
     </Modal>

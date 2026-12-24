@@ -15,9 +15,15 @@ import OtpBox from "./eservices/OtpBox.jsx";
 import CaptchaBox from "./eservices/CaptchaBox.jsx";
 import RichStatus from "./eservices/RichStatus.jsx";
 import EservicesResult from "./eservices/EservicesResult.jsx";
+import PattaPortalFlow from "./eservices/PattaPortalFlow.jsx";
 
 export default function EservicesDialog({ kind = "patta", forReport = false }) {
   const [p] = useState(() => useStore.getState().parcel);
+  if (kind === "patta") return <PattaPortalFlow p={p} forReport={forReport} />;
+  return <AutomationEservicesDialog p={p} kind={kind} forReport={forReport} />;
+}
+
+function AutomationEservicesDialog({ p, kind, forReport }) {
   const chain = useStore((s) => s.chain);
   const f = useEservicesFlow({ p, kind, forReport });
   const { isFmb, isAreg, surveyOnly, st, vals } = f;
@@ -43,11 +49,16 @@ export default function EservicesDialog({ kind = "patta", forReport = false }) {
           <PattaBox show={!bySurvey} changeProps={f.changeProps} />
           <MobileRow value={vals.mobile} onChange={(v) => f.setV("mobile", v)} onEnter={() => !st.isBusy && f.onGo()} />
           <div className="drow">
-            <button type="button" className="dbtn" id="xGo" onClick={f.onGo}>
+            <button type="button" className="dbtn" id="xGo" disabled={f.humanVerify} onClick={f.onGo}>
               {f.goLabel}
             </button>
+            {!surveyOnly && (
+              <button type="button" className="dbtn ghost" id="xVerify" disabled={f.humanVerify} onClick={f.onFillAndVerify}>
+                Fill &amp; Verify
+              </button>
+            )}
             <button type="button" className="dbtn ghost" id="xRefresh" onClick={f.onRefresh}>
-              Refresh
+              {f.humanVerify ? "Cancel / Restart" : "Refresh"}
             </button>
           </div>
           <OtpBox

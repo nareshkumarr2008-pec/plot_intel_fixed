@@ -6,6 +6,7 @@ import { TONE } from "../lib/status.js";
 import { AREG_TXT, aregTone } from "./tiles.js";
 import { ReportButton } from "./shared.jsx";
 import { restrictedLabels, wordsText } from "./eservices.logic.js";
+import { extractLandTypeLabel, extractPattaFields } from "./pattaExtract.js";
 
 const s = (v) => String(v ?? "");
 
@@ -17,52 +18,55 @@ export function PattaResult({ r, sid, label = "Patta" }) {
   const recRef = useRef(null);
   const f = r.fields || {},
     rows = r.rows || [];
+  const pattaOnly = extractPattaFields({ info: r.info, fields: f, rows, owners: r.owners, landDetailsRows: r.land_details_rows });
   let rowsTable = null;
-  if (rows.length && Array.isArray(rows[0])) {
-    const multi = rows.filter((x) => x.length > 2); // 2-cell rows are already in the fields table
-    if (multi.length)
+  if (!pattaOnly.length) {
+    if (rows.length && Array.isArray(rows[0])) {
+      const multi = rows.filter((x) => x.length > 2); // 2-cell rows are already in the fields table
+      if (multi.length)
+        rowsTable = (
+          <table className="dtab">
+            <tbody>
+              {multi.map((x, i) => (
+                <tr key={i}>
+                  {x.map((c, j) => (
+                    <td key={j}>{s(c)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        );
+    } else if (rows.length) {
+      const cols = Object.keys(rows[0]);
       rowsTable = (
         <table className="dtab">
           <tbody>
-            {multi.map((x, i) => (
+            <tr>
+              {cols.map((c) => (
+                <th key={c}>{c}</th>
+              ))}
+            </tr>
+            {rows.map((rw, i) => (
               <tr key={i}>
-                {x.map((c, j) => (
-                  <td key={j}>{s(c)}</td>
+                {cols.map((c) => (
+                  <td key={c}>{s(rw[c])}</td>
                 ))}
               </tr>
             ))}
           </tbody>
         </table>
       );
-  } else if (rows.length) {
-    const cols = Object.keys(rows[0]);
-    rowsTable = (
-      <table className="dtab">
-        <tbody>
-          <tr>
-            {cols.map((c) => (
-              <th key={c}>{c}</th>
-            ))}
-          </tr>
-          {rows.map((rw, i) => (
-            <tr key={i}>
-              {cols.map((c) => (
-                <td key={c}>{s(rw[c])}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    );
+    }
   }
-  const hasRecord = Object.keys(f).length > 0 || !!rowsTable;
+  const hasRecord = pattaOnly.length > 0 || Object.keys(f).length > 0 || !!rowsTable;
   return (
     <>
       <div ref={recRef}>
-        {Object.keys(f).length > 0 && (
+        {pattaOnly.length > 0 ? (
           <table className="dtab">
             <tbody>
-              {Object.entries(f).map(([k, v]) => (
+              {pattaOnly.map(([k, v]) => (
                 <tr key={k}>
                   <th>{k}</th>
                   <td>{s(v)}</td>
@@ -70,10 +74,25 @@ export function PattaResult({ r, sid, label = "Patta" }) {
               ))}
             </tbody>
           </table>
+        ) : (
+          <>
+            {Object.keys(f).length > 0 && (
+              <table className="dtab">
+                <tbody>
+                  {Object.entries(f).map(([k, v]) => (
+                    <tr key={k}>
+                      <th>{k}</th>
+                      <td>{s(v)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {rowsTable}
+          </>
         )}
-        {rowsTable}
       </div>
-      {r.table_html && (
+      {!pattaOnly.length && r.table_html && (
         <details>
           <summary>Portal table as shown</summary>
           <iframe
@@ -116,10 +135,16 @@ export function AregResult({ r, sid, tslr = false, label = tslr ? "TSLR extract"
   const L = r.land || {};
   const labels = L.labels || [];
   const words = wordsText(L);
+  const landType = extractLandTypeLabel({ land: L, fields: r.fields, rows: r.rows, landDetailsRows: r.land_details_rows });
   const head =
     L.verdict === "restricted" ? (
       <div className={`loanbox ${TONE.adverse}`}>
         <b>Flag: {restrictedLabels(L).join(", ")}</b>
+        {!tslr && landType && (
+          <div className="landtype-highlight" style={{ marginTop: 4 }}>
+            Land type: <b>{landType}</b>
+          </div>
+        )}
         <div className="m">
           This kind of land usually cannot be sold privately. Open the extract below and confirm before going further.
         </div>
@@ -127,6 +152,11 @@ export function AregResult({ r, sid, tslr = false, label = tslr ? "TSLR extract"
     ) : L.verdict === "private" ? (
       <div className={`loanbox ${TONE.clear}`}>
         <b>Private (ryotwari) land</b>
+        {!tslr && landType && (
+          <div className="landtype-highlight" style={{ marginTop: 4 }}>
+            Land type: <b>{landType}</b>
+          </div>
+        )}
         <div className="m">
           No temple, water-body or poramboke words found in the extract.
           {labels.length ? " Also noted: " + labels.join(", ") + "." : ""}
@@ -134,7 +164,7 @@ export function AregResult({ r, sid, tslr = false, label = tslr ? "TSLR extract"
       </div>
     ) : (
       <div className={`loanbox ${aregTone(L.verdict)}`}>
-        <b>{AREG_TXT[L.verdict] || "Land type unclear"}</b>
+        <b>{landType && !tslr ? `Land type: ${landType}` : AREG_TXT[L.verdict] || "Land type unclear"}</b>
         <div className="m">
           {labels.length ? labels.join(", ") + ". " : ""}Read the extract below to confirm the land classification.
         </div>
@@ -144,7 +174,7 @@ export function AregResult({ r, sid, tslr = false, label = tslr ? "TSLR extract"
     <>
       {head}
       {words && <div className="dhint">Words found: {words}</div>}
-      <PattaResult r={{ ...r, pdf_available: false }} sid={sid} label={label} />
+      {tslr && <PattaResult r={{ ...r, pdf_available: false }} sid={sid} label={label} />}
       {r.pdf_available && (
         <a className="dbtn link" href={`/api/docs/${tslr ? "tslr" : "areg"}/download/${enc(sid)}`} download={fileName(label)}>
           {tslr ? "Download TSLR extract (PDF)" : "Download A-Register extract (PDF)"}

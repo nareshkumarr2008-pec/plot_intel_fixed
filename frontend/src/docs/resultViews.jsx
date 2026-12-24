@@ -3,37 +3,197 @@ import { Fragment } from "react";
 import { TONE } from "../lib/status.js";
 import { useStore } from "../store/useStore.js";
 import { docLabel } from "../lib/download.js";
+import { AREG_TXT, aregTone } from "./tiles.js";
+import { restrictedLabels } from "./eservices.logic.js";
+import { extractLandTypeLabel, extractPattaFields } from "./pattaExtract.js";
 import { fileUrl } from "./tngisLogic.js";
 import SaveButton from "./parts/SaveButton.jsx";
 
 const openGuidelineDialog = () => useStore.getState().openDialog("guideline", {});
+const openEservicesPatta = () => useStore.getState().openDialog("eservices", { kind: "patta" });
+
+export const ESERVICES_HOME_URL = "https://eservices.tn.gov.in/";
+export const ESERVICES_PATTA_URL = "https://eservices.tn.gov.in/login/ViewChitta.html";
+
+/** Shown whenever Patta or FMB is unavailable from TNGIS, directing users to eservices.tn.gov.in + Patta link. */
+export function EservicesFallbackPrompt({ title, onOpenEservices, onUpload }) {
+  return (
+    <div className="rprun" id="tngisEservicesFallback" style={{ marginTop: 10 }}>
+      <b>{title}</b>
+      <div className="dhint" style={{ marginTop: 4 }}>
+        Please go to the official Tamil Nadu e-Services portal or Patta page below to fetch and download it:
+      </div>
+      <div className="ecbtns">
+        <a className="dbtn" id="tngisEservicesPortalLink" href={ESERVICES_HOME_URL} target="_blank" rel="noreferrer">
+          Open eservices.tn.gov.in
+        </a>
+        <a
+          className="dbtn ghost"
+          id="tngisEservicesPattaLink"
+          href={ESERVICES_PATTA_URL}
+          target="_blank"
+          rel="noreferrer"
+        >
+          View Patta / Chitta link
+        </a>
+        {onOpenEservices && (
+          <button type="button" className="dbtn ghost" id="tngisEservicesHelper" onClick={onOpenEservices}>
+            Upload / Guided Patta flow
+          </button>
+        )}
+        {onUpload && (
+          <button type="button" className="dbtn link" id="gUp" onClick={onUpload}>
+            Upload EC / Patta
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
 
 /** `p` (the plot) names the downloaded files */
-export function TngisResult({ r, p }) {
+export function TngisResult({ r, p, statusError = "", onOpenEservices = openEservicesPatta }) {
   const i = r.info || {};
-  const plot = { ...p, subdiv: i.subdiv && i.subdiv !== "-" ? i.subdiv : p?.subdiv };
-  const rows = [
-    ["ULPIN", i.ulpin],
-    ["Survey / sub-division", (i.survey || "") + (i.subdiv ? " / " + i.subdiv : "")],
-    ["Village", (i.village || "") + (i.village_ta ? " · " + i.village_ta : "")],
-    ["Village LGD code", i.lgd],
-  ].filter((x) => x[1]);
+  const mismatch = !!i.survey_mismatch;
+  const plot = { ...p, subdiv: !mismatch && i.subdiv && i.subdiv !== "-" ? i.subdiv : p?.subdiv };
+  const rows = mismatch
+    ? []
+    : [
+        ["ULPIN", i.ulpin],
+        ["Survey / sub-division", (i.survey || "") + (i.subdiv ? " / " + i.subdiv : "")],
+        ["Village", (i.village || "") + (i.village_ta ? " · " + i.village_ta : "")],
+        ["Village LGD code", i.lgd],
+      ].filter((x) => x[1]);
   const ow = r.owners || [];
   const details = r.land_details_rows || [];
   const fac = Object.entries(r.facilities || {}).filter(([, v]) => v.length);
+  const rk = String(r.record_kind || "").toLowerCase();
+  const pattaFields = rk === "patta" ? extractPattaFields({ info: i, owners: ow, landDetailsRows: details, fields: r.fields, rows: r.rows }) : [];
+  const landTypeLabel = rk === "areg" ? extractLandTypeLabel({ land: r.land || {}, landDetailsRows: details, fields: r.fields, rows: r.rows }) : "";
+  const missingPatta = !!r.patta_error || (rk !== "fmb" && rk !== "areg" && !r.patta_view && !ow.length && !pattaFields.length);
+  const missingFmb = !!r.fmb_error || ((rk === "fmb" || !rk || rk === "combined") && !r.fmb);
+  const fallbackTitle =
+    missingPatta && missingFmb
+      ? "Patta and FMB sketch could not be fetched from the GI Viewer."
+      : missingFmb
+        ? "FMB sketch could not be fetched from the GI Viewer."
+        : "Patta / Chitta could not be fetched from the GI Viewer.";
+
+  if (rk === "patta") {
+    return (
+      <>
+        {mismatch && !r.patta_error && (
+          <div className="dstatus">
+            <span className="derr">
+              The GI Viewer opened survey {i.survey}, not the one on the map. Check that this is the right plot.
+            </span>
+          </div>
+        )}
+        {pattaFields.length > 0 ? (
+          <table className="dtab">
+            <tbody>
+              {pattaFields.map(([k, v]) => (
+                <tr key={k}>
+                  <th>{k}</th>
+                  <td>{v}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : ow.length > 0 ? (
+          <table className="dtab">
+            <tbody>
+              {ow.map((rw, n) => (
+                <tr key={n}>
+                  {rw.map((c, k) => (n === 0 ? <th key={k}>{c}</th> : <td key={k}>{c}</td>))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          r.patta_error &&
+          r.patta_error !== statusError && (
+            <div className="dstatus">
+              <span className="derr">{r.patta_error}</span>
+            </div>
+          )
+        )}
+        <div className="ecbtns">
+          {r.patta_view && (
+            <>
+              <SaveButton url={fileUrl(r.patta_view)} label={docLabel("Patta", plot)}>
+                Download Patta / Chitta
+              </SaveButton>
+              <a className="dbtn link" href={fileUrl(r.patta_view)} target="_blank" rel="noreferrer">
+                Open in new tab
+              </a>
+            </>
+          )}
+        </div>
+        {missingPatta && <EservicesFallbackPrompt title={fallbackTitle} onOpenEservices={onOpenEservices} />}
+        <div className="dhint">
+          Owner details are shown for this request only. Confirm them against the official extract before acting.
+        </div>
+      </>
+    );
+  }
+
+  if (rk === "areg") {
+    const L = r.land || {};
+    const labels = L.labels || [];
+    const hasVerdict = !!L.verdict || !!landTypeLabel;
+    return (
+      <>
+        {mismatch && !r.patta_error && (
+          <div className="dstatus">
+            <span className="derr">
+              The GI Viewer opened survey {i.survey}, not the one on the map. Check that this is the right plot.
+            </span>
+          </div>
+        )}
+        {hasVerdict ? (
+          <div className={`loanbox ${L.verdict === "restricted" ? TONE.adverse : L.verdict === "private" ? TONE.clear : aregTone(L.verdict)}`}>
+            <b>
+              {L.verdict === "restricted"
+                ? `Flag: ${restrictedLabels(L).join(", ") || landTypeLabel || "Restricted land"}`
+                : L.verdict === "private"
+                  ? "Private (ryotwari) land"
+                  : landTypeLabel || AREG_TXT[L.verdict] || "Land type unclear"}
+            </b>
+            {landTypeLabel && (
+              <div className="m">
+                Land type: <b>{landTypeLabel}</b>
+              </div>
+            )}
+            {labels.length > 0 && <div className="m">{labels.join(", ")}</div>}
+          </div>
+        ) : (
+          r.patta_error !== statusError && (
+            <div className="dstatus">
+              <span className="derr">{r.patta_error || "Land type could not be read from the GI Viewer."}</span>
+            </div>
+          )
+        )}
+        {!hasVerdict && <EservicesFallbackPrompt title="Land type could not be fetched from the GI Viewer." onOpenEservices={onOpenEservices} />}
+      </>
+    );
+  }
+
   return (
     <>
-      <table className="dtab">
-        <tbody>
-          {rows.map(([k, v]) => (
-            <tr key={k}>
-              <th>{k}</th>
-              <td>{v}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {i.survey_mismatch && (
+      {rows.length > 0 && (
+        <table className="dtab">
+          <tbody>
+            {rows.map(([k, v]) => (
+              <tr key={k}>
+                <th>{k}</th>
+                <td>{v}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {mismatch && !r.patta_error && (
         <div className="dstatus">
           <span className="derr">
             The GI Viewer opened survey {i.survey}, not the one on the map. Check that this is the right plot.
@@ -51,7 +211,12 @@ export function TngisResult({ r, p }) {
           </tbody>
         </table>
       ) : (
-        r.patta_error && <div className="dhint">{r.patta_error}</div>
+        r.patta_error &&
+        r.patta_error !== statusError && (
+          <div className="dstatus">
+            <span className="derr">{r.patta_error}</span>
+          </div>
+        )
       )}
       {details.length > 0 && (
         <table className="dtab">
@@ -71,6 +236,7 @@ export function TngisResult({ r, p }) {
           <b>Guideline value:</b> {r.guideline_text.replace(/\s+/g, " ").slice(0, 300)}
         </div>
       ) : (
+        !mismatch &&
         r.guideline_error && (
           <div className="dhint">
             Guideline value: {r.guideline_error}{" "}
@@ -112,6 +278,11 @@ export function TngisResult({ r, p }) {
       ) : (
         r.facilities_error && <div className="dhint">{r.facilities_error}</div>
       )}
+      {!r.fmb && r.fmb_error && r.fmb_error !== statusError && (
+        <div className="dstatus">
+          <span className="derr">{r.fmb_error}</span>
+        </div>
+      )}
       <div className="ecbtns">
         {r.patta_view && (
           <>
@@ -129,6 +300,9 @@ export function TngisResult({ r, p }) {
           </SaveButton>
         )}
       </div>
+      {(missingPatta || missingFmb) && (
+        <EservicesFallbackPrompt title={fallbackTitle} onOpenEservices={onOpenEservices} />
+      )}
       <div className="dhint">
         Owner details are shown for this request only. Confirm them against the official extract before acting.
       </div>

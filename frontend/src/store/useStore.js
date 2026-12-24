@@ -31,6 +31,7 @@ const KEEP = [
   "railwayStation",
   "busStand",
   "subdiv_used",
+  "subdiv_choice",
 ];
 
 const fresh = (entry, now) => now - entry.saved <= CACHE_DAYS * DAY;
@@ -66,7 +67,8 @@ function writeCache(c) {
 }
 
 /** the sub-division a saved entry's records were fetched for, if they name one */
-const savedSub = (facts) => facts?.subdiv_used || facts?.ec?.subdiv || facts?.tngis?.info?.subdiv || "";
+const savedSub = (facts) =>
+  facts?.subdiv_choice === "All" ? "" : facts?.subdiv_used || facts?.ec?.subdiv || facts?.tngis?.info?.subdiv || "";
 
 /**
  * The cache entry of this plot. An entry saved under the old key (no sub-division) is used for a sub-divided plot only

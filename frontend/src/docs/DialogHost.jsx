@@ -15,7 +15,7 @@ export const KINDS = {
   ec: "EcDialog", //               EC + loan check (captcha)           props: forReport, parcel?, facts?, joint?
   eservices: "EservicesDialog", // Patta / FMB / A-Register (OTP)      props: kind: "patta"|"fmb"|"areg", forReport
   tslr: "TslrDialog", //           TSLR town land record (OTP)         props: forReport
-  tngis: "TngisDialog", //         Patta + FMB + ULPIN from GI Viewer  props: loginOnly, forReport
+  tngis: "TngisDialog", //         Records from GI Viewer                props: recordKind, loginOnly, forReport
   guideline: "GuidelineDialog", // guideline value (no captcha)        props: forReport
   waqf: "WaqfDialog", //           Waqf Board lands (captcha)          props: forReport
   ecourts: "EcourtsDialog", //     court cases by party name (captcha) props: none

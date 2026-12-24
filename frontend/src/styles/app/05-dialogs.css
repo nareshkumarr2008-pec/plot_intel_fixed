@@ -106,15 +106,57 @@
 .dgrid3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  margin: 16px 0;
+  gap: 14px;
+  margin: 14px 0;
   align-items: end;
+}
+.dgrid-tngis {
+  display: grid;
+  grid-template-columns: minmax(130px, 1fr) minmax(130px, 1fr) auto;
+  gap: 14px;
+  margin: 14px 0 8px;
+  align-items: end;
+}
+.dgrid-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: nowrap;
+}
+.dgrid-tngis .dbtn,
+.dgrid3 > .dbtn,
+.dgrid4 > .dbtn,
+.dgrid2 > .dbtn,
+.drow > .dbtn {
+  margin-top: 0;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 18px;
+  white-space: nowrap;
+  box-sizing: border-box;
+  justify-content: center;
+}
+@media (max-width: 860px) {
+  .dgrid-tngis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dgrid-tngis .dgrid-actions {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 560px) {
+  .dgrid-tngis,
+  .dgrid3,
+  .dgrid4 {
+    grid-template-columns: 1fr;
+  }
 }
 .dgrid4 {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-  margin: 16px 0;
+  gap: 14px;
+  margin: 14px 0;
   align-items: end;
 }
 .drow {

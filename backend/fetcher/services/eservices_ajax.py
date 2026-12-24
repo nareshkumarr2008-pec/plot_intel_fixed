@@ -298,7 +298,7 @@ def list_subdivisions(district_value: str, taluk_code: str, village_code: str, s
         vcode = _village_value(vills, village_code)
         resp = _post_api(opener, tok, {
             "area_flag": "", "dist": district_value, "tlk": tcode,
-            "vill": vcode, "sur": survey_no, "ltype": "R" if taluk.endswith("/Y") else "R",
+            "vill": vcode, "sur": survey_no, "ltype": "R" if taluk.endswith("/Y") else "",
         })
         sub_obj = (resp.get("data") or {}).get("subdiv")
         if sub_obj is None:

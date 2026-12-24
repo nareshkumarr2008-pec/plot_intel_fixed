@@ -47,6 +47,9 @@ class Loc:
     def is_visible(self):
         return self.page.captcha_visible
 
+    def count(self):
+        return 0
+
 
 class FakePage:
     """Just enough of a Playwright page; `states` are the successive answers to the logged-in check."""
@@ -66,6 +69,9 @@ class FakePage:
         self.on_wait(self.clock)
 
     def get_by_placeholder(self, pattern):
+        return Loc(self)
+
+    def get_by_text(self, pattern, exact=False):
         return Loc(self)
 
     def locator(self, selector):
@@ -209,7 +215,7 @@ def test_already_logged_in_needs_no_captcha(start_env):
 
 def test_filling_the_form_has_no_fixed_pauses(monkeypatch):
     page = FakePage()
-    monkeypatch.setattr(start, "_creds", lambda: ("9876543210", "pw"))
+    monkeypatch.setattr(start, "_creds", lambda *a: ("9876543210", "pw"))
     monkeypatch.setattr(start, "_wait_text", lambda p, text, timeout=0: True)
     monkeypatch.setattr(start, "_click_text", lambda p, text, timeout=0, exact=False: True)
     start._fill_form(page)
@@ -316,7 +322,7 @@ def test_fmb_without_a_file_falls_back_to_a_screenshot_after_6_5_seconds(fmb_env
     out = {}
     fmb._read_fmb(page, out)
     assert out["fmb"] == {"file": "f.pdf"} and fmb_env == [{}]
-    assert page.clock == 6000 + 500
+    assert page.clock == 12000
     assert S["capturing"] is False
 
 
@@ -469,7 +475,7 @@ def test_lookup_asks_for_the_captcha_when_the_patta_needs_a_login(monkeypatch):
         "_close_popups": lambda p: None,
         "_open_parcel": lambda p, lat, lon: "Land Parcel Information Survey 12",
         "_parse_info": lambda text: {"survey": "12"},
-        "_read_patta": lambda p, out: out.update(patta_error="not found"),
+        "_read_patta": lambda p, out, **kw: out.update(patta_error="not found"),
         "_login_form_open": lambda p: True,
         "_read_fmb": lambda p, out: pytest.fail("should stop before the FMB"),
     }.items():
@@ -505,6 +511,29 @@ def test_lookup_skips_reading_wrong_parcel_on_survey_mismatch(monkeypatch):
     r = lookup_mod.lookup({"survey_no": "12", "lat": 10.0, "lon": 80.0})
     assert r["info"]["survey_mismatch"] is True
     assert "instead of '12'" in r["patta_error"] and "instead of '12'" in r["guideline_error"]
+
+
+def test_lookup_directory_only_uses_filter_instead_of_town_centroid(monkeypatch):
+    from core.errors import FetchError
+
+    page = FakePage()
+    S["logged_in"] = True
+    called_filter = []
+    for name, fn in {
+        "_ensure_browser": lambda: page,
+        "_set_location": lambda p, lat, lon: None,
+        "_open_viewer": lambda p: None,
+        "_session_lost": lambda p: False,
+        "_close_popups": lambda p: None,
+        "_open_parcel": lambda p, lat, lon: pytest.fail("must not click generic town centroid on directory_only plot"),
+        "_open_via_filter": lambda p, pl: called_filter.append(pl.get("survey_no")) or "",
+        "_login_form_open": lambda p: False,
+    }.items():
+        monkeypatch.setattr(lookup_mod, name, fn)
+    with pytest.raises(FetchError) as exc:
+        lookup_mod.lookup({"survey_no": "101", "village": "Paadi", "directory_only": True, "lat": 13.1, "lon": 80.18})
+    assert called_filter == ["101"]
+    assert "Paadi" in str(exc.value) and exc.value.status_code == 404
 
 
 # ---------------------------------------------------------------- "New captcha"

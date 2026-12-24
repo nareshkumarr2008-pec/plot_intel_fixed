@@ -10,6 +10,7 @@ S: dict = {
     "capturing": False,    # files are kept only while a Patta View / FMB / G-Value step is waiting for one
     "map_hint": None,      # "map" or "locate": how the last lookup reached the plot (kept across browser restarts)
     "form_at": 0.0,        # when the login form was last filled (warm-up or start_login)
+    "creds": None,         # optional (mobile, password) supplied from the UI for the active session
     "login_resp": None,    # (status, time) of the last login request the viewer sent
     "last_used": 0.0,      # last lookup / login / keep-alive, for the keep-alive timer
 }

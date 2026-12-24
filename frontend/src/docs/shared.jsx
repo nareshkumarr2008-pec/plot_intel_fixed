@@ -1,8 +1,10 @@
 // Pieces every document dialog uses.
+import { useContext } from "react";
 import { api, UNAVAILABLE } from "../lib/api.js";
 import { toList } from "../lib/names.js";
 import { useStore } from "../store/useStore.js";
 import { openReport } from "../report/openReport.js";
+import { InlineModalContext } from "./Modal.jsx";
 
 /** "Prepare land report": closes the dialog (stopping any run) and opens the report */
 export function ReportButton() {
@@ -20,8 +22,10 @@ export function ReportButton() {
   );
 }
 
-/** "From map: Village, Taluk taluk, District · Survey 12/3" */
+/** "From map: Village, Taluk taluk, District · Survey 12/3" (hidden inline where QuickParcelFinder already shows Active plot) */
 export function ParcelLine({ p }) {
+  const inline = useContext(InlineModalContext);
+  if (inline || !p) return null;
   return (
     <div className="dparcel">
       From map: <b>{p.village}</b>, {p.taluk} taluk, {p.district} · Survey <b>{p.survey_no}</b>

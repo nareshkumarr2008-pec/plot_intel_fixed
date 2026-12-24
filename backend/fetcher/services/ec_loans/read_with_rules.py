@@ -3,8 +3,8 @@ import re
 
 from services.tamil import fix_order
 
-from .patterns import AMOUNT_RE, CONSID_RE, DATE_RE, DOC_RE, NOT_A_ROW_RE, PREV_RE, SHORT_DOC_RE
-from .ec_marks import extent_in, surveys_in
+from .patterns import AMOUNT_RE, CONSID_RE, DATE_RE, DOC_RE, MARKET_RE, NOT_A_ROW_RE, PREV_RE, SHORT_DOC_RE
+from .ec_marks import english_party, extent_in, parties_in, surveys_in
 from .words import ALL_WORDS
 
 
@@ -60,11 +60,16 @@ def read_with_rules(text: str) -> list[dict]:
         refs = _refs_from_prev_label(block) + [f"{int(r.group(1))}/{r.group(2)}" for r in DOC_RE.finditer(block[len(m.group(0)):])]
         d = DATE_RE.search(block)
         c = CONSID_RE.search(block)
+        mv = MARKET_RE.search(block)
         a = AMOUNT_RE.search(block)
-        amount = (c.group(1) or "") if c else (a.group(1) if a else "")
+        amount = ((c.group(1) or "") if c and c.group(1)
+                  else (mv.group(1) if mv else (a.group(1) if a else "")))
+        executant, claimant = parties_in(block)
         entries.append({
             "doc_no": doc, "date": d.group(0) if d else "", "nature": nature,
-            "executant": "", "claimant": "", "amount": amount.strip(","),
+            "executant": executant, "claimant": claimant,
+            "executant_en": english_party(executant), "claimant_en": english_party(claimant),
+            "amount": amount.strip(","),
             "refers_to": [x for x in dict.fromkeys(refs) if x != doc],
             "surveys": surveys_in(block),
             "extent": extent_in(block),

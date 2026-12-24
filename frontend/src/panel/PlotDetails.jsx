@@ -2,6 +2,8 @@
 import { fmtIN } from "../lib/format.js";
 import { goTo } from "../map/navigation.js";
 import SubdivPicker from "./SubdivPicker.jsx";
+import { useFacts } from "../store/useStore.js";
+import { sameSub } from "../lib/subdivMatch.js";
 
 const SQM_PER_ACRE = 4046.86;
 
@@ -65,6 +67,16 @@ function Adjoining({ p }) {
 }
 
 export default function PlotDetails({ p }) {
+  const facts = useFacts(p);
+  const activeSub =
+    facts.subdiv_choice === "All" ? "" : facts.subdiv_choice || facts.subdiv_used || p.subdiv || "";
+  const selectedMapSub =
+    facts.subdiv_geom && sameSub(facts.subdiv_geom.sub, activeSub) ? facts.subdiv_geom.sub : "";
+  const requestedSub = facts.subdiv_choice === "All" ? "" : activeSub;
+  const exactGeometry = requestedSub && selectedMapSub;
+  const centroid = exactGeometry ? facts.subdiv_geom.centroid : p.centroid;
+  const available = facts.subdivision_codes?.length || 0;
+  const total = facts.subdivision_records?.length || available;
   return (
     <>
       <div className="cards">
@@ -72,27 +84,32 @@ export default function PlotDetails({ p }) {
         <Place k="Taluk" v={p.taluk} lgd={p.lgd_taluk} />
         <Place k="Village" v={p.village} lgd={p.lgd} />
       </div>
-      <div className="grid">
-        <div>
-          <div className="k">Survey number</div>
-          <div className="v big">{p.survey_no}</div>
-        </div>
-        <div>
-          <div className="k">Sub-division (map)</div>
-          <div className="v">{p.subdiv || "—"}</div>
-        </div>
+      <div className="grid plot-summary">
         <div>
           <div className="k">Centroid</div>
           <div className="v" style={{ fontSize: 12 }}>
-            {p.centroid.join(", ")}
+            {centroid.join(", ")}
           </div>
         </div>
+        <div>
+          <div className="k">Subdivision outlines</div>
+          <div className="v">{available ? `${available} of ${total} on map` : "Not loaded"}</div>
+        </div>
       </div>
+      <SubdivPicker p={p} />
       <div className="row">
-        <b>Area (from boundary)</b> <span>{areaText(p.area_sqm)}</span>
+        <b>
+          {exactGeometry
+            ? "Area (subdivision boundary)"
+            : requestedSub
+              ? "Parent survey area"
+              : selectedMapSub
+                ? "Area (map boundary)"
+                : "Area (parent survey boundary)"}
+        </b>{" "}
+        <span>{areaText(exactGeometry ? facts.subdiv_geom.area_sqm : p.area_sqm)}</span>
       </div>
       <Adjoining p={p} />
-      <SubdivPicker p={p} />
     </>
   );
 }

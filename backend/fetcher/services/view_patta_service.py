@@ -1,13 +1,15 @@
 import base64
+import hashlib
 import html
 import os
 import re
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
+from core.config import PLAYWRIGHT_HEADLESS
 from core.errors import FetchError
 from services.html_table import parse_html_table
-from services import eservices_shared
+from services import eservices_shared, uploads
 
 ESERVICES_URL = eservices_shared.ESERVICES_URL
 VIEW_PATTA_LINK_TEXT = "View Patta / Chitta / FMB - ("
@@ -17,6 +19,8 @@ OTP_OK_RE = re.compile(r"verified|success|has been sent|otp sent|generated", re.
 SURVEY_INPUT = "#surveyno, #surveyNo"
 SUBDIV_SELECT = "#subdvnno, #subdivNo"
 PATTA_INPUT = "#pattano, #pattaNo"
+OTP_INPUT = "#otp, input[name='otpno'], input[placeholder*='OTP' i]"
+MOBILE_INPUT = "#mobileno, input[placeholder*='Mobile' i], input[name*='mobile' i]"
 
 DOWNLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "downloads", "view_patta")
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
@@ -26,7 +30,124 @@ NO_RESULT_MARKERS = ["no record", "not found", "invalid patta", "please enter va
 # The certificate's disclaimer footer is its own small table that also quotes the patta number.
 NOTE_TABLE_MARKERS = ["குறிப்பு", "barcode"]
 
-send_otp = eservices_shared.request_otp
+_HUMAN_VERIFY_JS = """() => {
+    const isVis = (el) => !!(el && (el.offsetParent !== null || el.getClientRects().length));
+    let present = false;
+    let verified = false;
+
+    const tokenInputs = [...document.querySelectorAll(
+        "input[name='cap-token'], input[name='cf-turnstile-response'], input[name='h-captcha-response'], input[name='g-recaptcha-response']"
+    )];
+    for (const inp of tokenInputs) {
+        present = true;
+        if ((inp.value || '').trim().length > 0) verified = true;
+    }
+
+    const capWidgets = [...document.querySelectorAll("cap-widget, [data-cap], [class*='cap-widget' i]")];
+    for (const w of capWidgets) {
+        if (!isVis(w)) continue;
+        present = true;
+        const txt = ((w.textContent || '') + ' ' + (w.shadowRoot ? (w.shadowRoot.textContent || '') : '')).trim();
+        const chk = w.querySelector("input[type='checkbox']") || w.shadowRoot?.querySelector("input[type='checkbox']");
+        if (
+            w.hasAttribute('data-cap-solved') ||
+            w.getAttribute('data-verified') === 'true' ||
+            w.classList.contains('verified') ||
+            w.classList.contains('solved') ||
+            w.classList.contains('done') ||
+            (chk && chk.checked) ||
+            /you.?re a human|verified/i.test(txt)
+        ) {
+            verified = true;
+        }
+    }
+
+    if (!present) {
+        const frames = [...document.querySelectorAll("iframe[title*='human' i], iframe[src*='turnstile' i], iframe[src*='hcaptcha' i], iframe[src*='recaptcha' i]")];
+        if (frames.some(isVis)) present = true;
+    }
+
+    if (!present) {
+        const nodes = [...document.querySelectorAll("label, span, div, button")];
+        for (const el of nodes) {
+            if (!isVis(el) || el.children.length > 4) continue;
+            const t = (el.innerText || '').trim();
+            if (/^i['’]?m\\s+a\\s+human(\\b|\\s|$)/i.test(t)) {
+                present = true;
+                const box = el.closest("div, form, section") || el.parentElement;
+                const chk = box?.querySelector("input[type='checkbox']");
+                if ((chk && chk.checked) || /verified/i.test(box?.innerText || '')) verified = true;
+                break;
+            }
+        }
+    }
+    return { present, verified };
+}"""
+
+_SCROLL_HUMAN_VERIFY_JS = """() => {
+    const el = document.querySelector("cap-widget, [data-cap], [class*='cap-widget' i], iframe[title*='human' i], iframe[src*='turnstile' i], iframe[src*='hcaptcha' i], iframe[src*='recaptcha' i]")
+        || [...document.querySelectorAll("label, span, div")].find(n => /^i['’]?m\\s+a\\s+human/i.test((n.innerText || '').trim()));
+    if (el) el.scrollIntoView({ behavior: 'instant', block: 'center' });
+}"""
+
+
+def _patta_headless() -> bool:
+    raw = os.environ.get("PATTA_HEADLESS")
+    if raw is not None:
+        return raw.strip().lower() not in ("false", "0", "no", "")
+    if eservices_shared.can_show_browser():
+        return False
+    return PLAYWRIGHT_HEADLESS
+
+
+def _inspect_human_verify(page) -> dict:
+    try:
+        res = page.evaluate(_HUMAN_VERIFY_JS)
+        return {"present": bool(res.get("present")), "verified": bool(res.get("verified"))}
+    except Exception:
+        return {"present": False, "verified": False}
+
+
+def _pop_out_for_human_verify(page, state: dict, payload: dict | None = None) -> dict:
+    """Scroll the human-verification widget into view and restore the browser window for the user."""
+    if payload is not None:
+        state["mobile_no"] = (payload.get("mobile_no") or "").strip()
+    state["human_verify"] = True
+    state["post_verify_acted"] = False
+    state["baseline_pages"] = len(page.context.pages)
+    try:
+        state["baseline_text_len"] = len((page.locator("body").inner_text() or "").strip())
+    except Exception:
+        state["baseline_text_len"] = 0
+    state["seen_dialogs"] = len(state.get("dialogs", []))
+    try:
+        state["had_otp_box"] = bool(page.locator(OTP_INPUT).first.is_visible())
+    except Exception:
+        state["had_otp_box"] = False
+    try:
+        page.evaluate(_SCROLL_HUMAN_VERIFY_JS)
+    except Exception:
+        pass
+    eservices_shared.set_window_state(page, "normal")
+    print("[view-patta] popped out browser window for human verification", flush=True)
+    return {
+        "status": "human_verify",
+        "message": "Patta details are filled in the browser window. Complete 'I'm a human' (and submit/OTP if prompted) there.",
+    }
+
+
+def send_otp(state: dict, mobile_no: str) -> dict:
+    page = state.get("page")
+    state["mobile_no"] = (mobile_no or "").strip()
+    hv = _inspect_human_verify(page) if page is not None else {"present": False, "verified": False}
+    if hv["present"] and not hv["verified"]:
+        if _patta_headless():
+            raise FetchError(
+                "eservices.tn.gov.in requires 'I'm a human' verification, which cannot be shown in headless mode.",
+                502,
+            )
+        return _pop_out_for_human_verify(page, state)
+    return eservices_shared.request_otp(state, mobile_no)
 
 
 def get_hierarchy() -> dict:
@@ -116,11 +237,28 @@ def start_search(state: dict, payload: dict) -> dict:
     print(f"[view-patta] start_search: district={payload['district']!r} taluk={payload['taluk']!r} "
           f"village={payload['village']!r} search_by={search_by} {key_field}={payload[key_field]!r}")
     captured: dict = {}
-    state.update(patta_no=payload.get("patta_no", ""), match_key=payload[key_field], captured=captured)
+    state.update(
+        patta_no=payload.get("patta_no", ""),
+        match_key=payload[key_field],
+        captured=captured,
+        district=payload.get("district", ""),
+        taluk=payload.get("taluk", ""),
+        village=payload.get("village", ""),
+        survey_no=payload.get("survey_no", ""),
+        sub_division=payload.get("sub_division", ""),
+        search_by=search_by,
+    )
 
     try:
-        page = eservices_shared.open_eservices_form(state, VIEW_PATTA_LINK_TEXT, "view-patta",
-                                                    lambda r: _capture_result_asset(captured, r))
+        use_headless = _patta_headless()
+        page = eservices_shared.open_eservices_form(
+            state,
+            VIEW_PATTA_LINK_TEXT,
+            "view-patta",
+            lambda r: _capture_result_asset(captured, r),
+            headless=use_headless,
+            start_minimized=not use_headless,
+        )
         fill_place(page, payload)
 
         if search_by == "survey":
@@ -143,11 +281,31 @@ def start_search(state: dict, payload: dict) -> dict:
             patta_box = page.locator(PATTA_INPUT).first
             patta_box.wait_for(state="visible", timeout=10000)
             patta_box.fill(payload["patta_no"])
-        if not payload.get("mobile_no"):
+
+        mobile_no = (payload.get("mobile_no") or "").strip()
+        if mobile_no:
+            mob_box = page.locator(MOBILE_INPUT).first
+            try:
+                if mob_box.count() and mob_box.is_visible():
+                    mob_box.fill(mobile_no)
+            except Exception:
+                pass
+
+        hv = _inspect_human_verify(page)
+        if hv["present"] and not hv["verified"]:
+            if use_headless:
+                raise FetchError(
+                    "eservices.tn.gov.in requires 'I'm a human' verification, which cannot be completed in headless mode. "
+                    "Run on a desktop session or upload the downloaded Patta PDF.",
+                    502,
+                )
+            return _pop_out_for_human_verify(page, state, payload)
+
+        if not mobile_no:
             print("[view-patta] form filled - waiting for the mobile number")
             return {"status": "filled"}
         print("[view-patta] requesting OTP")
-        state["otp_note"] = eservices_shared.send_otp(page, payload["mobile_no"], state["dialogs"])
+        state["otp_note"] = eservices_shared.send_otp(page, mobile_no, state["dialogs"])
     except FetchError:
         raise
     except Exception as e:
@@ -224,17 +382,22 @@ def _generate_result_pdf(pw, table_html: str | None, raw_text: str, screenshot_p
         pdf_browser.close()
 
 
+def _submit_button(page):
+    submit = page.locator("#fin_sub_btn").first
+    if not submit.count():
+        submit = page.get_by_role("button", name=re.compile(r"^\s*Submit\s*$", re.I)).first
+    if not submit.count():
+        submit = page.locator("input[type=submit][value*='Submit' i], input[type=button][value*='Submit' i]").first
+    return submit
+
+
 def _wait_for_result(page, dialogs: list) -> tuple[object, str, int]:
     """Press Submit and return (result_page, page text, dialog count before Submit) once the result renders."""
     seen = len(dialogs)
     context = page.context
     before_pages = len(context.pages)
     before = len(page.locator("body").inner_text())
-    submit = page.locator("#fin_sub_btn").first
-    if not submit.count():
-        submit = page.get_by_role("button", name=re.compile(r"^\s*Submit\s*$", re.I)).first
-    if not submit.count():
-        submit = page.locator("input[type=submit][value*='Submit' i], input[type=button][value*='Submit' i]").first
+    submit = _submit_button(page)
     submit.wait_for(state="visible", timeout=10000)
     submit.click()
     print("[view-patta] Submit clicked - waiting for the result")
@@ -291,9 +454,65 @@ def _read_captcha_b64(page) -> str:
     return ""
 
 
+def _norm_place_text(value: str | None) -> str:
+    s = re.sub(r"\([^)]*\)", "", str(value or "").lower())
+    s = re.sub(r"\b(district|taluk|revenue|village|town)\b", "", s)
+    return re.sub(r"[^a-z0-9]", "", s).replace("th", "t")
+
+
+def _verify_eservices_match(state: dict, raw_text: str, fields: dict, rows: list) -> list[str]:
+    """Verify retrieved Patta/A-Register text against requested survey number, sub-division and English place."""
+    reasons: list[str] = []
+    text = raw_text or ""
+    want_survey = str(state.get("survey_no") or "").strip().upper()
+    if want_survey:
+        want_base = want_survey.split("/")[0].strip()
+        if want_base and not re.search(rf"(?<![0-9A-Za-z]){re.escape(want_base)}(?![0-9A-Za-z])", text, re.I):
+            reasons.append(f"requested survey {want_base!r} was not found in the returned extract")
+        want_sub = str(state.get("sub_division") or "").strip().upper()
+        if want_sub and want_sub != "-":
+            sub_re = re.escape(want_sub)
+            pair_re = rf"{re.escape(want_base)}\s*[/\-]\s*{sub_re}(?![0-9A-Za-z])"
+            tok_re = rf"(?<![0-9A-Za-z]){sub_re}(?![0-9A-Za-z])"
+            if not (re.search(pair_re, text, re.I) or re.search(tok_re, text, re.I)):
+                reasons.append(f"requested sub-division {want_sub!r} was not found for survey {want_base!r}")
+
+    for field_key, pat in (
+        ("district", r"district|மாவட்டம்"),
+        ("taluk", r"taluk|வட்டம்"),
+        ("village", r"village|கிராமம்"),
+    ):
+        want_val = str(state.get(field_key) or "").strip()
+        if not want_val or not re.search(r"[A-Za-z]", want_val):
+            continue
+        got_vals = [str(v) for k, v in (fields or {}).items() if re.search(pat, str(k), re.I)]
+        latin_got = [g for g in got_vals if re.search(r"[A-Za-z]{3,}", g)]
+        if latin_got:
+            wn = _norm_place_text(want_val)
+            if wn and not any(wn in _norm_place_text(g) or _norm_place_text(g) in wn for g in latin_got):
+                reasons.append(f"{field_key} {latin_got[0]!r} does not match requested {want_val!r}")
+    return reasons
+
+
+def verify_download_sha256(sid: str) -> str:
+    """Verify SHA-256 sidecar of a saved View Patta / A-Register PDF if present and return hex digest."""
+    path = download_path(sid)
+    if not path or not os.path.exists(path):
+        return ""
+    with open(path, "rb") as f:
+        digest = hashlib.sha256(f.read()).hexdigest()
+    sidecar = path + ".sha256"
+    if os.path.exists(sidecar):
+        with open(sidecar, encoding="utf-8") as sf:
+            expected = sf.read().strip().lower()
+        if expected and digest != expected:
+            raise FetchError("Saved record PDF SHA-256 integrity check failed on disk.", 500)
+    return digest
+
+
 def _save_result(state: dict, sid: str, page, table_html: str | None, raw_text: str,
-                 pdf_title: str = "Patta / Chitta Record") -> bool:
-    """Save the record as a PDF (the captured one, else one built from the page); True when saved."""
+                 pdf_title: str = "Patta / Chitta Record") -> dict:
+    """Save the record as a PDF and verify SHA-256; track whether bytes came verbatim from portal PDF."""
     captured = state.get("captured", {})
     screenshot_path = os.path.join(DOWNLOAD_DIR, f"{sid}.png")
     try:
@@ -303,17 +522,35 @@ def _save_result(state: dict, sid: str, page, table_html: str | None, raw_text: 
         print(f"[view-patta] could not capture screenshot: {e}")
     pdf_path = download_path(sid)
     try:
-        if captured.get("body") and captured.get("content_type", "").startswith("application/pdf"):
+        is_original = bool(captured.get("body") and captured.get("content_type", "").startswith("application/pdf"))
+        if is_original:
+            raw_bytes = captured["body"]
+            sha256_orig = hashlib.sha256(raw_bytes).hexdigest()
             with open(pdf_path, "wb") as f:
-                f.write(captured["body"])
+                f.write(raw_bytes)
+            with open(pdf_path, "rb") as f:
+                if hashlib.sha256(f.read()).hexdigest() != sha256_orig:
+                    raise FetchError("Original government PDF SHA-256 verification failed after saving.", 500)
+            size_bytes = len(raw_bytes)
         else:
             _generate_result_pdf(state["playwright"], table_html, raw_text, screenshot_path, pdf_path,
                                  pdf_title=pdf_title)
-        print(f"[view-patta] result PDF saved to {pdf_path}")
-        return True
+            with open(pdf_path, "rb") as f:
+                data = f.read()
+            sha256_orig = hashlib.sha256(data).hexdigest()
+            size_bytes = len(data)
+        with open(pdf_path + ".sha256", "w", encoding="utf-8") as sf:
+            sf.write(sha256_orig)
+        print(f"[view-patta] result PDF saved to {pdf_path} (original={is_original}, sha256={sha256_orig[:12]}...)")
+        return {
+            "pdf_available": True,
+            "original_pdf": is_original,
+            "sha256": sha256_orig,
+            "bytes": size_bytes,
+        }
     except Exception as e:
         print(f"[view-patta] could not generate result PDF: {e}")
-        return False
+        return {"pdf_available": False, "original_pdf": False, "sha256": "", "bytes": 0}
 
 
 def _retry_captcha_if_open(page, msg: str) -> dict | None:
@@ -361,15 +598,39 @@ def _finish_result(state: dict, sid: str, result_page, raw_text: str, dialogs: l
 
     table_html = _find_result_table(result_page, state.get("match_key") or state.get("patta_no", ""), len(raw_text))
     print(f"[view-patta] structured result table found: {bool(table_html)}")
-    pdf_available = _save_result(state, sid, result_page, table_html, raw_text, pdf_title=pdf_title)
     parsed_fields, parsed_rows = parse_html_table(table_html) if table_html else ({}, [])
+    mismatch_reasons = _verify_eservices_match(state, raw_text, parsed_fields, parsed_rows)
+    if mismatch_reasons:
+        msg = (
+            f"eservices.tn.gov.in returned a mismatched {record_label} record "
+            f"({'; '.join(mismatch_reasons)}); skipped saving documents."
+        )
+        print(f"[view-patta] parcel mismatch rejected: {msg}")
+        return {
+            "status": "mismatch",
+            "mismatch": True,
+            "mismatch_reasons": mismatch_reasons,
+            "message": msg,
+            "pdf_available": False,
+            "original_pdf": False,
+        }
+
+    saved = _save_result(state, sid, result_page, table_html, raw_text, pdf_title=pdf_title)
+    summary = uploads.patta_summary(raw_text, parsed_rows)
+    owners = uploads.owners_from_rows(parsed_rows)
     return {
         "status": "success",
+        "source": "Tamil Nadu e-Services (eservices.tn.gov.in)",
         "raw_text": raw_text,
         "table_html": table_html,
         "fields": parsed_fields,
         "rows": parsed_rows,
-        "pdf_available": pdf_available,
+        "owners": owners,
+        "parsed": summary,
+        "pdf_available": saved["pdf_available"],
+        "original_pdf": saved["original_pdf"],
+        "sha256": saved["sha256"],
+        "bytes": saved["bytes"],
     }
 
 
@@ -421,6 +682,117 @@ def submit_captcha(state: dict, sid: str, captcha_text: str,
     except Exception as e:
         print(f"[view-patta] failed while submitting captcha: {e}")
         raise FetchError(f"eservices.tn.gov.in: could not submit the captcha: {e}", 500)
+
+
+def poll(state: dict, sid: str,
+         record_label: str = "Patta / Chitta", pdf_title: str = "Patta / Chitta Record") -> dict:
+    """Passively check the popped-out eservices window after human verification; re-hide once verified or done."""
+    page = state.get("page")
+    if page is None or page.is_closed():
+        return {"status": "closed", "message": "The eservices browser window was closed before the Patta record was fetched."}
+
+    context = page.context
+    dialogs = state.setdefault("dialogs", [])
+    seen = state.get("seen_dialogs", 0)
+
+    # 1. Check any alert / SweetAlert error raised while user interacted with the window.
+    swal = eservices_shared.read_and_dismiss_swal(page)
+    if swal:
+        dialogs.append(swal)
+    after = [m for m in dialogs[seen:] if m and m.strip() and not OTP_OK_RE.search(m)]
+    if after:
+        state["seen_dialogs"] = len(dialogs)
+        eservices_shared.set_window_state(page, "minimized")
+        return {"status": "failed", "message": f"eservices.tn.gov.in says: {after[-1]}"}
+
+    # 2. Check if a PDF asset or popup result tab arrived.
+    captured = state.get("captured") or {}
+    if captured.get("body") and captured.get("content_type", "").startswith("application/pdf"):
+        eservices_shared.set_window_state(page, "minimized")
+        raw_text = (page.locator("body").inner_text() or "") if not page.is_closed() else ""
+        return _finish_result(state, sid, page, raw_text, dialogs, seen,
+                              record_label=record_label, pdf_title=pdf_title)
+
+    baseline_pages = state.get("baseline_pages", 1)
+    if len(context.pages) > baseline_pages:
+        cand = context.pages[-1]
+        try:
+            cand.wait_for_load_state("domcontentloaded", timeout=3000)
+            txt = (cand.locator("body").inner_text() or "").strip()
+            if len(txt) > 30:
+                eservices_shared.set_window_state(page, "minimized")
+                return _finish_result(state, sid, cand, txt, dialogs, seen,
+                                      record_label=record_label, pdf_title=pdf_title)
+        except Exception:
+            pass
+
+    # 3. Check if a Patta / Chitta table already rendered in the same page.
+    try:
+        raw_text = page.locator("body").inner_text() or ""
+    except Exception:
+        raw_text = ""
+    match_key = state.get("match_key") or state.get("patta_no", "")
+    form_still_open = False
+    try:
+        form_still_open = bool(page.locator(SURVEY_INPUT).first.is_visible() or page.locator(PATTA_INPUT).first.is_visible())
+    except Exception:
+        pass
+    if raw_text and (not form_still_open or len(raw_text.strip()) > state.get("baseline_text_len", 0) + 120):
+        table_html = _find_result_table(page, match_key, len(raw_text))
+        if table_html:
+            eservices_shared.set_window_state(page, "minimized")
+            return _finish_result(state, sid, page, raw_text, dialogs, seen,
+                                  record_label=record_label, pdf_title=pdf_title)
+
+    # 4. Check if OTP input appeared (e.g. user clicked Get OTP in the popped-out window).
+    try:
+        otp_visible = bool(page.locator(OTP_INPUT).first.is_visible())
+    except Exception:
+        otp_visible = False
+    if otp_visible and not state.get("had_otp_box"):
+        state["had_otp_box"] = True
+        eservices_shared.set_window_state(page, "minimized")
+        return {
+            "status": "otp_sent",
+            "otp_confirmed": True,
+            "message": "Human verification complete. Enter the OTP sent to your mobile.",
+        }
+
+    # 5. If 'I'm a human' just became verified, hide the browser again and continue the flow.
+    hv = _inspect_human_verify(page)
+    if hv["verified"] and not state.get("post_verify_acted"):
+        state["post_verify_acted"] = True
+        eservices_shared.set_window_state(page, "minimized")
+        page.wait_for_timeout(400)
+
+        try:
+            mob_box = page.locator(MOBILE_INPUT).first
+            mob_vis = bool(mob_box.count() and mob_box.is_visible())
+        except Exception:
+            mob_vis = False
+        if mob_vis:
+            mobile_no = (state.get("mobile_no") or "").strip()
+            if re.fullmatch(r"\d{10}", mobile_no):
+                state["otp_note"] = eservices_shared.send_otp(page, mobile_no, dialogs)
+                return {"status": "otp_sent", **(state.get("otp_note") or {})}
+            return {
+                "status": "filled",
+                "message": "Human verification complete. Enter your 10-digit mobile number and press Get OTP.",
+            }
+
+        sub_btn = _submit_button(page)
+        try:
+            sub_vis = bool(sub_btn.count() and sub_btn.is_visible())
+        except Exception:
+            sub_vis = False
+        if sub_vis:
+            result_page, res_text, sub_seen = _wait_for_result(page, dialogs)
+            return _finish_result(state, sid, result_page, res_text, dialogs, sub_seen,
+                                  record_label=record_label, pdf_title=pdf_title)
+
+        return {"status": "waiting", "message": "Human verification complete — waiting for the portal…"}
+
+    return {"status": "waiting", "message": "Complete 'I'm a human' in the opened browser window…"}
 
 
 def download_path(sid: str) -> str:

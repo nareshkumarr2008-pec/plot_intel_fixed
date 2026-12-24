@@ -1,19 +1,22 @@
 // Pages, kept in the hash so the app stays one static page (no server routes) and Back works:
 //   ""                          home
 //   #map                        the map
+//   #login                      Tamil Nilam / GI Viewer login page
 //   #report/<village>/<survey>  the buyer report of one survey (village = LGD code)
 //   #sample                     the sample report (made-up records)
 import { useEffect, useState } from "react";
 
 export const MAP_HASH = "#map";
+export const LOGIN_HASH = "#login";
 export const SAMPLE_HASH = "#sample";
 const REPORT_PREFIX = "#report/";
 
 const hashNow = () => (typeof location !== "undefined" ? location.hash : "");
 
-/** { page: "home" | "map" | "report" | "sample", village?, survey? } for a location hash */
+/** { page: "home" | "map" | "login" | "report" | "sample", village?, survey? } for a location hash */
 export function parseHash(hash) {
   if (hash === MAP_HASH) return { page: "map" };
+  if (hash === LOGIN_HASH) return { page: "login" };
   if (hash === SAMPLE_HASH) return { page: "sample" };
   if (hash?.startsWith(REPORT_PREFIX)) {
     const [v, ...rest] = hash.slice(REPORT_PREFIX.length).split("/");
@@ -36,6 +39,10 @@ export function openMapPage() {
 
 export function openHomePage() {
   if (hashNow()) location.hash = "";
+}
+
+export function openLoginPage() {
+  if (hashNow() !== LOGIN_HASH) location.hash = LOGIN_HASH;
 }
 
 export function openReportPage(village, survey) {

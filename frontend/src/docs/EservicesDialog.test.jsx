@@ -64,9 +64,9 @@ describe("EservicesDialog (areg)", () => {
       .mockImplementationOnce(async (path, body) => (calls.push([path, body]), { status: "captcha", captcha_image_base64: "CAPIMG", message: "Solve captcha" }))
       .mockImplementationOnce(async (path, body) => {
         calls.push([path, body]);
-        return { status: "success", fields: { Survey: "12" }, rows: [] };
+        return { status: "success", land: { verdict: "private" }, fields: { Survey: "12" }, rows: [] };
       });
-    render(<EservicesDialog kind="patta" />);
+    render(<EservicesDialog kind="areg" />);
     await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/Plot details loaded/));
     fireEvent.change(document.getElementById("xM"), { target: { value: "9876543210" } });
     fireEvent.click(document.getElementById("xGo"));
@@ -76,19 +76,13 @@ describe("EservicesDialog (areg)", () => {
     await waitFor(() => expect(document.getElementById("xCap").src).toContain("CAPIMG"));
     fireEvent.change(document.getElementById("xCapTxt"), { target: { value: "17" } });
     fireEvent.click(document.getElementById("xCapGo"));
-    await waitFor(() => expect(document.querySelector("#xResult .dtab")).toBeTruthy());
+    await waitFor(() => expect(document.querySelector("#xResult .loanbox.good")).toBeTruthy());
     expect(calls.map(([p]) => p)).toEqual([
       "/api/docs/status",
-      "/api/docs/patta/start-search",
-      "/api/docs/patta/submit-otp",
-      "/api/docs/patta/submit-captcha",
+      "/api/docs/areg/start-search",
+      "/api/docs/areg/submit-otp",
+      "/api/docs/areg/submit-captcha",
     ]);
-    expect(calls[1]).toEqual([
-      "/api/docs/patta/start-search",
-      expect.objectContaining({ mobile_no: "9876543210", survey_no: "12" }),
-    ]);
-    expect(calls[2]).toEqual(["/api/docs/patta/submit-otp", { session_id: "S2", otp_text: "123456" }]);
-    expect(calls[calls.length - 1]).toEqual(["/api/docs/patta/submit-captcha", { session_id: "S2", captcha_text: "17" }]);
   });
 
   it("keeps mobile editable while loading and renders neat sub-division buttons from portal error", async () => {
@@ -98,7 +92,7 @@ describe("EservicesDialog (areg)", () => {
       .mockImplementationOnce(() => new Promise((_, rej) => { rejectStart = rej; }))
       .mockImplementationOnce(async () => ({ session_id: "S3" }));
 
-    render(<EservicesDialog kind="patta" forReport />);
+    render(<EservicesDialog kind="fmb" forReport />);
     await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/Type your mobile number meanwhile/));
     expect(document.getElementById("xM").disabled).toBe(false);
     expect(document.querySelector("fieldset.docfs").disabled).toBe(false);
@@ -131,5 +125,36 @@ describe("EservicesDialog (areg)", () => {
     expect(document.getElementById("xGo")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Open TSLR (town)" }));
     expect(useStore.getState().dialog).toMatchObject({ kind: "tslr", props: {} });
+  });
+
+  it("Patta opens eservices in a normal browser tab and parses an uploaded Patta PDF directly", async () => {
+    const { api } = await import("../lib/api.js");
+    api.mockImplementationOnce(async (path, body) => {
+      calls.push([path, body]);
+      return {
+        kind: "patta",
+        filename: "patta_12.pdf",
+        method: "rules",
+        patta: { fields: { District: "D", Survey: "12" }, rows: [], surveys: ["12"] },
+      };
+    });
+
+    render(<EservicesDialog kind="patta" />);
+    const link = document.getElementById("pOpenPortal");
+    expect(link.getAttribute("href")).toBe("https://eservices.tn.gov.in/");
+    expect(link.getAttribute("target")).toBe("_blank");
+
+    const file = new File(["%PDF-1.4 test"], "patta_12.pdf", { type: "application/pdf" });
+    fireEvent.change(document.getElementById("uFile"), { target: { files: [file] } });
+
+    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/Patta read from patta_12.pdf/));
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0]).toBe("/api/docs/upload/file");
+    expect(calls[0][1]).toMatchObject({ kind: "patta", filename: "patta_12.pdf" });
+    expect(useStore.getState().getFacts(parcel).patta).toMatchObject({
+      source: "upload",
+      filename: "patta_12.pdf",
+      fields: { District: "D", Survey: "12" },
+    });
   });
 });

@@ -125,9 +125,10 @@ def _iso(d: str) -> str:
 
 
 def analyse_ec(sid: str, raw: bytes, mime: str, filename: str) -> dict:
-    path = os.path.join(EC_DIR, f"{sid}.pdf")
     if mime != PDF_MIME:
         raise FetchError("Upload the EC as the PDF downloaded from tnreginet.gov.in; photos of an EC are not supported.", 415)
+    os.makedirs(EC_DIR, exist_ok=True)
+    path = os.path.join(EC_DIR, f"{sid}.pdf")
     with open(path, "wb") as f:
         f.write(raw)
     text = _text_of(path)
@@ -154,6 +155,10 @@ def analyse_ec(sid: str, raw: bytes, mime: str, filename: str) -> dict:
 EXTENT_RE = re.compile(r"\b(\d{1,3})\s*[-.]\s*(\d{1,2}(?:\.\d{1,2})?)\b")      # hectare - ares (e.g. 0 - 38.50)
 KIST_RE = re.compile(r"\s+(\d{1,5}\.\d{2})(?![\d.])")                         # the land revenue after the extent: 1.50
 SURVEY_ROW_RE = re.compile(r"^\s*(\d{1,4}[A-Z]?)\s*[/ ]\s*(\d{1,3}[A-Z]?\d?|-)\s+(.*)$", re.M)
+TN10_ROW_RE = re.compile(
+    r"^\s*\d{1,3}\s+(\d{1,4}[A-Z]?)\s+-\s+(\d{1,3}[A-Z]?\d?|-)\s+(\d{1,3})\s+(\d{1,2}\.\d{1,2})\b(.*)$",
+    re.M,
+)
 LAND_WORDS = {"nanjai": "Nanjai (wet)", "நஞ்சை": "Nanjai (wet)", "punjai": "Punjai (dry)", "புஞ்சை": "Punjai (dry)",
               "manavari": "Manavari", "மானாவாரி": "Manavari", "natham": "Natham", "நத்தம்": "Natham"}
 
@@ -161,7 +166,7 @@ LAND_WORDS = {"nanjai": "Nanjai (wet)", "நஞ்சை": "Nanjai (wet)", "punj
 def read_patta_text(text: str) -> dict:
     flat = re.sub(r"[ \t]+", " ", text)
     fields = {}
-    for key, labels in (("Patta number", [r"Patta\s*(?:No|Number)\.?", r"பட்டா\s*எண்"]),
+    for key, labels in (("Patta number", [r"Patta\s*(?:No|Number)\.?", r"பட்டா\s*எண்", r"ப[^\s]{1,4}டா\s*எ[^\s]{0,3}"]),
                         ("District", [r"District", r"மாவட்டம்"]),
                         ("Taluk", [r"Taluk", r"வட்டம்"]),
                         ("Village", [r"Revenue\s*Village", r"Village", r"வருவாய்\s*கிராமம்", r"கிராமம்"])):
@@ -171,14 +176,19 @@ def read_patta_text(text: str) -> dict:
                 fields[key] = re.split(r"\s{2,}", v)[0]
                 break
     rows = []
-    for m in SURVEY_ROW_RE.finditer(flat):
-        rest = m.group(3)
-        ext = EXTENT_RE.search(rest)
-        if not ext:
-            continue
+    for m in TN10_ROW_RE.finditer(flat):
+        rest = m.group(5)
         land = next((v for k, v in LAND_WORDS.items() if k in rest.lower()), "")
-        kist = KIST_RE.match(rest[ext.end():])
-        rows.append([m.group(1), m.group(2), f"{ext.group(1)} - {ext.group(2)}", land] + ([kist.group(1)] if kist else []))
+        rows.append([m.group(1), m.group(2), f"{m.group(3)} - {m.group(4)}", land])
+    if not rows:
+        for m in SURVEY_ROW_RE.finditer(flat):
+            rest = m.group(3)
+            ext = EXTENT_RE.search(rest)
+            if not ext:
+                continue
+            land = next((v for k, v in LAND_WORDS.items() if k in rest.lower()), "")
+            kist = KIST_RE.match(rest[ext.end():])
+            rows.append([m.group(1), m.group(2), f"{ext.group(1)} - {ext.group(2)}", land] + ([kist.group(1)] if kist else []))
     if rows:
         head = ["Survey no", "Sub-division", "Extent (Hect - Are)", "Land type"]
         rows.insert(0, head + (["Kist (Rs)"] if any(len(r) > 4 for r in rows) else []))
@@ -240,6 +250,7 @@ Copy values as written. Leave anything you cannot read empty. Do not guess."""
 
 
 def analyse_patta(sid: str, raw: bytes, mime: str, filename: str) -> dict:
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
     path = os.path.join(UPLOAD_DIR, f"{sid}{'.pdf' if mime == PDF_MIME else '.img'}")
     with open(path, "wb") as f:
         f.write(raw)
@@ -281,6 +292,7 @@ def _ai_read(raw: bytes, mime: str, prompt: str) -> tuple[dict, str]:
 
 
 def _probe_text(sid: str, raw: bytes) -> str:
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
     tmp = os.path.join(UPLOAD_DIR, f"{sid}.probe.pdf")
     with open(tmp, "wb") as f:
         f.write(raw)

@@ -145,3 +145,22 @@ def test_route_maps_errors(monkeypatch):
     assert e.value.status_code == 429
     monkeypatch.setattr(subdivisions_service, "lookup", lambda *a: {"known": False, "subdivisions": []})
     assert asyncio.run(view_patta_routes.subdivisions("22", "14", "036", "148")) == {"known": False, "subdivisions": []}
+
+
+def test_upstream_http_400_returns_unlisted_instead_of_502(monkeypatch, service):
+    from services.ec_service.hierarchy import find_village as fv_mod
+
+    def reject(*_a):
+        raise FetchError("eservices.tn.gov.in returned HTTP 400 for https://eservices.tn.gov.in/api/data", 502)
+
+    monkeypatch.setattr(eservices_ajax, "list_subdivisions", reject)
+    res = subdivisions_service.lookup("30", "01", "012", "12")
+    assert res["known"] is False and res["subdivisions"] == []
+
+    monkeypatch.setattr(fv_mod, "_build_village_index", lambda: [{
+        "zone_code": "1", "zone": "Chennai", "district_code": "20", "district": "Kanchipuram",
+        "sro_code": "S1", "sro": "SRO1", "village_code": "V1", "village": "Nallore",
+        "_key": "nalor", "_pkey": "nlr", "_aekey": "nalor", "_tkey": "", "_dkey": "kanchip", "_dtkey": "", "_raw": "nallore",
+    }])
+    out = fv_mod.find_village("Nagore", district_hint="Nagapattinam")
+    assert out["matches"] == []

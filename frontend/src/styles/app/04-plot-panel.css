@@ -1,7 +1,7 @@
 /* plot panel */
 #info {
   position: absolute;
-  top: calc(var(--hh) + 14px);
+  top: calc(var(--header-h, var(--hh)) + 14px);
   left: 14px;
   bottom: calc(var(--fh) + 14px);
   width: 440px;
@@ -98,6 +98,9 @@
 .grid .v {
   margin-top: 4px;
 }
+.plot-summary {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .big {
   font-size: var(--fs-title);
   font-weight: var(--fw-head);
@@ -163,9 +166,44 @@
   line-height: 1.5;
   color: var(--muted);
 }
-.sd .sd-now {
-  font-size: 15px;
+.sd .sd-inline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sd .sd-inline b {
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+.sd .sd-survey {
+  font-size: 14px;
   color: var(--blue-text);
+  font-variant-numeric: tabular-nums;
+}
+.sd .sd-inline select {
+  width: 105px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #fff;
+  color: var(--blue-text);
+  font: inherit;
+  font-size: 14px;
+}
+.sd .sd-inline select:focus-visible {
+  outline: 2px solid rgba(37, 99, 235, 0.35);
+  outline-offset: 1px;
+}
+.sd .sd-record-label {
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+.sd .sd-boundary-count {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: var(--fs-small);
 }
 .sd .sd-note.ok {
   color: var(--st-clear);
