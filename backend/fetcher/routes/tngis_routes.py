@@ -70,7 +70,6 @@ class RegisterCompleteIn(BaseModel):
 class LookupIn(BaseModel):
     survey_no: str = ""
     sub_division: str = ""
-    map_subdiv: str = ""
     district: str = ""
     taluk: str = ""
     village: str = ""

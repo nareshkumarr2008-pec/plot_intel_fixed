@@ -79,28 +79,9 @@ def lookup(payload: dict) -> dict:
             raise FetchError(f"Could not open this plot in the GI Viewer ({why}). Debug screenshot: {_debug('no_parcel_popup')}", 502)
     info = _parse_info(info_text)
     want = str(payload.get("survey_no") or "").strip().upper()
-    want_sub = str(payload.get("sub_division") or payload.get("subdiv") or payload.get("map_subdiv") or "").strip().upper()
-    got = str(info.get("survey") or "").strip().upper()
-    want_base = want.split("/")[0]
-    want_sub_base = want_sub.split("/")[0]
-    got_base = got.split("/")[0]
-    # In Chennai urban TSLR/Block areas (lgd TN02* or parcel header "Block/RS"), the cadastral parquet
-    # stores Block in survey_number (e.g. "5") and RS survey in sub_division (e.g. "40"), whereas
-    # TNGIS GI Viewer reports the RS survey ("40") as `survey`.
-    is_tn02 = str(payload.get("lgd") or "").upper().startswith("TN02")
-    is_urban_match = bool(
-        got_base and (
-            (want_sub_base and got_base == want_sub_base)
-            or (is_tn02 and not want_sub_base)
-        )
-    )
-    if want_base and got_base and got_base != want_base:
-        if is_urban_match:
-            print(f"[tngis] urban Block/RS match: map {want}/{want_sub or '-'} <-> GI Viewer survey {got}", flush=True)
-            info["urban_block_match"] = True
-        else:
-            print(f"[tngis] clicked parcel is survey {info.get('survey')!r}, expected {want!r}", flush=True)
-            info["survey_mismatch"] = True
+    if want and info.get("survey") and info["survey"].upper().split("/")[0] != want.split("/")[0]:
+        print(f"[tngis] clicked parcel is survey {info.get('survey')!r}, expected {want!r}", flush=True)
+        info["survey_mismatch"] = True
 
     out = {"status": "success", "info": info, "record_kind": str(payload.get("record_kind") or "").strip().lower(),
            "source": "TNGIS Tamil Nilam – GI Viewer", "when": time.time()}

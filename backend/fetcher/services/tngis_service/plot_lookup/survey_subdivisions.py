@@ -19,7 +19,7 @@ from ..viewer.open_viewer import _open_viewer
 
 _WAIT_MS = 20_000
 _POLL_MS = 250
-_MEMORY_CACHE_MAX = 500
+_MEMORY_CACHE_MAX = 100
 _EARTH_RADIUS_M = 6_371_008.8
 _CACHE_PATH = Path(__file__).resolve().parents[3] / "data" / "subdiv_geom_cache.sqlite"
 _CACHE_LOCK = threading.Lock()
@@ -312,24 +312,19 @@ def survey_subdivisions_geom(payload: dict) -> dict:
 
     page = _ensure_browser()
     S["last_used"] = time.time()
-    # Fast path: when the GI Viewer is already open and session keys are live, skip _open_viewer & _session_lost checks.
+    _open_viewer(page)
+    if _session_lost(page):
+        S["logged_in"] = False
+        return {"status": "need_login", "message": "The GI Viewer login has expired. Log in again.", **_status()}
+
     ready = False
-    try:
+    waited = 0
+    while waited < _WAIT_MS:
         ready = bool(page.evaluate(_GEOM_READY_JS))
-    except Exception:
-        ready = False
-    if not ready:
-        _open_viewer(page)
-        if _session_lost(page):
-            S["logged_in"] = False
-            return {"status": "need_login", "message": "The GI Viewer login has expired. Log in again.", **_status()}
-        waited = 0
-        while waited < _WAIT_MS:
-            ready = bool(page.evaluate(_GEOM_READY_JS))
-            if ready:
-                break
-            page.wait_for_timeout(_POLL_MS)
-            waited += _POLL_MS
+        if ready:
+            break
+        page.wait_for_timeout(_POLL_MS)
+        waited += _POLL_MS
     if not ready:
         if _login_form_open(page):
             S["logged_in"] = False

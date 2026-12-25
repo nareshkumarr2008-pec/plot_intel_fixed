@@ -36,9 +36,7 @@ export const BASEMAPS = {
   Satellite: {
     tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
     attribution: "Imagery © Esri, Maxar, Earthstar Geographics",
-    // Esri serves grey "Map data not yet available" placeholders past z=17 in rural Tamil Nadu;
-    // capping maxzoom makes MapLibre smoothly overzoom real imagery at z=18-20.
-    maxzoom: 17,
+    maxzoom: 19,
   },
   Terrain: {
     tiles: ["https://a.tile.opentopomap.org/{z}/{x}/{y}.png"],

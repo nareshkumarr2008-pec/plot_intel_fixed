@@ -263,31 +263,3 @@ def test_read_with_rules_extracts_owner_names_from_tnreginet_row():
     assert by_doc["5560/2001"]["executant"] == "RAMU"
     assert by_doc["5560/2001"]["claimant"] == "R. KUMAR"
 
-
-@pytest.mark.parametrize("raw,want", [
-    ("சரோஜா", "Saroja"),
-    ("ராமாயி", "Ramayi"),
-    ("செல்வராஜ்", "Selvaraj"),
-    ("ஆர். சிவபிரகாசம்", "R. Sivaprakasam"),
-    ("கே. முருகேசன்", "K. Murugesan"),
-    ("சந்திரசேகரன்", "Chandrasekaran"),
-    ("இளவரசன்", "Ilavarasan"),
-    ("சிதம்பரம்", "Chidambaram"),
-    ("வேதகிரி", "Vedagiri"),
-    ("ஆர். ராணி", "R. Rani"),
-    ("ஆர். ஜானகி", "R. Janaki"),
-    ("பாரத ஸ்டேட் வங்கி", "State Bank of India"),
-    ("ஸ்டேட் பேங் ஆப் இந்தியா", "State Bank of India"),
-    ("ஐடிபிஐ வங்கி லிமிடெட்", "IDBI Bank Ltd."),
-    ("எச்டிஎஃப்சி வங்கி லிமிடெட்", "HDFC Bank Ltd."),
-    ("ஆக்ஸிஸ் வங்கி லிமிடெட்", "Axis Bank Ltd."),
-    ("கோடக் மஹிந்திரா வங்கி லிமிடெட்", "Kotak Mahindra Bank Ltd."),
-    ("பிஎன்பீ ஹவுசிங் பைனான்ஸ் லிமிடெட்", "PNB Housing Finance Ltd."),
-    ("எல்ஐசி ஹவுசிங் ஃபைனான்ஸ் லிமிடெட்", "LIC Housing Finance Ltd."),
-    ("ரெப்கோ ஹோம் ஃபைனான்ஸ் லிமிடெட்", "Repco Home Finance Ltd."),
-    ("ப்ரீத்தி ப்ராபர்ட்டீஸ் மற்றும் டெவலப்பர்ஸ் அஹமதாபாத் எல் எல் பி", "Preethi Properties and Developers Ahmedabad LLP"),
-])
-def test_english_party_names_and_banks(raw, want):
-    from services.ec_loans.ec_marks import english_party
-    assert english_party(raw) == want
-

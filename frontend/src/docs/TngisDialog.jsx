@@ -94,8 +94,6 @@ export default function TngisDialog({ loginOnly = false, forReport = false, reco
       const r = await api("/api/docs/tngis/lookup", {
         survey_no: surveyNo,
         sub_division: sd.trim(),
-        map_subdiv: String(target?.subdiv || "").trim(),
-        lgd: String(target?.lgd || ""),
         record_kind: recordKind,
         district: target.district,
         taluk: target.taluk,

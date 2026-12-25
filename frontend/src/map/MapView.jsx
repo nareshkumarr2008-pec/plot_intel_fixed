@@ -318,7 +318,7 @@ export default function MapView() {
           console.warn("viewport subdivisions", error);
         }
         if (id === serial) retryTimer = setTimeout(run, 46_000);
-      }, 120);
+      }, 450);
     };
     const onSurveys = (event) => {
       if (event.sourceId === "surveys" && event.sourceDataType === "content" && !map.isMoving()) run();
@@ -344,10 +344,12 @@ export default function MapView() {
     const hasExactSubdivision = subdivGeom && sameSub(subdivGeom.sub, requestedSubdivision);
     if (!group.length && selected.features.length && hasExactSubdivision) {
       selected.features[0].geometry = subdivGeom.geometry;
+    } else if (!group.length && selected.features.length && requestedSubdivision) {
+      selected.features = [];
     }
     map.getSource("selected").setData(selected);
     drawTasmacLink(map, parcel ? parcel.tasmac : null);
-    if (!parcel || !pin) {
+    if (!parcel || !pin || subdivChoice === "All" || (requestedSubdivision && !hasExactSubdivision)) {
       markerRef.current?.remove();
       markerRef.current = null;
     } else if (markerRef.current) markerRef.current.setLngLat([pin.lng, pin.lat]);

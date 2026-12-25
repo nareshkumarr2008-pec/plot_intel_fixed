@@ -4,11 +4,10 @@ import { sameSub } from "../lib/subdivMatch.js";
 
 export const SUBDIVISION_ZOOM = 16.5;
 
-const MAX_CACHED_SURVEYS = 512;
+const MAX_CACHED_SURVEYS = 256;
 const VIEW_BATCH_SIZE = 6;
-const MAX_VIEW_SURVEYS = 18; // prioritize closest 18 surveys around viewport center
-const BATCH_PAUSE_MS = 150;
-const EMPTY_TTL_MS = 10 * 60_000; // avoid re-polling surveys with no TNGIS outline every 46 s (prevents 429 storms)
+const BATCH_PAUSE_MS = 400;
+const EMPTY_TTL_MS = 45_000;
 const RATE_LIMIT_BACKOFF_MS = 60_000;
 const EARTH_RADIUS_M = 6_371_008.8;
 const loaded = new Map();
@@ -383,26 +382,18 @@ export async function loadViewportSubdivisions(map, stale, onUpdate = () => {}) 
     });
   }
   candidates.sort((a, b) => a.distance - b.distance);
-  const queue = candidates.slice(0, MAX_VIEW_SURVEYS);
 
-  for (let start = 0; start < queue.length; start += VIEW_BATCH_SIZE) {
-    const slice = queue.slice(start, start + VIEW_BATCH_SIZE);
-    // Resolve all parcel lookups for this batch in parallel instead of one by one.
-    const parcels = await Promise.all(
-      slice.map((c) => (c.parcel ? Promise.resolve(c.parcel) : DS.findParcel(c.village, c.survey).catch(() => null))),
-    );
-    if (stale()) return;
-    let didNetwork = false;
-    for (const parcel of parcels) {
+  for (let start = 0; start < candidates.length; start += VIEW_BATCH_SIZE) {
+    for (const candidate of candidates.slice(start, start + VIEW_BATCH_SIZE)) {
+      if (stale()) return;
+      let parcel = candidate.parcel;
+      if (!parcel) parcel = await DS.findParcel(candidate.village, candidate.survey).catch(() => null);
       if (stale()) return;
       if (!parcel) continue;
-      const key = surveyKey(parcel);
-      const wasCached = loaded.has(key);
       const result = await loadSurveySubdivisions(parcel).catch((error) => {
         if (error?.status === 429) setRateLimited(error.retry_after_seconds);
         return { status: error?.status === 429 ? "rate_limited" : "error" };
       });
-      if (!wasCached) didNetwork = true;
       if (stale()) return;
       onUpdate(parcel, result);
       if (result.status === "need_login") {
@@ -419,7 +410,7 @@ export async function loadViewportSubdivisions(map, stale, onUpdate = () => {}) 
         return;
       }
     }
-    if (didNetwork && start + VIEW_BATCH_SIZE < queue.length) await delay(BATCH_PAUSE_MS);
+    if (start + VIEW_BATCH_SIZE < candidates.length) await delay(BATCH_PAUSE_MS);
   }
 }
 

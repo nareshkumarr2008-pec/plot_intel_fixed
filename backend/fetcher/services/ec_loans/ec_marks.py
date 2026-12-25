@@ -190,8 +190,6 @@ _TAMIL_TERM_MAP = (
     (r"ஃபைனான்ஸ்|பைனான்ஸ்", "Finance"),
     (r"ப்ராபர்ட்டீஸ்|பிராபர்ட்டீஸ்", "Properties"),
     (r"டெவலப்பர்ஸ்", "Developers"),
-    (r"ப்ரீத்தி|பிரீத்தி", "Preethi"),
-    (r"அஹமதாபாத்|அகமதாபாத்", "Ahmedabad"),
     (r"எல்\s*எல்\s*பி", "LLP"),
     (r"லிமிடெட்|லிமிடேட்|\(\s*லிமி\.?\s*\)|லிமி\.?", "Ltd."),
     (r"பிரைவேட்", "Pvt."),
@@ -204,23 +202,6 @@ _TAMIL_TERM_MAP = (
     (r"\(\s*முகவர்கள்\s*\)|\(\s*முக\.\s*\)", "(Agents)"),
     (r"\(\s*முதல்வர்\s*\)", "(Principal)"),
     (r"\(\s*முகவர்\s*\)", "(Agent)"),
-    # Common Tamil name roots / spellings
-    (r"சந்திரசேகரன்", "Chandrasekaran"),
-    (r"சந்திரன்", "Chandran"),
-    (r"சிதம்பரம்", "Chidambaram"),
-    (r"வேதகிரி", "Vedagiri"),
-    (r"முருகேசன்", "Murugesan"),
-    (r"சிவபிரகாசம்", "Sivaprakasam"),
-    (r"சக்கரபாணி", "Chakrapani"),
-    (r"சுப்பிரமணி", "Subramani"),
-    (r"பார்த்திபன்", "Parthiban"),
-    (r"அர்ஜுனன்|அர்ஜீனன்|அர்ஜினன்", "Arjunan"),
-    (r"விக்னேஷ்", "Vignesh"),
-    (r"பிரகாஷ்", "Prakash"),
-    (r"நரேஷ்குமார்", "Nareshkumar"),
-    (r"ராமாயி", "Ramayi"),
-    (r"சரோஜா", "Saroja"),
-    (r"தேவி", "Devi"),
     # Common Tamil initials
     (r"ஆர்\.", "R."),
     (r"கே\.", "K."),
@@ -239,75 +220,6 @@ _TAMIL_TERM_MAP = (
 )
 
 
-_TN_VOWELS = {"அ": "a", "ஆ": "a", "இ": "i", "ஈ": "e", "உ": "u", "ஊ": "u", "எ": "e", "ஏ": "e",
-              "ஐ": "ai", "ஒ": "o", "ஓ": "o", "ஔ": "au"}
-_TN_SIGNS = {"ா": "a", "ி": "i", "ீ": "i", "ு": "u", "ூ": "u", "ெ": "e", "ே": "e", "ை": "ai",
-             "ொ": "o", "ோ": "o", "ௌ": "au"}
-_TN_CONS = {"க": "k", "ங": "ng", "ச": "s", "ஞ": "nj", "ட": "d", "ண": "n", "த": "th", "ந": "n",
-            "ப": "p", "ம": "m", "ய": "y", "ர": "r", "ல": "l", "வ": "v", "ழ": "zh", "ள": "l",
-            "ற": "r", "ன": "n", "ஜ": "j", "ஷ": "sh", "ஸ": "s", "ஹ": "h"}
-_TN_AFTER_NASAL = {
-    ("ங", "க"): ("ng", "g"),
-    ("ஞ", "ச"): ("n", "j"),
-    ("ண", "ட"): ("n", "d"),
-    ("ந", "த"): ("n", "d"),
-    ("ன", "ற"): ("n", "r"),
-    ("ம", "ப"): ("m", "b"),
-}
-_TN_GEMINATE = {"ச": "ch", "ட": "t", "த": "th", "ப": "p", "க": "k", "ற": "tr"}
-
-
-def _tn_translit_word(word: str) -> str:
-    """Standard Tamil Nadu English transliteration for a single Tamil word (e.g. சரோஜா -> Saroja)."""
-    out: list[str] = []
-    i, n = 0, len(word)
-    while i < n:
-        ch = word[i]
-        nxt = word[i + 1] if i + 1 < n else ""
-        # Doubled / nasal-voiced consonant clusters (ச்ச -> ch, ந்த -> nd, ம்ப -> mb, ங்க -> ng)
-        if ch in _TN_CONS and nxt == "்" and i + 2 < n:
-            c2 = word[i + 2]
-            if (ch, c2) in _TN_AFTER_NASAL:
-                a, b = _TN_AFTER_NASAL[(ch, c2)]
-                out.append(a)
-                s2 = word[i + 3] if i + 3 < n else ""
-                if s2 in _TN_SIGNS:
-                    out.append(b + _TN_SIGNS[s2]); i += 4; continue
-                if s2 == "்":
-                    out.append(b); i += 4; continue
-                out.append(b + ("a" if i + 3 < n else "")); i += 3; continue
-            if ch == c2 and ch in _TN_GEMINATE:
-                g = _TN_GEMINATE[ch]
-                s2 = word[i + 3] if i + 3 < n else ""
-                if s2 in _TN_SIGNS:
-                    out.append(g + _TN_SIGNS[s2]); i += 4; continue
-                if s2 == "்":
-                    out.append(g); i += 4; continue
-                out.append(g + "a"); i += 3; continue
-            if ch == "ச":
-                out.append("ch"); i += 2; continue
-        if ch in _TN_CONS:
-            base = _TN_CONS[ch]
-            if nxt == "்":
-                out.append(base); i += 2; continue
-            if nxt in _TN_SIGNS:
-                out.append(base + _TN_SIGNS[nxt]); i += 2; continue
-            out.append(base + "a"); i += 1; continue
-        if ch in _TN_VOWELS:
-            out.append(_TN_VOWELS[ch])
-        elif ch in _TN_SIGNS or ch == "்":
-            pass
-        elif ch == "ஃ":
-            out.append("h")
-        else:
-            out.append(ch)
-        i += 1
-    res = "".join(out)
-    # Remove trailing schwa on common consonant endings (e.g. செல்வராஜ->Selvaraj kept clean by virama, 'ngg'->'ng')
-    res = re.sub(r"ngg", "ng", res)
-    return res.capitalize() if res else res
-
-
 def english_party(raw: str) -> str:
     """Readable English version of an EC executant/claimant/lender name (keeps English text untouched)."""
     text = (raw or "").strip()
@@ -322,20 +234,8 @@ def english_party(raw: str) -> str:
             continue
         for pat, rep in _TAMIL_TERM_MAP:
             p = re.sub(pat, rep, p)
-        tokens = []
-        for tok in re.sub(r"\s*\.\s*", ". ", re.sub(r"\s+", " ", p)).split(" "):
-            if not tok:
-                continue
-            if has_tamil(tok):
-                dot = tok.endswith(".")
-                core = tok[:-1] if dot else tok
-                if re.fullmatch(r"[\u0B85-\u0BB9][\u0BBE-\u0BCD]?", core):
-                    tokens.append(to_english_name(tok))
-                else:
-                    tokens.append(_tn_translit_word(core) + ("." if dot else ""))
-            else:
-                tokens.append(tok)
-        eng = re.sub(r"\s+", " ", " ".join(tokens)).strip(" ,")
+        eng = to_english_name(p)
+        eng = re.sub(r"\s+", " ", eng).strip(" ,")
         if eng:
             parts.append(eng)
     return ", ".join(parts)

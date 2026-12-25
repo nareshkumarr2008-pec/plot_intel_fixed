@@ -100,58 +100,16 @@ export function useEcLocation({ p, st, mounted, onManualPick }) {
           S = g.dist?.children || [];
         setSel((x) => ({ ...x, z: idx(Hl, g.zone), d: idx(D, g.dist), s: idx(S, g.sro) }));
         setAuto((a) => ({ ...a, z: !!g.zone, d: !!g.dist, s: !!g.sro }));
-        let chosenSro = g.sro;
-        let v = await loadVillages(g.zone, g.dist, g.sro, null, p?.village || "");
-        // If the guessed SRO didn't have the village, check the remaining active SROs in this district
-        // (each call also caches that SRO's village list on the backend for instant future lookups).
-        if (!v && g.zone && g.dist && S.length > 1) {
-          const others = S.filter((sr) => sr !== g.sro && !String(sr.value || "").endsWith(":0") && !/closed/i.test(sr.label || ""));
-          for (const sr of others) {
-            if (!mounted.current) return { found, picks, altsCount };
-            st.busy(`Searching SROs in ${g.dist.label} for ${p?.village || "this village"}… (${sr.label})`);
-            try {
-              const list = toList(
-                await api(`/api/docs/ec/villages?zone=${enc(g.zone.value)}&district=${enc(g.dist.value)}&sro=${enc(sr.value)}`),
-              );
-              const hit = ecPick(list, null, p?.village || "");
-              if (hit && mounted.current) {
-                chosenSro = sr;
-                v = hit;
-                setVillages(list);
-                setSel((x) => ({ ...x, z: idx(Hl, g.zone), d: idx(D, g.dist), s: idx(S, sr), v: idx(list, hit) }));
-                setAuto({ z: true, d: true, s: true, v: true });
-                found = {
-                  zone_code: g.zone.value,
-                  zone: g.zone.label,
-                  district_code: g.dist.value,
-                  district: g.dist.label,
-                  sro_code: sr.value,
-                  sro: sr.label,
-                  village_code: hit.value,
-                  village: hit.label,
-                  score: 1,
-                };
-                break;
-              }
-            } catch {
-              // continue checking remaining SROs
-            }
-          }
-          if (mounted.current) st.clear();
-        }
-        picks = g.zone && g.dist && chosenSro && v ? { z: g.zone, d: g.dist, s: chosenSro, v } : null;
-        if (found) {
-          setHint({ kind: "found", found });
-        } else {
-          setHint({
-            kind: "nomatch",
-            hasAlts: altsCount > 0,
-            auto: { z: !!g.zone, d: !!g.dist, s: !!chosenSro, v: !!v },
-            sro: chosenSro?.label || "",
-            dist: g.dist?.label || "",
-            village: v?.label || "",
-          });
-        }
+        const v = await loadVillages(g.zone, g.dist, g.sro, null, p?.village || "");
+        picks = g.zone && g.dist && g.sro && v ? { z: g.zone, d: g.dist, s: g.sro, v } : null;
+        setHint({
+          kind: "nomatch",
+          hasAlts: altsCount > 0,
+          auto: { z: !!g.zone, d: !!g.dist, s: !!g.sro, v: !!v },
+          sro: g.sro?.label || "",
+          dist: g.dist?.label || "",
+          village: v?.label || "",
+        });
       }
     } catch (e) {
       if (mounted.current) st.err(e.message);
